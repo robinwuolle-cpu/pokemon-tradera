@@ -10,6 +10,7 @@ on:
       - "config/vinted.json"
       - ".github/workflows/update-vinted.yml"
       - "scripts/fetch_vinted.py"
+      - "scripts/fetch.py"
 
 permissions:
   contents: write
@@ -25,6 +26,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -51,7 +54,12 @@ jobs:
         env:
           VINTED_SCRAPING_AUTHORIZED: "1"
         continue-on-error: true
-        run: python3 scripts/fetch_vinted.py
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && git diff HEAD^ HEAD --name-only | grep -qx 'scripts/fetch.py'; then
+            python3 scripts/fetch_vinted.py --reprice-existing
+          else
+            python3 scripts/fetch_vinted.py
+          fi
       - name: Spara Vinted-data eller status för misslyckad hämtning
         if: steps.authorization.outputs.active == 'true'
         run: |

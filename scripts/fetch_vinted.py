@@ -418,8 +418,7 @@ def build_cards(listings, cm, rate, db):
                       "cardImage": image, "cardImageFallback": fallback, "cardImageStandard": standard,
                       "variantNote": fetch.variant_note(title),
                       "shippingSek": None, "buyerProtectionSek": None,
-                      "priceChartingUrl": "https://www.pricecharting.com/search-products?" +
-                          urllib.parse.urlencode({"q": title[:80], "type": "prices"})})
+                      "priceChartingUrl": fetch.pricecharting_url(title, db)})
     return sorted(cards, key=lambda c: (c["diffPct"] is None, c["diffPct"] or 0))
 
 
@@ -437,11 +436,39 @@ def previous_data(path):
         return {"cards": [], "count": 0, "generatedAt": None}
 
 
+def reprice_existing(path):
+    """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
+    old = previous_data(path)
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource") if k in c}
+             for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
+    if not items:
+        print("Ingen Vinted-snapshot att prisomräkna.")
+        return 0
+    cm = None
+    try:
+        cm = fetch.fetch_cardmarket()
+    except Exception as e:
+        print(f"VARNING: Cardmarket: {e}", file=sys.stderr)
+    rate = old.get("eurSek")
+    if not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate <= 0:
+        rate, old["eurSekSource"] = fetch.eur_sek()
+    cards = build_cards(items, cm, rate, fetch.load_setdb())
+    old.update({"cards": cards, "count": len(cards), "eurSek": rate,
+                "cardmarketAvailable": bool(cm),
+                "repricedAt": datetime.now(fetch.TZ).isoformat(timespec="seconds")})
+    write_data(path, old)
+    print(f"Prisomräknat {len(cards)} sparade Vinted-annonser utan Vinted-anrop.")
+    return 0 if cm else 2
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, help="Lokalt sparad HTML med rätt att analysera")
     parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--reprice-existing", action="store_true", help="Prisomräkna sparade annonser utan Vinted-anrop")
     args = parser.parse_args()
+    if args.reprice_existing:
+        return reprice_existing(args.output)
     now = datetime.now(fetch.TZ)
     stamp = now.isoformat(timespec="seconds")
     old = previous_data(args.output)

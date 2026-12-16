@@ -17,3 +17,8 @@
 - Utökat till högst 10 katalogsidor och 600 unika annonser per timme (minst 10 sekunder mellan anrop, robots.txt kontrolleras för varje sida).
 - Dubbletter på annons-id rensas; upprepade/tomma sidor avslutar pagineringen. HTTP 429 respekterar minst 24 timmars paus, nekad åtkomst stoppar kommande körningar tills kontroll har gjorts.
 - 12 Vinted-regressionstester samt befintliga Tradera-tester passerar. Endast Vinted-filer ändrade.
+
+## 2026-12-16 – ChatGPT: rättat variantmatchning
+- Tyranitar Aquapolis 40/147 var felkopplat till holo H28 (id 275071). Rätt standard-ID är 275112; H28 är 275071. Källa: Cardmarkets variantsidor och tcgdex/cards-database#2325.
+- Gemensam matchning gissar inte längre produkt från ID-ordning; overifierade dubbletter och enbart namn visar inget jämförelsepris. Non-holo/reverse skiljs åt.
+- Direktlänk till PriceCharting 40/147. Vinted-prisomräkning av befintlig snapshot sker utan nya Vinted-anrop vid motorändring. UI döljer gamla overifierade priser tills data uppdaterats.

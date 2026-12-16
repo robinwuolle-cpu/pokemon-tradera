@@ -24,7 +24,7 @@
     return a;
   };
   let cards = [], shown = 60;
-  const isMatched = c => c.kind === "ungraded" && c.cardmarket?.confidence === "exact" && !c.suspect && Number.isFinite(c.normalPriceSek);
+  const isMatched = c => c.kind === "ungraded" && c.cardmarket?.confidence === "exact" && Number.isInteger(c.cardmarket.idProduct) && (c.cardmarket.candidates === 1 || c.cardmarket.productMatch === "verified-id") && !c.suspect && Number.isFinite(c.normalPriceSek);
   const priceHost = ["www.pricecharting.com"];
   const vintedHosts = ["www.vinted.se","vinted.se"];
   const imageHosts = ["assets.tcgdex.net", "images.pokemontcg.io", "cardcorpus.com", "www.cardcorpus.com", "assets.cardcorpus.com", "cdn.cardcorpus.com", "img.cardcorpus.com", "raw.githubusercontent.com"];
@@ -61,7 +61,9 @@
       const cm = c.cardmarket;
       body.append(make("div","small","Cardmarket: " + cm.name + (cm.setName ? " · " + cm.setName : "") +
         (cm.cardNumber ? " · " + cm.cardNumber : "") +
-        (cm.confidence !== "exact" ? " · Osäker matchning" : "")));
+        (cm.finish ? " · " + cm.finish : "") +
+        (cm.confidence !== "exact" || (cm.candidates > 1 && cm.productMatch !== "verified-id") ? " · Osäker matchning" : "") +
+        (cm.reason ? " · " + cm.reason : "")));
     }
     body.append(make("div","small","🚚 Frakt: okänd · Köparskydd: okänt – se annonsen"));
     if (isMatched(c) && Number.isFinite(c.maxPriceExclCostsSek)) {
@@ -80,6 +82,7 @@
     normal.append(ref); prices.append(now,normal); body.append(prices);
     const links = make("div","links");
     links.append(link(c.url,vintedHosts,"Vinted ↗"),link(c.priceChartingUrl,priceHost,"PriceCharting ↗"));
+    if (c.cardmarket?.cardmarketUrl) links.append(link(c.cardmarket.cardmarketUrl,["www.cardmarket.com"],"Cardmarket ↗"));
     body.append(links); el.append(body);
     return el;
   }
@@ -87,7 +90,7 @@
     const q = $("q").value.trim().toLocaleLowerCase("sv-SE"), kind = $("kind").value, only = $("onlyMatched").checked;
     const rows = cards.filter(c => (!q || c.title.toLocaleLowerCase("sv-SE").includes(q)) &&
       (!kind || c.kind===kind) && (!only || isMatched(c)));
-    const sorts = {deal:(a,b)=>(a.diffPct ?? Infinity)-(b.diffPct ?? Infinity),
+    const sorts = {deal:(a,b)=>(isMatched(a) ? a.diffPct ?? Infinity : Infinity)-(isMatched(b) ? b.diffPct ?? Infinity : Infinity),
       priceAsc:(a,b)=>a.currentPriceSek-b.currentPriceSek, priceDesc:(a,b)=>b.currentPriceSek-a.currentPriceSek};
     rows.sort(sorts[$("sort").value] || sorts.deal);
     const grid = $("grid");

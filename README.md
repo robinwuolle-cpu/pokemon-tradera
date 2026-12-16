@@ -139,3 +139,16 @@ Lokalt kan du analysera en sparad HTML-fil som du har rätt att använda:
 `python3 scripts/fetch_vinted.py --html /sökväg/katalog.html --output /tmp/vinted.json`.
 Den koden gör inga anrop till Vinted men hämtar normalt Cardmarket och växelkurs.
 Offline-regressionstester: `python3 tests/test_vinted.py`.
+
+### Säkrare jämförelse av tryck
+
+Produkt-ID:n i Cardmarket får inte härledas från ordningen i TCGdex (kända
+fel för Aquapolis/Skyridge). Tyranitar 40/147 och H28 är explicit kopplade
+till 275112 respektive 275071 och kontrolleras mot produktlistans namn/set.
+Övriga dubbletter som saknar verifierad ID-koppling visas utan pris eller
+maxbud; namnmatchning ensam får aldrig ett exakt jämförelsepris. Explicit
+reverse holo använder enbart reverse-prisfälten, non-holo använder
+standardpriset. PriceCharting kan visa andra värden eftersom prisguiden
+använder andra marknader, skick och försäljningsdata.
+Vid ändring av den gemensamma matchningsmotorn prisomräknar Vinted sparade
+annonser utan nya kataloganrop och bevarar ursprunglig hämtningstid.

@@ -113,6 +113,11 @@ function filterSeller(key){
   window.scrollTo({top: 0, behavior: "smooth"});
 }
 
+function verifiedComparison(c) {
+  const cm=c.cardmarket;
+  return !!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
+    (cm.candidates===1 || cm.productMatch==="verified-id") && c.kind==="ungraded" && !c.suspect;
+}
 function render(){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
         only = $("onlyMatched").checked, sort = $("sort").value,
@@ -125,9 +130,9 @@ function render(){
       (c.seller || "").toLowerCase().includes(q)) &&
     (!kind || c.kind === kind) &&
     (!seller || sellerKey(c) === seller) &&
-    (!only || (c.normalPriceSek != null && !c.suspect)));
+    (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)));
   const by = {
-    deal:(a,b)=>(a.diffPct??1e9)-(b.diffPct??1e9),
+    deal:(a,b)=>(verifiedComparison(a)?a.diffPct??1e9:1e9)-(verifiedComparison(b)?b.diffPct??1e9:1e9),
     end:(a,b)=>new Date(a.endDate)-new Date(b.endDate),
     priceAsc:(a,b)=>(a.currentPriceSek??1e12)-(b.currentPriceSek??1e12),
     priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
@@ -146,15 +151,15 @@ function render(){
     const cm = c.cardmarket;
     // Jämförelsepris/% bara vid exakt matchning, ograderat och ej flaggat.
     // Osäker/flaggad/förseglad/graderad: inget pris som ser exakt ut.
-    const showPrice = cm && cm.confidence==="exact" && c.kind==="ungraded" && !c.suspect;
+    const showPrice = verifiedComparison(c);
     const diff = (!showPrice || c.diffPct == null) ? "" :
       `<span class="diff ${c.diffPct<0?"good":"bad"}">${c.diffPct>0?"+":""}${c.diffPct}%</span>`;
     const reason = cm && cm.method ? ` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}` : "";
     const cmLine = cm ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
       (cm.setName?` · ${esc(cm.setName)}`:"") + reason +
-      (cm.confidence==="exact" && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
-      (cm.confidence==="exact" && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
-      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"") +
+      (showPrice && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
+      (showPrice && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
+      (cm.confidence==="uncertain" || (cm.candidates>1 && cm.productMatch!=="verified-id")?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"") +
       (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
       (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +
       `</div>` : "";
@@ -165,8 +170,8 @@ function render(){
     // Maxbud bara vid exakt matchning, ograderat, ej flaggat (fetch.py).
     // Äldre data har {low,high} (30–35 %); low är 35 %-värdet. Saknas
     // maxbud i äldre data men frakten är okänd räknas det här, exkl. frakt.
-    let mb = typeof c.maxBidSek === "object" && c.maxBidSek
-      ? c.maxBidSek.low : c.maxBidSek;
+    let mb = showPrice ? (typeof c.maxBidSek === "object" && c.maxBidSek
+      ? c.maxBidSek.low : c.maxBidSek) : null;
     const exclShip = mb ? (c.maxBidExclShipping || c.shippingSek == null)
       : (showPrice && c.shippingSek == null && c.normalPriceSek);
     if (!mb && exclShip) mb = Math.floor(c.normalPriceSek / 1.35);

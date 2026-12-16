@@ -158,6 +158,24 @@ class VintedTest(unittest.TestCase):
             self.assertIsNone(cards[id]["normalPriceSek"])
             self.assertIsNone(cards[id]["maxPriceExclCostsSek"])
 
+    def test_reprice_without_live_listing_fetch(self):
+        prods=[{"idProduct":275071,"name":"Tyranitar","idExpansion":1537},
+               {"idProduct":275112,"name":"Tyranitar","idExpansion":1537}]
+        cm=({"tyranitar":prods},{275071:{"avg30":712.64},275112:{"avg30":43.79}},None,{1537:prods})
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"data.json"
+            v.write_data(out, {"status":"ok","generatedAt":"old","eurSek":11,
+                              "cards":[{"id":"123","title":"Tyranitar 40/147 Aquapolis","url":"https://www.vinted.se/items/123","price":803.29,"currency":"SEK","normalPriceSek":8102}]})
+            with patch.object(v.fetch,"fetch_cardmarket",return_value=cm), patch.object(v,"fetch_pages") as get:
+                self.assertEqual(v.reprice_existing(out),0)
+                get.assert_not_called()
+            data=json.loads(out.read_text());c=data["cards"][0]
+            self.assertEqual(data["generatedAt"],"old")
+            self.assertEqual(c["cardmarket"]["idProduct"],275112)
+            self.assertEqual(c["normalPriceSek"],482)
+            self.assertGreater(c["diffPct"],0)
+            self.assertTrue(c["priceChartingUrl"].endswith("/tyranitar-40"))
+
     def test_failure_retains_previous_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"data.json"
