@@ -20,15 +20,35 @@ function saveMarks(){
   try { localStorage.setItem(MARKS_KEY, JSON.stringify(marks)); } catch {}
 }
 // Skickbetyg per annons, sparas i localStorage precis som märkningarna.
+// Cardmarkets prisguide har ingen skickuppdelning (bara trend/avg/low),
+// så satt betyg justerar trendpriset med en skickfaktor (andel av
+// trendpriset). Faktorerna är tumregler, inte Cardmarket-data, och
+// markeras som skickjusterade på kortet.
 const CONDITIONS = [
-  ["played","Played"],["light-played","Light Played"],["good","Good"],
-  ["excellent","Excellent"],["near-mint","Near Mint"],["mint","Mint"],
+  ["poor","Poor",0.25],["played","Played",0.40],
+  ["light-played","Light Played",0.55],["good","Good",0.70],
+  ["excellent","Excellent",0.85],["near-mint","Near Mint",0.95],
+  ["mint","Mint",1.00],
 ];
-const CONDITION_LABEL = Object.fromEntries(CONDITIONS);
+const CONDITION_LABEL = Object.fromEntries(CONDITIONS.map(([v,label]) => [v,label]));
+const CONDITION_FACTOR = Object.fromEntries(CONDITIONS.map(([v,,f]) => [v,f]));
 const CONDITIONS_KEY = "pokemon-tradera-conditions-v1";
 let conditions = {};
 try { conditions = JSON.parse(localStorage.getItem(CONDITIONS_KEY)) || {}; } catch { conditions = {}; }
 function conditionOf(c){ const v = conditions[cardKey(c)]; return CONDITION_LABEL[v] ? v : ""; }
+// Skickjusterat marknadspris: trendpris x skickfaktor när betyg satt,
+// annars trendpriset som det är. Maxbud/vinst räknas på detta pris.
+function effectivePriceSek(c){
+  if (c.normalPriceSek == null) return null;
+  const cond = conditionOf(c);
+  return cond ? Math.round(c.normalPriceSek * CONDITION_FACTOR[cond])
+    : c.normalPriceSek;
+}
+function effectiveDiffPct(c){
+  const price = effectivePriceSek(c);
+  if (!price || c.currentPriceSek == null) return c.diffPct ?? null;
+  return Math.round((c.currentPriceSek / price - 1) * 100);
+}
 function saveConditions(){
   try { localStorage.setItem(CONDITIONS_KEY, JSON.stringify(conditions)); } catch {}
 }
@@ -160,7 +180,7 @@ function render(){
       : conditionOf(c) === condition)) &&
     (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)));
   const by = {
-    deal:(a,b)=>(verifiedComparison(a)?a.diffPct??1e9:1e9)-(verifiedComparison(b)?b.diffPct??1e9:1e9),
+    deal:(a,b)=>(verifiedComparison(a)?effectiveDiffPct(a)??1e9:1e9)-(verifiedComparison(b)?effectiveDiffPct(b)??1e9:1e9),
     end:(a,b)=>new Date(a.endDate)-new Date(b.endDate),
     priceAsc:(a,b)=>(a.currentPriceSek??1e12)-(b.currentPriceSek??1e12),
     priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
@@ -183,8 +203,11 @@ function render(){
     // Jämförelsepris/% bara vid exakt matchning, ograderat och ej flaggat.
     // Osäker/flaggad/förseglad/graderad: inget pris som ser exakt ut.
     const showPrice = verifiedComparison(c);
-    const diff = (!showPrice || c.diffPct == null) ? "" :
-      `<span class="diff ${c.diffPct<0?"good":"bad"}">${c.diffPct>0?"+":""}${c.diffPct}%</span>`;
+    const cond = conditionOf(c);
+    const effPrice = effectivePriceSek(c);
+    const effDiff = effectiveDiffPct(c);
+    const diff = (!showPrice || effDiff == null) ? "" :
+      `<span class="diff ${effDiff<0?"good":"bad"}">${effDiff>0?"+":""}${effDiff}%</span>`;
     const reason = cm && cm.method ? ` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}` : "";
     const cmLine = cm ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
       (cm.setName?` · ${esc(cm.setName)}`:"") + reason +
@@ -204,13 +227,20 @@ function render(){
     let mb = showPrice ? (typeof c.maxBidSek === "object" && c.maxBidSek
       ? c.maxBidSek.low : c.maxBidSek) : null;
     const exclShip = mb ? (c.maxBidExclShipping || c.shippingSek == null)
-      : (showPrice && c.shippingSek == null && c.normalPriceSek);
-    if (!mb && exclShip) mb = Math.floor(c.normalPriceSek / 1.35);
-    // Potentiell vinst = marknadspris minus total kostnad (maxbud + frakt
-    // när frakten är känd) — det är 35 % profit på kostnaden. Vid okänd
-    // frakt är både maxbud och vinst före frakt, märkt EXKLUSIVE FRAKT.
-    const profit = mb ? Math.round(c.normalPriceSek != null
-      ? c.normalPriceSek - mb - (exclShip ? 0 : (c.shippingSek || 0))
+      : (showPrice && c.shippingSek == null && effPrice);
+    if (!mb && exclShip) mb = Math.floor(effPrice / 1.35);
+    // Satt skickbetyg: räkna om maxbud på skickjusterat pris i stället
+    // för fetch.py:s ojusterade värde.
+    if (showPrice && cond && effPrice) {
+      mb = Math.floor(effPrice / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
+      if (mb <= 0) mb = null;
+    }
+    // Potentiell vinst = (skickjusterat) marknadspris minus total kostnad
+    // (maxbud + frakt när frakten är känd) — det är 35 % profit på
+    // kostnaden. Vid okänd frakt är både maxbud och vinst före frakt,
+    // märkt EXKLUSIVE FRAKT.
+    const profit = mb ? Math.round(effPrice != null
+      ? effPrice - mb - (exclShip ? 0 : (c.shippingSek || 0))
       : 0.35 * (mb + (exclShip ? 0 : (c.shippingSek || 0)))) : null;
     const maxBidLine = mb ? `<div class="maxbid">💡 Maxbud: ` +
         `<strong>${kr(mb)}</strong> · Potentiell vinst: ` +
@@ -218,7 +248,7 @@ function render(){
         (exclShip ? ` <strong>EXKLUSIVE FRAKT</strong>` : "") +
         (c.currentPriceSek != null && c.currentPriceSek > mb
           ? ` <span class="diff bad">budet redan över</span>` : "") +
-        `<div class="small">35% profit: marknadspris/1,35 ${exclShip
+        `<div class="small">35% profit: ${cond ? "skickjusterat marknadspris" : "marknadspris"}/1,35 ${exclShip
           ? "utan fraktavdrag — frakten är okänd, dra av den själv"
           : "minus frakt"}, före ev. försäljningsavgifter</div></div>`
       : (showPrice && c.shippingSek != null
@@ -237,12 +267,11 @@ function render(){
     const endingSoon = watch && msLeft > 0 && msLeft <= 5 * 60 * 1000;
     const markBadge = mark === "interested" ? '<span class="badge interested">⭐ intressant</span>'
       : mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
-    const cond = conditionOf(c);
-    const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]}</span>` : "";
+    const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av trend</span>` : "";
     const condSelect = `<label class="condition-picker">Skick:
           <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
             <option value="">Ej bedömt</option>
-            ${CONDITIONS.map(([v,label]) => `<option value="${v}"${v===cond?" selected":""}>${label}</option>`).join("")}
+            ${CONDITIONS.map(([v,label,f]) => `<option value="${v}"${v===cond?" selected":""}>${label} (${Math.round(f*100)}%)</option>`).join("")}
           </select>
         </label>`;
     const markBtns = `<div class="marks">
@@ -264,8 +293,8 @@ function render(){
         <div class="prices">
           <div><div class="small">Nuvarande bud${c.bidCount!=null?` (${c.bidCount} bud)`:""}</div>
           <div class="now">${kr(c.currentPriceSek)}</div></div>
-          <div class="normal"><div class="small">Brukar säljas för</div>
-          <div>${showPrice?kr(c.normalPriceSek):"–"} ${diff}</div></div>
+          <div class="normal"><div class="small">${cond && showPrice ? `Skickjusterat (${CONDITION_LABEL[cond]} ${Math.round(CONDITION_FACTOR[cond]*100)}% av trend ${kr(c.normalPriceSek)})` : "Brukar säljas för"}</div>
+          <div>${showPrice?kr(effPrice):"–"} ${diff}</div></div>
         </div>
         ${condSelect}
         ${markBtns}

@@ -66,6 +66,7 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .condition-picker select{flex:1;background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:7px 8px;font:inherit;font-size:14px;cursor:pointer}
 .condition-picker select option{background:var(--card);color:var(--txt)}
 .badge.condition{font-weight:700}
+.badge.condition-poor{color:#ff5252;border-color:#ff5252;background:rgba(255,82,82,.15)}
 .badge.condition-played{color:#ff7a7a;border-color:#ff7a7a}
 .badge.condition-light-played{color:#ffb26b;border-color:#ffb26b}
 .badge.condition-good{color:#ffd54f;border-color:#ffd54f}
