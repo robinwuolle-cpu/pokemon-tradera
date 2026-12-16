@@ -92,11 +92,12 @@ python3 -m http.server 8000       # öppna http://localhost:8000
 - Skickbetyg per annons (Poor, Played, Light Played, Good, Excellent,
   Near Mint, Mint; sparas i localStorage, badge + filter). Cardmarkets
   prisguide har ingen skickuppdelning (bara trend/avg/low), så satt
-  betyg justerar trendpriset med skickfaktor — tumregler, inte
-  Cardmarket-data: Poor 25 %, Played 40 %, Light Played 55 %,
-  Good 70 %, Excellent 85 %, Near Mint 95 %, Mint 100 %. Pris, diff,
-  sortering samt maxbud/potentiell vinst räknas på det skickjusterade
-  priset och markeras tydligt på kortet.
+  betyg ger ett skickpris bredvid standardpriset på kortet:
+  standardpriset (Cardmarket) visas alltid, skickpriset är
+  standardpriset x skickfaktor — tumregler, inte Cardmarket-data:
+  Poor 25 %, Played 40 %, Light Played 55 %, Good 70 %,
+  Excellent 85 %, Near Mint 95 %, Mint 100 %. Diff, sortering samt
+  maxbud/potentiell vinst räknas på skickpriset.
 - Vinted ingår inte: ingen publik sök-API och villkoren förbjuder scraping.
 - Ingen budgivning eller sniping — sidan är bara sök/prisinsikt, enligt
   Traderas API-villkor. Sålda priser märks som Tradera-data och länkas.

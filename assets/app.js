@@ -248,7 +248,7 @@ function render(){
         (exclShip ? ` <strong>EXKLUSIVE FRAKT</strong>` : "") +
         (c.currentPriceSek != null && c.currentPriceSek > mb
           ? ` <span class="diff bad">budet redan över</span>` : "") +
-        `<div class="small">35% profit: ${cond ? "skickjusterat marknadspris" : "marknadspris"}/1,35 ${exclShip
+        `<div class="small">35% profit: ${cond ? "skickpris" : "standardpris"}/1,35 ${exclShip
           ? "utan fraktavdrag — frakten är okänd, dra av den själv"
           : "minus frakt"}, före ev. försäljningsavgifter</div></div>`
       : (showPrice && c.shippingSek != null
@@ -267,7 +267,18 @@ function render(){
     const endingSoon = watch && msLeft > 0 && msLeft <= 5 * 60 * 1000;
     const markBadge = mark === "interested" ? '<span class="badge interested">⭐ intressant</span>'
       : mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
-    const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av trend</span>` : "";
+    const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>` : "";
+    // Två priser sida vid sida när skickbetyg satt: standardpriset
+    // (Cardmarket, ojusterat) och skickpriset (standard x skickfaktor).
+    // Diff samt maxbud/vinst räknas på skickpriset. Utan betyg visas
+    // bara standardpriset.
+    const priceBlock = cond && showPrice
+      ? `<div class="small">Standardpris (Cardmarket)</div>
+          <div class="standard-price">${kr(c.normalPriceSek)}</div>
+          <div class="small">Skickpris (${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris)</div>
+          <div class="condition-price"><strong>${kr(effPrice)}</strong> ${diff}</div>`
+      : `<div class="small">Standardpris (Cardmarket)</div>
+          <div>${showPrice ? kr(effPrice) : "–"} ${diff}</div>`;
     const condSelect = `<label class="condition-picker">Skick:
           <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
             <option value="">Ej bedömt</option>
@@ -293,8 +304,7 @@ function render(){
         <div class="prices">
           <div><div class="small">Nuvarande bud${c.bidCount!=null?` (${c.bidCount} bud)`:""}</div>
           <div class="now">${kr(c.currentPriceSek)}</div></div>
-          <div class="normal"><div class="small">${cond && showPrice ? `Skickjusterat (${CONDITION_LABEL[cond]} ${Math.round(CONDITION_FACTOR[cond]*100)}% av trend ${kr(c.normalPriceSek)})` : "Brukar säljas för"}</div>
-          <div>${showPrice?kr(effPrice):"–"} ${diff}</div></div>
+          <div class="normal">${priceBlock}</div>
         </div>
         ${condSelect}
         ${markBtns}

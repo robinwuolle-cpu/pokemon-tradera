@@ -73,3 +73,7 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .badge.condition-excellent{color:#b7e26b;border-color:#b7e26b}
 .badge.condition-near-mint{color:#3ddc84;border-color:#3ddc84}
 .badge.condition-mint{color:#14161c;background:#3ddc84;border-color:#3ddc84}
+
+/* Två priser: standardpris (Cardmarket) + skickpris när betyg satt. */
+.normal .standard-price{color:var(--dim)}
+.normal .condition-price{color:var(--txt);font-size:17px}
