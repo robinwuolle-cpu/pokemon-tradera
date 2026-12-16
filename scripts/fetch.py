@@ -6,7 +6,7 @@ Miljövariabler:
   EUR_SEK                          (valfri fast kurs, annars hämtas dagskurs)
   MOCK=1                           (använd tests/mock_tradera.json, ingen nyckel behövs)
   SKIP_CARDMARKET=1                (hoppa över Cardmarket, för snabba tester)
-  SHIPPING_MAX_PER_RUN             (tak för frakthämtningar/körning, std 150)
+  SHIPPING_MAX_PER_RUN             (tak för frakthämtningar/körning, std 180)
   SELL_FEE_PCT                     (försäljningsavgift % i maxbud, std 0)
 
 Skriver data/today.json. Utan nycklar (och utan MOCK) lämnas befintlig
@@ -760,6 +760,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "diffPct": diff_pct,
             # Frakt synlig per auktion; None = okänd (visas ärligt så).
             "shippingSek": shipping_sek, "pickupOnly": pickup_only,
+            "shippingChecked": bool(cached.get("shippingChecked")),
             # Säljare för filter/gruppering "samma säljare" (samfrakt!).
             "seller": seller, "sellerId": seller_id, "sellerCount": None,
             "maxBidSek": None,
@@ -811,34 +812,65 @@ def previous_shipping():
     for c in prev.get("cards") or []:
         if c.get("id") is not None and (c.get("shippingSek") is not None
                                         or c.get("pickupOnly")
+                                        or c.get("shippingChecked")
                                         or c.get("seller")):
             out[c["id"]] = {"shippingSek": c.get("shippingSek"),
                             "pickupOnly": bool(c.get("pickupOnly")),
+                            "shippingChecked": bool(c.get("shippingChecked")),
                             "seller": c.get("seller"),
                             "sellerId": c.get("sellerId")}
     return out
 
 
+def shipping_priority(card):
+    """Fraktprioritet = ordningen användaren ser på sidan.
+
+    Sidan sorterar som standard på störst underpris (diffPct) bland
+    exakt matchade. Tidigare prioriterades bara sluttid, så toppkort
+    med sen sluttid (Mightyena 12/107, 3:a i listan, slutar 20:58)
+    hamnade på plats ~465 och nåddes aldrig av taket.
+    """
+    exact = bool(card.get("normalPriceSek")
+                 and card.get("kind") == "ungraded"
+                 and not card.get("suspect"))
+    if exact and card.get("diffPct") is not None:
+        return (0, card["diffPct"], card.get("endDate") or "")
+    if exact:
+        return (1, 0, card.get("endDate") or "")
+    return (2, 0, card.get("endDate") or "")
+
+
+def shipping_todo(cards, cap):
+    """Auktioner att hämta frakt för, viktigast först, upp till taket.
+
+    Redan kontrollerade (shippingChecked, även om frakten förblev
+    okänd) hämtas inte om — cachen i data/today.json ackumulerar
+    täckning mellan körningar i stället för att bränna taket på
+    samma annonser.
+    """
+    todo = [c for c in cards if c.get("shippingSek") is None
+            and not c.get("pickupOnly") and not c.get("shippingChecked")
+            and c.get("id") is not None]
+    todo.sort(key=shipping_priority)
+    return todo[:max(cap, 0)]
+
+
 def enrich_shipping(cards, app_id, app_key, cap=None):
     """Hämtar frakt för auktioner som saknar den, viktigast först.
 
-    Prioritet: exakt matchade ograderade (maxbud-kandidater) med
-    närmast sluttid, sedan övriga på sluttid. Tak per körning
-    (SHIPPING_MAX_PER_RUN, std 150; 48 körningar/dygn -> max 7 200
-    anrop/dygn, under API-gränsen). Fel lämnar frakten okänd.
+    Prioritet: exakt matchade i sidans standardordning (störst
+    underpris först, sedan sluttid), därefter övriga på sluttid.
+    Tak per körning (SHIPPING_MAX_PER_RUN, std 180; 48 schemalagda
+    körningar/dygn -> max 8 640 anrop/dygn, under API-gränsen
+    10 000/dygn/metod för GET /v4/items/{id}). Fel lämnar frakten
+    okänd och markeras inte som kontrollerad, så den provas igen.
     """
     if cap is None:
         try:
-            cap = int(os.environ.get("SHIPPING_MAX_PER_RUN") or 150)
+            cap = int(os.environ.get("SHIPPING_MAX_PER_RUN") or 180)
         except ValueError:
-            cap = 150
-    todo = [c for c in cards if c.get("shippingSek") is None
-            and not c.get("pickupOnly") and c.get("id") is not None]
-    todo.sort(key=lambda c: (not (c.get("normalPriceSek")
-                                  and c.get("kind") == "ungraded"
-                                  and not c.get("suspect")),
-                             c.get("endDate") or ""))
-    todo = todo[:max(cap, 0)]
+            cap = 180
+    todo = shipping_todo(cards, cap)
     if not todo:
         return 0
     headers = {"X-App-Id": str(app_id).strip(),
@@ -866,6 +898,7 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                           file=sys.stderr)
                 continue
             card["shippingSek"], card["pickupOnly"] = shipping_sek, pickup_only
+            card["shippingChecked"] = True
             if seller and not card.get("seller"):
                 card["seller"] = seller
             if seller_id is not None and card.get("sellerId") is None:

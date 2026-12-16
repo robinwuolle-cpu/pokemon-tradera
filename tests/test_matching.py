@@ -213,4 +213,29 @@ check("shadowless no exact price", c["diffPct"] is None
 check("shadowless image standard", c["cardImageStandard"]
       and "cardcorpus" in c["cardImage"])
 
+# 17. Fraktprioritet = sidans ordning (störst underpris först).
+# Mightyena-fallet: 3:a i listan (-100 %) men sen sluttid nåddes
+# aldrig när prioriteten bara var sluttid bland exakt matchade.
+def ship_card(title, diff, end, **kw):
+    c = {"title": title, "diffPct": diff, "endDate": end,
+         "normalPriceSek": 278, "kind": "ungraded", "suspect": None,
+         "shippingSek": None, "pickupOnly": False,
+         "shippingChecked": False, "id": hash(title) % 10**6}
+    c.update(kw); return c
+
+mightyena = ship_card("Mightyena 12/107 Deoxys", -100, "2026-12-16T20:58:00+01:00")
+early_small = ship_card("Tidigt litet underpris", -50, "2026-12-16T18:05:00+01:00")
+unmatched = ship_card("Omatchad tidig", None, "2026-12-16T18:01:00+01:00",
+                      normalPriceSek=None)
+todo = fetch.shipping_todo([early_small, unmatched, mightyena], 10)
+check("shipping priority deal first", todo[0] is mightyena, [c["title"] for c in todo])
+check("shipping priority unmatched last", todo[-1] is unmatched)
+checked = ship_card("Redan kontrollerad", -100, "2026-12-16T19:00:00+01:00",
+                    shippingChecked=True)
+check("shipping checked not refetched",
+      checked not in fetch.shipping_todo([checked, mightyena], 10))
+known = ship_card("Känd frakt", -100, "2026-12-16T19:00:00+01:00", shippingSek=49)
+check("shipping known not refetched",
+      known not in fetch.shipping_todo([known], 10))
+
 print("Alla tester gröna.")

@@ -54,8 +54,12 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   och jämförs inte mot löst kortpris.
 - Frakt visas per auktion (billigaste alternativet från
   `GET /v4/items/{id}`; sökningen saknar fraktfält). Hämtningen har
-  cache i `data/today.json` + tak per körning
-  (`SHIPPING_MAX_PER_RUN`, std 150) så API-gränsen hålls; okänd frakt
+  cache i `data/today.json` (även kontrollerade-utan-frakt
+  markeras, så täckningen ackumuleras) + tak per körning
+  (`SHIPPING_MAX_PER_RUN`, std 180 = max 8 640/dygn av API-gränsen
+  10 000). Prioritet är sidans standardordning: exakt matchade med
+  störst underpris först, så toppkorten får frakt/maxbud först.
+  Okänd frakt
   markeras "okänd", aldrig gissad. Maxbud för 30–35 % profit
   (marknadspris/1,30–1,35 minus frakt, före ev. försäljningsavgifter;
   `SELL_FEE_PCT` kan sättas) visas bara vid exakt matchning av
