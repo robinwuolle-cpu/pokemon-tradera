@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "15 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "config/vinted.json"
+      - ".github/workflows/update-vinted.yml"
 
 permissions:
   contents: write
@@ -15,20 +20,33 @@ concurrency:
 
 jobs:
   update:
-    if: vars.VINTED_SCRAPING_AUTHORIZED == '1'
+    if: github.repository == 'robinwuolle-cpu/pokemon-tradera' && github.ref == 'refs/heads/main' && vars.VINTED_SCRAPING_AUTHORIZED != '0'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Kontrollera aktivering och tillstånd
+        id: authorization
+        run: |
+          python3 - <<'PY'
+          import json, os
+          with open("config/vinted.json", encoding="utf-8") as f:
+              config = json.load(f)
+          active = config.get("authorized") is True
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("active=" + ("true" if active else "false"), file=out)
+          PY
       - name: Hämta publik HTML och prisjämför
+        if: steps.authorization.outputs.active == 'true'
         id: scrape
         env:
           VINTED_SCRAPING_AUTHORIZED: "1"
         continue-on-error: true
         run: python3 scripts/fetch_vinted.py
       - name: Spara Vinted-data eller status för misslyckad hämtning
+        if: steps.authorization.outputs.active == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

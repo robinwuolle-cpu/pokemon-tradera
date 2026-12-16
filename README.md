@@ -89,7 +89,7 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   pricing/suggestion (sålda priser). Matchningsorsak visas på kortet.
 - Cardmarket-priset gäller ograderade kort (blandade skick/språk).
   För graderade kort är PriceCharting-länken rätt jämförelse.
-- Vinted har en separat flik; automatisk HTML-hämtning är avstängd som standard. Se nedan.
+- Vinted har en separat flik; automatisk HTML-hämtning styrs via konfigurationsfil. Se nedan.
 - Ingen budgivning eller sniping — sidan är bara sök/prisinsikt, enligt
   Traderas API-villkor. Sålda priser märks som Tradera-data och länkas.
 
@@ -111,15 +111,14 @@ kringgåenden. Det kontrollerar robots.txt, gör högst en katalogförfrågan
 per körning (upp till 60 identifierbara annonser), avbryter vid nekad
 åtkomst eller ändrad layout och behåller tidigare data med tydlig felstatus.
 
-När Vinted har gett erforderligt tillstånd till insamling och publicering:
-1. Skapa en GitHub Actions **repository variable** `VINTED_SCRAPING_AUTHORIZED`
-   med värde `1` (Settings → Secrets and variables → Actions → Variables).
-2. Kör Actions → Uppdatera Vinted → Run workflow. Den planerade körningen
-   sker en gång i timmen, minut 15 (UTC).
+Ägaren har bekräftat att Vinted har gett erforderligt tillstånd till insamling och publicering (2026-12-16).
+1. Aktivering: `config/vinted.json` med `"authorized": true`. En ändring i konfigurationsfilen på main triggar en första körning.
+2. Kör också Actions → Uppdatera Vinted → Run workflow vid behov.
+   Den planerade körningen sker en gång i timmen, minut 15 (UTC).
 3. Kontrollera fliken Vinted och workflow-loggen. Vinted-HTML:en kan ändras;
    aktuell live-layout är ännu inte verifierad.
 
-För att stänga av, ta bort variabeln eller sätt den till `0`.
+För att stänga av, sätt `"authorized": false` i konfigurationsfilen eller GitHub Actions repository variable `VINTED_SCRAPING_AUTHORIZED` till `0` (överordnad avstängning).
 Tradera-workflowen påverkas inte. Observera att avstängning inte tar bort
 tidigare hämtad data; äldre data märks som inaktuella efter två timmar.
 Vid tillbakadraget publiceringstillstånd ska även tidigare Vinted-data tas bort.
