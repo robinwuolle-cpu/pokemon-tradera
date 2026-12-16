@@ -1,138 +1,373 @@
 (() => {
   "use strict";
+  // Vinted-fliken likriktad med Tradera-fliken (assets/app.js): samma
+  // kort, flikar och verktyg, anpassat för fastpris (ingen sluttid,
+  // inget bud, frakt okänd, totalpris inkl. köparskydd).
+  // Märkningar/skick/manuella matchningar sparas per annons-id i egna
+  // localStorage-nycklar; favoritsökorden delas med Tradera-fliken.
   const $ = id => document.getElementById(id);
-  const label = {ungraded:"Ograderat",graded:"Graderat",sealed:"Förseglat",lot:"Lot/samling"};
+  const KIND = {ungraded:"Ograderat",graded:"Graderat",sealed:"Förseglat",lot:"Lot/samling"};
+  const METHOD = {"promo-code":"promo",number:"nummer/set",promo:"promo","set+number":"set+nummer","set+name":"set+namn",name:"namn",manual:"manuellt av dig"};
+  const kr = n => n == null || !Number.isFinite(n) ? "–" : Math.round(n).toLocaleString("sv-SE") + " kr";
   const format = (n, currency="SEK") => typeof n === "number" && Number.isFinite(n)
-    ? new Intl.NumberFormat("sv-SE", {style:"currency",currency,maximumFractionDigits:2}).format(n) : "–";
+    ? new Intl.NumberFormat("sv-SE",{style:"currency",currency,maximumFractionDigits:2}).format(n) : "–";
+  const esc = s => { const d=document.createElement("div"); d.textContent=s??""; return d.innerHTML.replace(/"/g,"&quot;"); };
   const safeUrl = (value, hosts) => {
-    try {
-      const url = new URL(value);
-      return url.protocol === "https:" && hosts.includes(url.hostname) && !url.username && !url.password ? url.href : null;
+    try { const u=new URL(value);
+      return u.protocol==="https:" && hosts.includes(u.hostname) && !u.username && !u.password ? u.href : null;
     } catch { return null; }
   };
-  const make = (tag, cls, text) => {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
+  const vintedHosts=["www.vinted.se","vinted.se"];
+  const imageHosts=["assets.tcgdex.net","images.pokemontcg.io","cardcorpus.com","www.cardcorpus.com","assets.cardcorpus.com","cdn.cardcorpus.com","img.cardcorpus.com","raw.githubusercontent.com"];
+  const PAGE=60; let shown=PAGE, cards=[], view="all", eurSek=11;
+  const store=(k,f)=>{ try{return JSON.parse(localStorage.getItem(k))||f;}catch{return f;} };
+  const save=(k,v)=>{ try{localStorage.setItem(k,JSON.stringify(v));}catch{} };
+  const MARKS_KEY="pokemon-vinted-marks-v1", MARKED_KEY="pokemon-vinted-marked-cards-v1";
+  const MANUAL_KEY="pokemon-vinted-manual-matches-v1", CONDITIONS_KEY="pokemon-vinted-conditions-v1";
+  const FAV_KEY="pokemon-tradera-favorites-v1", SEEN_KEY="pokemon-vinted-seen-ids-v1";
+  let marks=store(MARKS_KEY,{}), markedCards=store(MARKED_KEY,{});
+  let manualMatches=store(MANUAL_KEY,{}), conditions=store(CONDITIONS_KEY,{});
+  let favorites=store(FAV_KEY,[]);
+  const cardKey=c=>String(c.id??c.url??c.title);
+  const markOf=c=>marks[cardKey(c)]||"";
+  const manualOf=c=>manualMatches[cardKey(c)]||null;
+  const CONDITIONS=[["poor","Poor",0.25],["played","Played",0.40],["light-played","Light Played",0.55],
+    ["good","Good",0.70],["excellent","Excellent",0.85],["near-mint","Near Mint",0.95],["mint","Mint",1.00]];
+  const CONDITION_LABEL=Object.fromEntries(CONDITIONS.map(([v,l])=>[v,l]));
+  const CONDITION_FACTOR=Object.fromEntries(CONDITIONS.map(([v,,f])=>[v,f]));
+  const conditionOf=c=>CONDITION_LABEL[conditions[cardKey(c)]]?conditions[cardKey(c)]:"";
+  const effectivePriceSek=c=>c.normalPriceSek==null?null:
+    (conditionOf(c)?Math.round(c.normalPriceSek*CONDITION_FACTOR[conditionOf(c)]):c.normalPriceSek);
+  const totalSek=c=>Number.isFinite(c.buyerTotalPriceSek)&&c.buyerTotalPriceSek>=c.currentPriceSek?c.buyerTotalPriceSek:null;
+  const isMatched=c=>{const cm=c.cardmarket;
+    return !!cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&
+      (cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual")&&
+      c.kind==="ungraded"&&!c.suspect&&Number.isFinite(c.normalPriceSek);};
+  // Maxpris för 35 % profit: (skick)pris/1,35 EXKLUSIVE FRAKT (frakt
+  // okänd på Vinted); jämförs mot total inkl. köparskydd.
+  const maxPriceSek=c=>{ if(!isMatched(c)) return null;
+    const m=Math.floor(effectivePriceSek(c)/1.35); return m>0?m:null; };
+  const effDiffPct=c=>{ const p=effectivePriceSek(c),t=totalSek(c);
+    return p&&t!=null?Math.round((t/p-1)*100):null; };
+  function applyManual(c){
+    const m=manualOf(c); if(!m) return c;
+    const holo=/holo/i.test(c.title||"");
+    const trend=holo&&m.trendHoloEur?m.trendHoloEur:m.trendEur;
+    const avg30=holo&&m.trendHoloEur?m.avg30HoloEur:m.avg30Eur;
+    c.cardmarket={name:m.name,setName:m.setName,setId:m.setId,cardNumber:m.label,
+      method:"manual",candidates:1,confidence:"exact",productMatch:"manual",
+      idProduct:m.idProduct,trendEur:trend,avg30Eur:avg30};
+    const eur=avg30||trend;
+    c.normalPriceSek=eur?Math.round(eur*eurSek):null;
+    c.suspect=null;
+    if(m.cardImage){c.cardImage=m.cardImage;c.cardImageStandard=!!m.cardImageStandard;c.cardImageFallback=null;}
+    return c;
+  }
+  function visibleCards(){
+    const alive=new Set(cards.map(cardKey)), extra=[], seen=new Set();
+    for(const c of Object.values(markedCards))
+      if(c&&markOf(c)&&!alive.has(cardKey(c))){extra.push(c);seen.add(cardKey(c));}
+    for(const m of Object.values(manualMatches)){
+      const c=m&&m.card;
+      if(c&&!alive.has(cardKey(c))&&!seen.has(cardKey(c))) extra.push(applyManual({...c}));
+    }
+    return cards.concat(extra);
+  }
+  const normText=s=>(s||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+  const favoriteKeyword=c=>c.cardmarket?.name
+    ?[c.cardmarket.name,c.cardmarket.cardNumber,c.cardmarket.setName].filter(Boolean).join(" "):c.title;
+  const keywordMatches=(kw,c)=>{
+    const hay=normText([c.title,c.cardmarket?.name,c.cardmarket?.setName,c.cardmarket?.cardNumber].filter(Boolean).join(" "));
+    const toks=normText(kw).split(" ").filter(t=>t.length>1);
+    return toks.length&&toks.every(t=>hay.split(" ").includes(t)||hay.replace(/ /g,"").includes(t));};
+  const isFavorite=c=>favorites.some(f=>keywordMatches(f.keyword,c));
+  function toggleFavorite(c){
+    const kw=favoriteKeyword(c), i=favorites.findIndex(f=>normText(f.keyword)===normText(kw));
+    if(i>=0) favorites.splice(i,1);
+    else { favorites.push({keyword:kw,addedAt:Date.now()});
+      if(window.Notification&&Notification.permission==="default") Notification.requestPermission().catch(()=>{}); }
+    save(FAV_KEY,favorites); render();
+  }
+  function checkFavoriteNotifications(){
+    let seen=null; try{seen=JSON.parse(localStorage.getItem(SEEN_KEY));}catch{}
+    const ids=cards.map(cardKey);
+    const fresh=seen?cards.filter(c=>!seen.includes(cardKey(c))):[];
+    save(SEEN_KEY,[...new Set([...(seen||[]),...ids])].slice(-5000));
+    if(!seen||!favorites.length) return;
+    const hits=fresh.filter(isFavorite); if(!hits.length) return;
+    const box=$("favNotice"); box.hidden=false;
+    box.innerHTML=`★ <strong>${hits.length} ny${hits.length>1?"a":""} favoritannons${hits.length>1?"er":""} på Vinted:</strong> `+
+      hits.map(c=>`<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>`).join(" · ")+
+      ` <button type="button" id="favNoticeClose">Stäng</button>`;
+    $("favNoticeClose").addEventListener("click",()=>{box.hidden=true;});
+    if(window.Notification&&Notification.permission==="granted")
+      new Notification("Ny favoritannons på Vinted",{body:hits.map(c=>c.title).join("\n")});
+  }
+  // Säljare: katalogdatan har ännu inget säljarfält; stödet är klart
+  // så filter/sortering tänds automatiskt om fältet dyker upp.
+  const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
+    c.seller?"name:"+c.seller.trim().toLowerCase():"";
+  function fillSellers(){
+    const counts=new Map();
+    for(const c of cards){const k=sellerKey(c); if(!k)continue;
+      const e=counts.get(k)||{name:c.seller||("Säljare "+c.sellerId),n:0}; e.n++; counts.set(k,e);}
+    const opts=[...counts.entries()].filter(([,e])=>e.n>=2)
+      .sort((a,b)=>b[1].n-a[1].n||a[1].name.localeCompare(b[1].name,"sv"));
+    $("seller").innerHTML=`<option value="">Alla säljare (${counts.size})</option>`+
+      opts.map(([k,e])=>`<option value="${esc(k)}">${esc(e.name)} (${e.n} st)</option>`).join("");
+    $("seller").disabled=!counts.size;
+  }
+  function filterSeller(key){
+    const sel=$("seller");
+    if(key&&![...sel.options].some(o=>o.value===key)){
+      const c=cards.find(x=>sellerKey(x)===key), o=document.createElement("option");
+      o.value=key; o.textContent=`${c?.seller||"Säljare"} (${c?.sellerCount??1} st)`; sel.appendChild(o);}
+    sel.value=key; shown=PAGE; render(); window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function altCardImage(src){
+    const m=/^https:\/\/assets\.tcgdex\.net\/en\/[^/]+\/([^/]+)\/([^/]+)\/high\.webp$/.exec(src||"");
+    if(!m) return null;
+    let set=decodeURIComponent(m[1]),num=decodeURIComponent(m[2]);
+    if(/^(20|30|tk-|jumbo|fut|mee$|mfb$|sp$|wp$|xya$|cel25cc$|rc$|sv10\.5)/.test(set)) return null;
+    set=({"swsh10.5":"pgo","swsh4.5sv":"swsh45sv"})[set]||set.replace(/\.5/g,"pt5").replace(/^(sv|me)0(\d)/,"$1$2");
+    if(/^\d+$/.test(num)) num=String(parseInt(num,10));
+    return `https://images.pokemontcg.io/${set}/${num}_hires.png`;
+  }
+  window.imgFallbackVinted=function(img){
+    if(img.dataset.fallback&&!img.dataset.triedFallback){img.dataset.triedFallback="1";img.src=img.dataset.fallback;return;}
+    if(!img.dataset.triedAlt&&!img.dataset.standard){img.dataset.triedAlt="1";
+      const alt=altCardImage(img.dataset.card||img.src); if(alt){img.src=alt;return;}}
+    img.outerHTML=`<div class="noimg">🃏</div>`;
   };
-  const link = (url, hosts, text) => {
-    const safe = safeUrl(url, hosts);
-    if (!safe) return document.createTextNode(text);
-    const a = make("a", "", text);
-    a.href = safe; a.target = "_blank"; a.rel = "noopener noreferrer";
-    return a;
-  };
-  let cards = [], shown = 60;
-  const isMatched = c => c.kind === "ungraded" && c.cardmarket?.confidence === "exact" && Number.isInteger(c.cardmarket.idProduct) && (c.cardmarket.candidates === 1 || c.cardmarket.productMatch === "verified-id") && !c.suspect && Number.isFinite(c.normalPriceSek);
-  const hasBuyerTotal = c => Number.isFinite(c.buyerTotalPriceSek) && c.buyerTotalPriceSek >= c.currentPriceSek;
-  const priceHost = ["www.pricecharting.com"];
-  const vintedHosts = ["www.vinted.se","vinted.se"];
-  const imageHosts = ["assets.tcgdex.net", "images.pokemontcg.io", "cardcorpus.com", "www.cardcorpus.com", "assets.cardcorpus.com", "cdn.cardcorpus.com", "img.cardcorpus.com", "raw.githubusercontent.com"];
-  function image(c) {
-    const first = safeUrl(c.cardImage, imageHosts);
-    const fallback = safeUrl(c.cardImageFallback, imageHosts);
-    const placeholder = () => make("div", "noimg", "🃏");
-    if (!first && !fallback) return placeholder();
-    const img = make("img","cardimg");
-    img.loading = "lazy"; img.alt = c.cardmarket?.name || c.title;
-    let usedFallback = !first;
-    img.src = first || fallback;
-    img.addEventListener("error", () => {
-      if (!usedFallback && fallback && fallback !== img.src) {
-        usedFallback = true; img.src = fallback;
-      } else img.replaceWith(placeholder());
-    });
-    return img;
+  let setdbCache=null,manualIndexCache=null;
+  const lidKey=lid=>{const l=normText(lid).replace(/ /g,"");
+    const m=/^([a-z]*)0*(\d+)$/.exec(l); return m?m[1]+m[2]:l;};
+  async function loadManualData(){
+    if(!setdbCache){
+      const [a,b]=await Promise.all([
+        fetch("data/setdb.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}),
+        fetch("data/manual_index.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})]);
+      setdbCache=a.sets; manualIndexCache=b.cards;}
+    return [setdbCache,manualIndexCache];
   }
-  function card(c) {
-    const el = make("article","card");
-    el.append(image(c));
-    if (c.cardImage) el.append(make("div","small imgcredit", c.cardImageStandard ? "Kortbild: standardtryck (unlimited)" : "Referensbild – se annonsen för faktiskt skick"));
-    const body = make("div","body");
-    const badges = make("div");
-    badges.append(make("span","badge " + (label[c.kind] ? c.kind : ""), (label[c.kind] || "Osäkert") + (c.grade ? " · " + c.grade : "")), make("span","badge","Fast pris"));
-    if (c.suspect) badges.append(make("span","badge suspect","⚠️ Misstänkt felmatchning"));
-    const title = make("div","title");
-    title.append(link(c.url, vintedHosts, c.title));
-    body.append(badges,title);
-    if (c.titleSource === "url") body.append(make("div","small","Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted"));
-    if (c.variantNote) body.append(make("div","small","⚠️ Variant enligt annons: " + c.variantNote));
-    if (c.cardmarket) {
-      const cm = c.cardmarket;
-      body.append(make("div","small","Cardmarket: " + cm.name + (cm.setName ? " · " + cm.setName : "") +
-        (cm.cardNumber ? " · " + cm.cardNumber : "") +
-        (cm.finish ? " · " + cm.finish : "") +
-        (cm.confidence !== "exact" || (cm.candidates > 1 && cm.productMatch !== "verified-id") ? " · Osäker matchning" : "") +
-        (cm.reason ? " · " + cm.reason : "")));
-    }
-    body.append(make("div","small","🚚 Frakt: okänd – se annonsen"));
-    if (hasBuyerTotal(c)) body.append(make("div","small","Annonspris: " + format(c.currentPriceSek) + " · Vinted-avgift: " + format(c.buyerProtectionSek)));
-    if (isMatched(c) && Number.isFinite(c.maxTotalPriceExclShippingSek)) {
-      const max = make("div","maxbid","💡 Maxpris inkl. Vinted-avgift för 35% avkastning: " + format(c.maxTotalPriceExclShippingSek));
-      max.append(make("div","small","Exklusive frakt. Dra av fraktkostnaden. Före ev. försäljningsavgifter."));
-      body.append(max);
-    }
-    const prices = make("div","prices"), now = make("div"), normal = make("div","normal");
-    now.append(make("div","small",hasBuyerTotal(c) ? "Vinted inkl. avgift" : "Annonspris (avgift okänd)"),make("div","now",format(hasBuyerTotal(c) ? c.buyerTotalPriceSek : c.currentPriceSek)));
-    if (c.currency === "EUR") now.append(make("div","small",format(hasBuyerTotal(c) ? c.catalogTotal : c.price,"EUR")));
-    normal.append(make("div","small","Cardmarket"));
-    const ref = make("div","",isMatched(c) ? format(c.normalPriceSek) : "–");
-    if (hasBuyerTotal(c) && isMatched(c) && Number.isFinite(c.diffPct)) {
-      ref.append(document.createTextNode(" "),make("span","diff " + (c.diffPct < 0 ? "good" : "bad"),(c.diffPct>0?"+":"") + c.diffPct + "%"));
-    }
-    normal.append(ref); prices.append(now,normal); body.append(prices);
-    const links = make("div","links");
-    links.append(link(c.url,vintedHosts,"Vinted ↗"),link(c.priceChartingUrl,priceHost,"PriceCharting ↗"));
-    if (c.cardmarket?.cardmarketUrl) links.append(link(c.cardmarket.cardmarketUrl,["www.cardmarket.com"],"Cardmarket ↗"));
-    body.append(links); el.append(body);
-    return el;
+  function resolveManualInput(input,sets){
+    const text=" "+normText(input)+" ",hits=[];
+    const add=(s,lid,name)=>{if(!hits.some(h=>h.set.id===s.id&&lidKey(h.lid)===lidKey(lid)))hits.push({set:s,lid,name});};
+    const promoSets={svp:"svp",mep:"mep",swsh:"swshp",sm:"smp",xy:"xyp",bw:"bwp",dp:"dpp",hgss:"hgssp"};
+    const pm=/\b(svp|mep|swsh|hgss|sm|xy|bw|dp)\s?-?\s?0*(\d{1,3})\b/i.exec(input)
+            ||/\b0*(\d{1,3})\s?(svp|mep)\b/i.exec(input);
+    if(pm){const code=(isNaN(pm[1])?pm[1]:pm[2]).toLowerCase(),num=isNaN(pm[1])?pm[2]:pm[1];
+      const s=sets.find(x=>x.id===promoSets[code]);
+      if(s)for(const [lid,name] of s.cards)
+        if(lidKey(lid)===lidKey(num)||lidKey(lid)===lidKey(code+num))add(s,lid,name);
+      if(hits.length)return hits;}
+    const fm=/\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*(\d{2,3})\b/.exec(input);
+    if(fm){for(const s of sets){if(s.official!==Number(fm[2]))continue;
+        for(const [lid,name] of s.cards)if(lidKey(lid)===lidKey(fm[1]))add(s,lid,name);}
+      const named=hits.filter(h=>text.includes(" "+normText(h.set.name)+" ")||text.includes(" "+normText(h.name)+" "));
+      return named.length?named:hits;}
+    for(const s of [...sets].sort((a,b)=>normText(b.name).length-normText(a.name).length)){
+      const sn=normText(s.name);
+      if(sn.length<4||!text.includes(" "+sn+" "))continue;
+      const nums=(text.replace(" "+sn+" "," ").match(/\b[a-z]{0,4}\d{1,3}\b/g)||[]);
+      for(const [lid,name] of s.cards)if(nums.some(n=>lidKey(n)===lidKey(lid)))add(s,lid,name);
+      if(hits.length)return hits;
+      const named=s.cards.filter(([,name])=>text.includes(" "+normText(name)+" "));
+      if(named.length===1){add(s,named[0][0],named[0][1]);return hits;}
+      return hits;}
+    return hits;
   }
-  function render() {
-    const q = $("q").value.trim().toLocaleLowerCase("sv-SE"), kind = $("kind").value, only = $("onlyMatched").checked;
-    const rows = cards.filter(c => (!q || c.title.toLocaleLowerCase("sv-SE").includes(q)) &&
-      (!kind || c.kind===kind) && (!only || isMatched(c)));
-    const sorts = {deal:(a,b)=>(isMatched(a) && hasBuyerTotal(a) ? a.diffPct ?? Infinity : Infinity)-(isMatched(b) && hasBuyerTotal(b) ? b.diffPct ?? Infinity : Infinity),
-      priceAsc:(a,b)=>(hasBuyerTotal(a)?a.buyerTotalPriceSek:Infinity)-(hasBuyerTotal(b)?b.buyerTotalPriceSek:Infinity),
-      priceDesc:(a,b)=>(hasBuyerTotal(b)?b.buyerTotalPriceSek:-Infinity)-(hasBuyerTotal(a)?a.buyerTotalPriceSek:-Infinity)};
-    rows.sort(sorts[$("sort").value] || sorts.deal);
-    const grid = $("grid");
-    grid.replaceChildren();
-    if (!rows.length) {
-      grid.append(make("div","empty",cards.length ? "Inga kort matchar filtret." : "Inga Vinted-annonser har hämtats ännu."));
-      return;
-    }
-    rows.slice(0,shown).forEach(c => grid.append(card(c)));
-    if (rows.length > shown) {
-      const more = make("div","empty","Visar " + shown + " av " + rows.length + " kort");
-      more.append(document.createElement("br"));
-      const button = make("button","","Visa fler"); button.id = "more"; button.type = "button";
-      button.addEventListener("click", () => { shown += 60; render(); });
-      more.append(button); grid.append(more);
-    }
-  }
-  for (const id of ["q","kind","sort","onlyMatched"]) $(id).addEventListener("input",() => { shown=60; render(); });
-  fetch("data/vinted.json",{cache:"no-store"}).then(r => {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
-  }).then(d => {
-    cards = Array.isArray(d.cards) ? d.cards.filter(c => c && typeof c.title === "string" && Number.isFinite(c.currentPriceSek) && safeUrl(c.url,vintedHosts)) : [];
-    const updated = d.generatedAt ? new Date(d.generatedAt).toLocaleString("sv-SE") : "inte hämtad ännu";
-    $("meta").textContent = cards.length + " annonser" + (d.pagesFetched ? " · " + d.pagesFetched + " sidor" : "") + " · senast hämtad: " + updated;
-    if (d.status === "disabled") $("status").textContent = "Automatisk Vinted-hämtning är ännu inte aktiverad. Vinted-tillstånd krävs; du kan fortfarande söka direkt på Vinted.";
-    else if (d.status === "paused") $("status").textContent = "Automatisk hämtning pausad. " + (d.message || "") + (d.pauseUntil ? " Tidigaste nästa försök: " + new Date(d.pauseUntil).toLocaleString("sv-SE") : " Kräver kontroll innan återstart.") + (cards.length ? " Visar tidigare hämtade annonser." : "");
-    else if (d.status === "partial") $("status").textContent = (d.message || "Hämtningen avslutades före sidgränsen.") + (d.cardmarketAvailable === false ? " Cardmarket kunde inte hämtas." : "");
-    else if (d.status === "error") $("status").textContent = "Senaste hämtningen misslyckades. " + (cards.length ? "Visar äldre data, inte livepriser. " : "") + (d.message || "");
-    else if (d.cardmarketAvailable === false) $("status").textContent = "Cardmarket kunde inte hämtas – annonspriser visas utan jämförelse.";
-    else if (d.source === "lokal HTML") $("status").textContent = "Annonser importerade från lokalt sparad HTML; tillgängligheten är inte liveverifierad.";
-    else if (d.generatedAt && Date.now() - new Date(d.generatedAt).getTime() > 2*60*60*1000)
-      $("status").textContent = "Annonserna är äldre än två timmar. Kontrollera aktuellt pris och tillgänglighet på Vinted.";
-    if (d.status === "partial" && d.generatedAt && Date.now() - new Date(d.generatedAt).getTime() > 2*60*60*1000)
-      $("status").textContent += " Annonserna är äldre än två timmar.";
+  async function manualMatchPrompt(c){
+    const existing=manualOf(c);
+    const input=prompt("Skriv kortnummer/set för rätt kort, t.ex. 4/102 eller Base Set 4 eller SVP 85."+
+      (existing?`\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`:""),
+      existing?existing.label:"");
+    if(input==null)return;
+    const key=cardKey(c);
+    if(/^ta bort$/i.test(input.trim())){delete manualMatches[key];save(MANUAL_KEY,manualMatches);location.reload();return;}
+    if(!input.trim())return;
+    let sets,index;
+    try{[sets,index]=await loadManualData();}
+    catch(e){alert("Kunde inte ladda setdatabasen ("+e.message+").");return;}
+    let hits=resolveManualInput(input,sets);
+    if(!hits.length){alert(`Hittade inget kort för "${input}". Prova t.ex. 4/102 eller Base Set 4.`);return;}
+    if(hits.length>1){
+      const list=hits.map((h,i)=>`${i+1}. ${h.name} · ${h.set.name} ${h.lid}/${h.set.official??"?"}`).join("\n");
+      const i=Number(prompt(`Flera träffar för "${input}" — skriv numret:\n${list}`,"1"))-1;
+      if(!hits[i])return; hits=[hits[i]];}
+    const h=hits[0],entry=index[`${h.set.id}|${lidKey(h.lid)}`];
+    if(!entry){alert(`${h.name} · ${h.set.name} ${h.lid} hittades, men saknar Cardmarket-pris i indexet.`);return;}
+    const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=entry;
+    manualMatches[key]={input:input.trim(),name,setName,setId:h.set.id,label,idProduct,
+      trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard,card:{...c,suspect:c.suspect}};
+    save(MANUAL_KEY,manualMatches); applyManual(c);
+    if(markedCards[key]){markedCards[key]=c;save(MARKED_KEY,markedCards);}
     render();
-  }).catch(() => {
-    $("meta").textContent = "Vinted-data kunde inte laddas.";
-    $("status").textContent = "Försök ladda om sidan eller öppna Vinted direkt.";
+  }
+  function setMark(c,mark){
+    const k=cardKey(c);
+    if(marks[k]===mark){delete marks[k];delete markedCards[k];}
+    else{marks[k]=mark;markedCards[k]=c;}
+    save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);shown=PAGE;render();
+  }
+  function updateCounts(){
+    let ni=0,nu=0,nm=0;
+    for(const c of visibleCards()){
+      if(c.suspect||manualOf(c))nm++;
+      if(markOf(c)==="interested")ni++; else if(markOf(c)==="uninterested")nu++;}
+    $("nInterested").textContent=ni;$("nUninterested").textContent=nu;
+    $("nMismatched").textContent=nm;$("nFavorites").textContent=favorites.length;
+  }
+  function render(){
+    const q=$("q").value.toLowerCase(),kind=$("kind").value,only=$("onlyMatched").checked,
+      sort=$("sort").value,hideOver=$("hideOverMaxbid").checked,
+      seller=$("seller").value,condition=$("condition").value;
+    updateCounts();
+    let list=visibleCards().filter(c=>
+      (view==="all"?markOf(c)!=="uninterested"
+        :view==="mismatched"?!!(c.suspect||manualOf(c))
+        :view==="favorites"?isFavorite(c)
+        :markOf(c)===view)&&
+      (!q||c.title.toLowerCase().includes(q)||(c.seller||"").toLowerCase().includes(q)||
+        normText([c.cardmarket?.name,c.cardmarket?.setName].filter(Boolean).join(" ")).includes(normText(q)))&&
+      (!kind||c.kind===kind)&&(!seller||sellerKey(c)===seller)&&
+      (!condition||(condition==="unrated"?!conditionOf(c):conditionOf(c)===condition))&&
+      (!only||isMatched(c))&&
+      (!hideOver||!(maxPriceSek(c)!=null&&totalSek(c)!=null&&totalSek(c)>maxPriceSek(c))));
+    const by={
+      deal:(a,b)=>(isMatched(a)?effDiffPct(a)??1e9:1e9)-(isMatched(b)?effDiffPct(b)??1e9:1e9),
+      priceAsc:(a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12),
+      priceDesc:(a,b)=>(totalSek(b)??b.currentPriceSek??-1)-(totalSek(a)??a.currentPriceSek??-1),
+      seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0))||
+        (a.seller||"￿").localeCompare(b.seller||"￿","sv")};
+    list.sort(by[sort]||by.deal);
+    const total=list.length; list=list.slice(0,shown);
+    const favChips=view==="favorites"
+      ?`<div class="fav-chips"><strong>Favoritsökord:</strong> `+
+        (favorites.length?favorites.map((f,i)=>
+          `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
+          :"inga än — tryck på stjärnan på en annonsbild")+`</div>`:"";
+    $("grid").innerHTML=favChips+(total?list.map(c=>{
+      const cm=c.cardmarket,show=isMatched(c),cond=conditionOf(c),
+        eff=effectivePriceSek(c),diffPct=effDiffPct(c),tot=totalSek(c),mp=maxPriceSek(c);
+      const diff=(!show||diffPct==null)?"":
+        `<span class="diff ${diffPct<0?"good":"bad"}">${diffPct>0?"+":""}${diffPct}%</span>`;
+      const reason=cm&&cm.method?` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}`:"";
+      const cmLine=cm?`<div class="small">Cardmarket: ${esc(cm.name)}`+
+        (cm.setName?` · ${esc(cm.setName)}`:"")+reason+
+        (show&&cm.trendEur!=null?` · trend ${cm.trendEur} €`:"")+
+        (show&&cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"")+
+        (cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
+          ?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"")+
+        (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"")+`</div>`:"";
+      const sellerLine=c.seller
+        ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser">${esc(c.seller)}</button>`+
+          (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+`</div>`:"";
+      const profit=mp?Math.round(eff-mp):null;
+      const maxLine=mp?`<div class="maxbid">💡 Maxpris: <strong>${kr(mp)}</strong> · Potentiell vinst: <strong>${kr(profit)}</strong> <strong>EXKLUSIVE FRAKT</strong>`+
+          (tot!=null&&tot>mp?` <span class="diff bad">priset redan över</span>`:"")+
+          `<div class="small">35% profit: ${cond?"skickpris":"standardpris"}/1,35 utan fraktavdrag — frakten är okänd, dra av den själv. Maxpriset gäller total inkl. Vinted-avgift, före ev. försäljningsavgifter.</div></div>`:"";
+      const mark=markOf(c);
+      const markBadge=mark==="interested"?'<span class="badge interested">⭐ intressant</span>'
+        :mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
+      const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
+      const priceBlock=cond&&show
+        ?`<div class="small">Standardpris (Cardmarket)</div><div class="standard-price">${kr(c.normalPriceSek)}</div>
+          <div class="small">Skickpris (${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris)</div>
+          <div class="condition-price"><strong>${kr(eff)}</strong> ${diff}</div>`
+        :`<div class="small">Standardpris (Cardmarket)</div><div>${show?kr(eff):"–"} ${diff}</div>`;
+      const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts);
+      return `<article class="card${mark?" marked-"+mark:""}">
+        <div class="imgwrap">${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
+        ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Vinted ↗</a></div>`:""}
+        ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
+        <div class="body">
+          <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
+          <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
+          ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
+          ${cmLine}${sellerLine}
+          <div class="small">🚚 Frakt: okänd — se annonsen</div>
+          ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
+          ${maxLine}
+          <div class="prices">
+            <div><div class="small">${tot!=null?"Vinted inkl. avgift":"Annonspris (avgift okänd)"}</div>
+            <div class="now">${format(tot??c.currentPriceSek)}</div>
+            ${c.currency==="EUR"?`<div class="small">${format(tot!=null?c.catalogTotal:c.price,"EUR")}</div>`:""}</div>
+            <div class="normal">${priceBlock}</div>
+          </div>
+          <label class="condition-picker">Skick:
+            <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
+              <option value="">Ej bedömt</option>
+              ${CONDITIONS.map(([v,label,f])=>`<option value="${v}"${v===cond?" selected":""}>${label} (${Math.round(f*100)}%)</option>`).join("")}
+            </select></label>
+          <div class="marks">
+            <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
+            <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
+          </div>
+          <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Vinted ↗</a>
+          <a href="${esc(c.priceChartingUrl||"#")}" target="_blank" rel="noopener">PriceCharting ↗</a>${cm?.cardmarketUrl?`<a href="${esc(cm.cardmarketUrl)}" target="_blank" rel="noopener">Cardmarket ↗</a>`:""}</div>
+        </div></article>`;
+    }).join("")+(total>list.length
+      ?`<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>`:"")
+    :`<div class="empty">${view==="interested"?"Inga intressanta kort än — tryck ⭐ Intressant på ett kort så hamnar det här."
+        :view==="uninterested"?"Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
+        :view==="mismatched"?"Inga felmatchade kort — misstänkta felmatchningar och manuellt korrigerade kort hamnar här."
+        :view==="favorites"?"Inga annonser matchar dina favoritsökord just nu."
+        :cards.length?"Inga kort matchar filtret.":"Inga Vinted-annonser har hämtats ännu."}</div>`);
+    const more=$("more"); if(more)more.addEventListener("click",()=>{shown+=PAGE;render();});
+    const find=k=>visibleCards().find(x=>cardKey(x)===k);
+    document.querySelectorAll("[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));
+    document.querySelectorAll("[data-condition]").forEach(sel=>sel.addEventListener("change",()=>{
+      const c=find(sel.dataset.condition); if(!c)return;
+      if(CONDITION_LABEL[sel.value])conditions[cardKey(c)]=sel.value; else delete conditions[cardKey(c)];
+      save(CONDITIONS_KEY,conditions); render();}));
+    document.querySelectorAll("[data-mark]").forEach(b=>b.addEventListener("click",()=>{
+      const c=find(b.dataset.key); if(c)setMark(c,b.dataset.mark);}));
+    document.querySelectorAll("[data-manual]").forEach(b=>b.addEventListener("click",()=>{
+      const c=find(b.dataset.manual); if(c)manualMatchPrompt(c);}));
+    document.querySelectorAll("[data-star]").forEach(b=>b.addEventListener("click",()=>{
+      const c=find(b.dataset.star); if(c)toggleFavorite(c);}));
+    document.querySelectorAll("[data-fav-remove]").forEach(b=>b.addEventListener("click",()=>{
+      favorites.splice(Number(b.dataset.favRemove),1);save(FAV_KEY,favorites);render();}));
+  }
+  document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{
+    view=b.dataset.view;shown=PAGE;
+    document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));
+    render();}));
+  for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","seller","condition"])
+    $(id).addEventListener("input",()=>{shown=PAGE;render();});
+  fetch("data/vinted.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+  .then(d=>{
+    eurSek=Number(d.eurSek)||eurSek;
+    cards=Array.isArray(d.cards)?d.cards.filter(c=>c&&typeof c.title==="string"&&Number.isFinite(c.currentPriceSek)&&safeUrl(c.url,vintedHosts)):[];
+    for(const c of cards)applyManual(c);
+    for(const c of Object.values(markedCards))if(c)applyManual(c);
+    checkFavoriteNotifications();
+    if(cards.length){
+      const alive=new Set(cards.map(cardKey));
+      for(const c of cards)if(markOf(c))markedCards[cardKey(c)]=c;
+      for(const k of Object.keys(marks))if(!alive.has(k)&&!markedCards[k])delete marks[k];
+      for(const k of Object.keys(markedCards))if(!marks[k])delete markedCards[k];
+      save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);
+      let pruned=false;
+      for(const k of Object.keys(conditions))if(!alive.has(k)&&!markedCards[k]){delete conditions[k];pruned=true;}
+      if(pruned)save(CONDITIONS_KEY,conditions);
+    }
+    fillSellers();
+    const updated=d.generatedAt?new Date(d.generatedAt).toLocaleString("sv-SE"):"inte hämtad ännu";
+    $("meta").textContent=cards.length+" annonser"+(d.pagesFetched?" · "+d.pagesFetched+" sidor":"")+" · senast hämtad: "+updated;
+    if(d.status==="disabled")$("status").textContent="Automatisk Vinted-hämtning är ännu inte aktiverad. Vinted-tillstånd krävs; du kan fortfarande söka direkt på Vinted.";
+    else if(d.status==="paused")$("status").textContent="Automatisk hämtning pausad. "+(d.message||"")+(d.pauseUntil?" Tidigaste nästa försök: "+new Date(d.pauseUntil).toLocaleString("sv-SE"):" Kräver kontroll innan återstart.")+(cards.length?" Visar tidigare hämtade annonser.":"");
+    else if(d.status==="partial")$("status").textContent=(d.message||"Hämtningen avslutades före sidgränsen.")+(d.cardmarketAvailable===false?" Cardmarket kunde inte hämtas.":"");
+    else if(d.status==="error")$("status").textContent="Senaste hämtningen misslyckades. "+(cards.length?"Visar äldre data, inte livepriser. ":"")+(d.message||"");
+    else if(d.cardmarketAvailable===false)$("status").textContent="Cardmarket kunde inte hämtas – annonspriser visas utan jämförelse.";
+    else if(d.source==="lokal HTML")$("status").textContent="Annonser importerade från lokalt sparad HTML; tillgängligheten är inte liveverifierad.";
+    else if(d.generatedAt&&Date.now()-new Date(d.generatedAt).getTime()>2*60*60*1000)
+      $("status").textContent="Annonserna är äldre än två timmar. Kontrollera aktuellt pris och tillgänglighet på Vinted.";
+    if(d.status==="partial"&&d.generatedAt&&Date.now()-new Date(d.generatedAt).getTime()>2*60*60*1000)
+      $("status").textContent+=" Annonserna är äldre än två timmar.";
     render();
-  });
+  }).catch(()=>{$("meta").textContent="Vinted-data kunde inte laddas.";
+    $("status").textContent="Försök ladda om sidan eller öppna Vinted direkt.";render();});
 })();

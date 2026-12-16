@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémonkort på Vinted – prisjämförelse</title>
-<link rel="stylesheet" href="assets/style.css?v=20261216v">
+<link rel="stylesheet" href="assets/style.css?v=20261216manual2">
 </head>
 <body>
 <header>
@@ -14,21 +14,42 @@
   <h1>🃏 Pokémonkort på Vinted</h1>
   <p id="meta" aria-live="polite">Laddar…</p>
   <div class="controls">
+    <div class="tabs" role="tablist" aria-label="Märkta kort">
+      <button type="button" role="tab" data-view="all" class="active">Alla</button>
+      <button type="button" role="tab" data-view="interested">⭐ Intresserade (<span id="nInterested">0</span>)</button>
+      <button type="button" role="tab" data-view="uninterested">🚫 Ointressanta (<span id="nUninterested">0</span>)</button>
+      <button type="button" role="tab" data-view="mismatched">⚠️ Felmatchade (<span id="nMismatched">0</span>)</button>
+      <button type="button" role="tab" data-view="favorites">★ Favoriter (<span id="nFavorites">0</span>)</button>
+    </div>
     <input id="q" type="search" aria-label="Sök kort" placeholder="Sök kort…">
     <select id="kind" aria-label="Typ av kort">
       <option value="">Alla typer</option><option value="ungraded">Ograderade</option>
       <option value="graded">Graderade</option><option value="sealed">Förseglade</option><option value="lot">Lot/samling</option>
     </select>
+    <select id="condition" aria-label="Filtrera på skick">
+      <option value="">Alla skick</option><option value="unrated">Ej bedömt</option>
+      <option value="poor">Poor</option><option value="played">Played</option>
+      <option value="light-played">Light Played</option><option value="good">Good</option>
+      <option value="excellent">Excellent</option><option value="near-mint">Near Mint</option>
+      <option value="mint">Mint</option>
+    </select>
+    <select id="seller" aria-label="Filtrera på säljare"><option value="">Alla säljare (0)</option></select>
     <select id="sort" aria-label="Sortering">
-      <option value="deal">Störst underpris</option><option value="priceAsc">Pris lägst</option><option value="priceDesc">Pris högst</option>
+      <option value="deal">Störst underpris</option>
+      <option value="seller">Samma säljare (grupperat)</option>
+      <option value="priceAsc">Pris lägst</option><option value="priceDesc">Pris högst</option>
     </select>
     <label><input id="onlyMatched" type="checkbox"> Bara med prisjämförelse</label>
+    <label><input type="checkbox" id="hideOverMaxbid"> Dölj annonser som äter upp Maxbudet</label>
     <a class="vinted-search" href="https://www.vinted.se/catalog?search_text=Pok%C3%A9mon&amp;order=newest_first" target="_blank" rel="noopener noreferrer">Sök direkt på Vinted ↗</a>
   </div>
 </header>
+<div id="favNotice" class="fav-notice" hidden></div>
 <div id="status" class="vinted-status" role="status"></div>
 <main id="grid" aria-live="polite"></main>
-<footer><p>Vinted-annonser har fast pris, inte bud. Cardmarkets 30-dagarssnitt/trend gäller standardkort; skick, språk och varianter kan påverka värdet. Vinteds visade totalpris inkluderar köparskydd när det kan läsas ur katalogen. Frakt ingår aldrig. Ingen rabatt räknas vid okänd avgift. Kontrollera alltid annonsen innan köp. Inga köp görs härifrån.</p></footer>
-<script src="assets/vinted.js?v=20261216fee"></script>
+<footer><p>Vinted-annonser har fast pris, inte bud. Cardmarkets 30-dagarssnitt/trend gäller standardkort; skick, språk och varianter kan påverka värdet. Vinteds visade totalpris inkluderar köparskydd när det kan läsas ur katalogen. Frakt ingår aldrig. Ingen rabatt räknas vid okänd avgift. Kontrollera alltid annonsen innan köp. Inga köp görs härifrån.
+  Samma verktyg som Tradera-fliken: ⭐ intressant/🚫 ointressant, skickbetyg Poor–Mint med standardpris + skickpris (Poor 25%, Played 40%, Light Played 55%, Good 70%, Excellent 85%, Near Mint 95%, Mint 100%), stjärna för favoritsökord (delas med Tradera), manuell matchning via ⚠️-flaggan och Felmatchade-flik — allt sparas i din webbläsare.
+  Maxpris för 35% profit = (skick)pris/1,35 EXKLUSIVE FRAKT och gäller total inkl. Vinted-avgift; kryssrutan döljer annonser vars total redan ätit upp maxpriset.</p></footer>
+<script src="assets/vinted.js?v=20261216likriktad"></script>
 </body>
 </html>

@@ -38,3 +38,7 @@
 - Standardtrycken är holo; motsägande reverse/non-holo får inget exakt pris. Ingen ID-ordningsgissning. Vinted använder ören även för jämförelsepriset.
 - Offline-test täcker annonsens faktiska rubrik och pris 15,45 + avgift = 23,72 kr, rätt produkt-ID, fyra varianter och manuell matchning.
 - Live-prisomräkningen avslöjade att setdb pekade på idExpansion 6604, vars Pikachu ex har ID 908031/908032/908132/908133, trots att 907661 finns i prisguiden. Sök i hela aktuella produktlistan efter alla fyra verifierade ankarkorten; använd bara expansionen där samtliga finns tillsammans. Samma kontroll används för manuellt index. Regressionstest med felaktig setdb-expansion och parallelltryck.
+
+## 2026-12-16 – Muse: Vinted likriktad med Tradera + dölj-över-maxbud-fix
+- Vinted-fliken har nu samma kort/flikar/verktyg som Tradera, anpassat för fastpris: kortbild med reservkälla, standardpris + skickpris, skickbetyg Poor–Mint, ⭐ intressant/🚫 ointressant, stjärna/favoriter (sökord delas med Tradera, notis vid nya träffar), manuell matchning via ⚠️-flaggan, Felmatchade-flik, Maxpris + Potentiell vinst för 35% profit EXKLUSIVE FRAKT och kryssruta "Dölj annonser som äter upp Maxbudet". Säljarfilter/-sortering är inkopplad men katalogdatan saknar ännu säljarfält, så den är tom tills fältet finns.
+- Buggfix Tradera: kryssrutan dolde bara bud > maxbud; annonser där frakten äter hela 35%-marginalen har maxBidSek=null i datan och blev kvar, så rutan såg verkningslös ut. Nu döljs även de (och skickjusterat maxbud används). Verifierat i headless webbläsartest mot riktig data.

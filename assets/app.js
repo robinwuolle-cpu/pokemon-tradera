@@ -183,6 +183,21 @@ function effectiveDiffPct(c){
   if (!price || c.currentPriceSek == null) return c.diffPct ?? null;
   return Math.round((c.currentPriceSek / price - 1) * 100);
 }
+// Effektivt maxbud (35 % profit) som kortet visar: skickjusterat,
+// frakt avdragen när känd, annars EXKLUSIVE FRAKT. null = frakten
+// äter hela marginalen eller ingen exakt jämförelse finns.
+function maxBidFor(c){
+  if (!verifiedComparison(c)) return null;
+  const eff = effectivePriceSek(c);
+  if (!eff) return null;
+  let mb = (typeof c.maxBidSek === "object" && c.maxBidSek)
+    ? c.maxBidSek.low : c.maxBidSek;
+  const exclShip = mb ? (c.maxBidExclShipping || c.shippingSek == null)
+    : c.shippingSek == null;
+  if (!mb && exclShip) mb = Math.floor(eff / 1.35);
+  if (conditionOf(c)) mb = Math.floor(eff / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
+  return mb > 0 ? {mb, exclShip: !!exclShip} : null;
+}
 function saveConditions(){
   try { localStorage.setItem(CONDITIONS_KEY, JSON.stringify(conditions)); } catch {}
 }
@@ -445,9 +460,14 @@ function render(){
     (!condition || (condition === "unrated" ? !conditionOf(c)
       : conditionOf(c) === condition)) &&
     (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)) &&
-    // Dölj annonser där budet redan ätit upp maxbudet (35 % profit).
-    (!hideOver || !(c.maxBidSek != null && c.currentPriceSek != null &&
-      c.currentPriceSek > c.maxBidSek)));
+    // Dölj annonser som äter upp maxbudet: budet redan över maxbudet
+    // ELLER frakten äter hela 35 %-marginalen (maxbud saknas trots
+    // exakt matchning). Tidigare kollades bara bud > maxbud, så
+    // frakt-ätarna (maxBidSek=null i datan) blev kvar och kryssrutan
+    // såg verkningslös ut.
+    (!hideOver || !(verifiedComparison(c) &&
+      (!maxBidFor(c) || (c.currentPriceSek != null &&
+        c.currentPriceSek > maxBidFor(c).mb)))));
   const by = {
     deal:(a,b)=>(verifiedComparison(a)?effectiveDiffPct(a)??1e9:1e9)-(verifiedComparison(b)?effectiveDiffPct(b)??1e9:1e9),
     end:(a,b)=>new Date(a.endDate)-new Date(b.endDate),
@@ -499,17 +519,9 @@ function render(){
     // Maxbud bara vid exakt matchning, ograderat, ej flaggat (fetch.py).
     // Äldre data har {low,high} (30–35 %); low är 35 %-värdet. Saknas
     // maxbud i äldre data men frakten är okänd räknas det här, exkl. frakt.
-    let mb = showPrice ? (typeof c.maxBidSek === "object" && c.maxBidSek
-      ? c.maxBidSek.low : c.maxBidSek) : null;
-    const exclShip = mb ? (c.maxBidExclShipping || c.shippingSek == null)
-      : (showPrice && c.shippingSek == null && effPrice);
-    if (!mb && exclShip) mb = Math.floor(effPrice / 1.35);
-    // Satt skickbetyg: räkna om maxbud på skickjusterat pris i stället
-    // för fetch.py:s ojusterade värde.
-    if (showPrice && cond && effPrice) {
-      mb = Math.floor(effPrice / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
-      if (mb <= 0) mb = null;
-    }
+    const mbInfo = showPrice ? maxBidFor(c) : null;
+    let mb = mbInfo ? mbInfo.mb : null;
+    const exclShip = mbInfo ? mbInfo.exclShip : false;
     // Potentiell vinst = (skickjusterat) marknadspris minus total kostnad
     // (maxbud + frakt när frakten är känd) — det är 35 % profit på
     // kostnaden. Vid okänd frakt är både maxbud och vinst före frakt,
