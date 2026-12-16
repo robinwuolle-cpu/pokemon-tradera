@@ -50,3 +50,10 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .vinted-status:empty{display:none}
 .vinted-status a{color:#8ab8ff}
 .vinted-price-note{color:var(--dim);font-size:13px;margin:0 0 4px}
+/* Intresserade kort med ≤5 min kvar blinkar (ram + badge); klassen
+   slås på/av av sekundtickern i app.js och släcks efter sluttid. */
+.card.ending-soon{border-color:#ff5252;animation:ending-soon-blink 1s ease-in-out infinite}
+.badge.ending-soon-badge{color:#fff;background:#c62828;border-color:#ff5252;font-weight:700;animation:ending-soon-badge-blink 1s ease-in-out infinite}
+@keyframes ending-soon-blink{0%,100%{border-color:#ff5252;box-shadow:0 0 0 2px rgba(255,82,82,.2)}50%{border-color:#ffd54f;box-shadow:0 0 0 6px rgba(255,82,82,.8)}}
+@keyframes ending-soon-badge-blink{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.card.ending-soon,.badge.ending-soon-badge{animation:none}.card.ending-soon{box-shadow:0 0 0 4px rgba(255,82,82,.8)}}

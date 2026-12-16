@@ -198,19 +198,25 @@ function render(){
       : "";
     const img = c.cardImage || c.thumbnail;
     const mark = markOf(c);
+    // I Intresserade-listan blinkar kort med ≤5 min kvar (ram + badge).
+    // Sekundtickern nedan slår på/av klassen när gränsen passeras och
+    // släcker den efter sluttid, utan omritning av listan.
+    const msLeft = new Date(c.endDate) - Date.now();
+    const watch = view === "interested" && mark === "interested";
+    const endingSoon = watch && msLeft > 0 && msLeft <= 5 * 60 * 1000;
     const markBadge = mark === "interested" ? '<span class="badge interested">⭐ intressant</span>'
       : mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
     const markBtns = `<div class="marks">
           <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
           <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
         </div>`;
-    return `<article class="card${mark?" marked-"+mark:""}">
+    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}"${watch?' data-watch="1"':""}>
       ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
       ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge" data-end="${esc(c.endDate)}">⏳ ${timeLeft(c.endDate)}</span>${markBadge}${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
+        <span class="badge" data-end="${esc(c.endDate)}">⏳ ${timeLeft(c.endDate)}</span>${markBadge}<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         ${sellerLine}
@@ -270,8 +276,18 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
   render();
   // Uppdatera bara tidsbadgarna varje sekund — full omritning laddade om
   // alla bilder och frös mobilen med 2000+ kort.
-  setInterval(() => document.querySelectorAll("[data-end]").forEach(el =>
-    el.textContent = "⏳ " + timeLeft(el.dataset.end)), 1000);
+  setInterval(() => document.querySelectorAll("[data-end]").forEach(el => {
+    el.textContent = "⏳ " + timeLeft(el.dataset.end);
+    // Blinkande markering i Intresserade-listan: på vid ≤5 min kvar,
+    // av igen efter sluttid — i takt med sekundnedräkningen.
+    const card = el.closest(".card[data-watch]");
+    if (!card) return;
+    const ms = new Date(el.dataset.end) - Date.now();
+    const soon = ms > 0 && ms <= 5 * 60 * 1000;
+    card.classList.toggle("ending-soon", soon);
+    const badge = card.querySelector("[data-soon-badge]");
+    if (badge) badge.hidden = !soon;
+  }), 1000);
 }).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
 for (const id of ["q","kind","sort","onlyMatched","seller"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });
