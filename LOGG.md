@@ -27,3 +27,8 @@
 - Katalogens två belopp verifieras mot separat säljarpris; inkl. köparskydd visas som huvudpris. Ingen schablonavgift, frakt fortsatt okänd.
 - Rabatt och sortering baseras på verifierad katalogtotal; okänd avgift ger ingen rabattprocent. Maxpriset inkluderar avgift men inte frakt.
 - Vinted-snapshot prisomräknas automatiskt vid kodändring utan extra kataloganrop. 14 Vinted-tester, befintliga matchningstester och JS-syntaxkontroll passerar.
+ 
+## 2026-12-16 – ChatGPT: återställt Vinted-beroende
+- Vinted-körningarna 49891702246 och 49894412678 kraschade med AttributeError: fetch.pricecharting_url saknades efter senare ändringar i fetch.py.
+- Återställt PriceCharting-länk, verifierade produkt-ID:n och skydd för variant/namnmatchning. Nyare Tradera-funktioner (manuell matchning, avslutade annonser m.m.) behålls; manuellt index hoppar över oidentifierade dubbletter.
+- Nätverksfria Vinted-regressionstester körs innan automatisk hämtning. Ingen ändring av schemat, tillstånd, robots- eller pausregler.

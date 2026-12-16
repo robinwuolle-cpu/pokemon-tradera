@@ -114,6 +114,71 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   eftersom webbläsaren inte kan hämta Cardmarkets prisguide direkt).
   Manuell matchning sparas i localStorage per annons-id; pris, diff
   och maxbud räknas om. Avslutade annonser visas aldrig i Alla-fliken.
-- Vinted ingår inte: ingen publik sök-API och villkoren förbjuder scraping.
+- Vinted har en separat flik. Se avsnittet Vinted för tillstånd och konfiguration.
 - Ingen budgivning eller sniping — sidan är bara sök/prisinsikt, enligt
   Traderas API-villkor. Sålda priser märks som Tradera-data och länkas.
+
+## Vinted
+
+Fliken [Vinted](vinted.html) visar fastprisannonser separat från Tradera.
+`scripts/fetch_vinted.py` läser publik katalog-HTML (JSON-LD eller synliga produktkort),
+deduplicerar annons-id och jämför identifierade standardkort med befintlig
+TCGdex/Cardmarket-motor. Priser anges bara när SEK/EUR kan verifieras. Om katalogen bara visar ett
+varumärke används mer specifik bild- eller länktext. URL-rubriker märks
+separat och får inget exakt jämförelsepris.
+Vinteds verifierade katalogtotal (säljarpris + köparskydd) visas som huvudpris.
+Katalogens två prisbelopp måste stämma med det separat lästa annonspriset;
+ingen avgift uppskattas. Vid okänd avgift visas säljarpriset utan rabattprocent.
+Frakt är okänd. Maxpris för 35 % avkastning inkluderar köparskydd men är före frakt.
+Graderade, förseglade, varianter och osäkert matchade kort får inget exakt
+jämförelsepris. Den hämtar inte användarnamn eller säljarfoton.
+
+**Automatisk hämtning kräver Vinteds tillstånd.** Vinteds användarvillkor
+förbjuder scraping utan tillstånd. Skriptet använder inte privata API:er,
+inloggning, sessionscookies, proxyrotation, CAPTCHA-lösning eller andra
+kringgåenden. Det kontrollerar robots.txt för varje katalogadress, hämtar sidvis högst
+10 sidor per körning (upp till 600 identifierbara, unika annonser), väntar
+minst 10 sekunder mellan anrop och respekterar i förekommande fall längre
+väntetider från robots.txt. Hämtningen avbryts om en sida inte ger nya
+annons-id:n, vid nekad åtkomst eller ändrad layout. Vid nekad åtkomst
+behålls tidigare data med tydlig pausstatus.
+
+Ägaren har bekräftat att Vinted har gett erforderligt tillstånd till insamling och publicering (2026-12-16).
+1. Aktivering: `config/vinted.json` med `"authorized": true`. En ändring i konfigurationsfilen på main triggar en första körning.
+2. Kör också Actions → Uppdatera Vinted → Run workflow vid behov.
+   Den planerade körningen sker en gång i timmen, minut 15 (UTC).
+3. Kontrollera fliken Vinted och workflow-loggen. Vinted-HTML:en kan ändras;
+   exakt antal annonser beror på Vinteds svar.
+
+Styr sidgräns via `max_pages` (1–10) och paus via `delay_seconds`
+(minst 10) i `config/vinted.json`. Vid HTTP 429 väntar även framtida
+körningar minst 24 timmar eller längre enligt Retry-After. Vid HTTP
+401/403/451, nekad robots.txt eller verifieringshinder förblir hämtningen
+pausad tills tillståndet kontrollerats och `resume_token` höjts. Höj
+inte token som ett sätt att kringgå en spärr.
+
+För att stänga av, sätt `"authorized": false` i konfigurationsfilen eller GitHub Actions repository variable `VINTED_SCRAPING_AUTHORIZED` till `0` (överordnad avstängning).
+Tradera-workflowen påverkas inte. Observera att avstängning inte tar bort
+tidigare hämtad data; äldre data märks som inaktuella efter två timmar.
+Vid tillbakadraget publiceringstillstånd ska även tidigare Vinted-data tas bort.
+
+Lokalt kan du analysera en sparad HTML-fil som du har rätt att använda:
+`python3 scripts/fetch_vinted.py --html /sökväg/katalog.html --output /tmp/vinted.json`.
+Den koden gör inga anrop till Vinted men hämtar normalt Cardmarket och växelkurs.
+Offline-regressionstester: `python3 tests/test_vinted.py`.
+
+### Säkrare jämförelse av tryck
+
+Produkt-ID:n i Cardmarket får inte härledas från ordningen i TCGdex (kända
+fel för Aquapolis/Skyridge). Tyranitar 40/147 och H28 är explicit kopplade
+till 275112 respektive 275071 och kontrolleras mot produktlistans namn/set.
+Övriga dubbletter som saknar verifierad ID-koppling visas utan pris eller
+maxbud; namnmatchning ensam får aldrig ett exakt jämförelsepris. Explicit
+reverse holo använder enbart reverse-prisfälten, non-holo använder
+standardpriset. PriceCharting kan visa andra värden eftersom prisguiden
+använder andra marknader, skick och försäljningsdata.
+Vid ändring av matchningsmotorn eller Vinted-skriptet (utan ändrad konfig) prisomräknar Vinted sparade
+annonser utan nya kataloganrop och bevarar ursprunglig hämtningstid.
+
+Vinted-workflowen kör de nätverksfria regressionstesterna före hämtningen.
+Den manuella matchningslistan inkluderar enbart verifierade eller entydiga produkter.

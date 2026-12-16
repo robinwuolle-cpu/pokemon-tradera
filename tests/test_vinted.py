@@ -189,6 +189,27 @@ class VintedTest(unittest.TestCase):
             self.assertEqual(c["diffPct"],77)
             self.assertTrue(c["priceChartingUrl"].endswith("/tyranitar-40"))
 
+    def test_shared_matcher_and_manual_index_protect_variants(self):
+        prods=[{"idProduct":275071,"name":"Tyranitar","idExpansion":1537},
+               {"idProduct":275112,"name":"Tyranitar","idExpansion":1537},
+               {"idProduct":10,"name":"Umbreon","idExpansion":1537},
+               {"idProduct":11,"name":"Umbreon","idExpansion":1537}]
+        cm=({"tyranitar":prods[:2],"umbreon":prods[2:]},
+            {275071:{"avg30":712.64},
+             275112:{"avg30":43.79,"avg30-holo":120},
+             10:{"avg30":20},11:{"avg30":60}},None,{1537:prods})
+        db=fetch.load_setdb()
+        self.assertEqual(fetch.match_by_number("Tyranitar H28/H32 Aquapolis",cm,db)["idProduct"],275071)
+        self.assertEqual(fetch.match_by_number("Tyranitar 40/147 non-holo",cm,db)["avg30Eur"],43.79)
+        self.assertEqual(fetch.match_by_number("Tyranitar 40/147 reverse holo",cm,db)["avg30Eur"],120)
+        self.assertEqual(fetch.match_by_number("Umbreon 41/147 Aquapolis",cm,db)["confidence"],"uncertain")
+        aqua=next(s for s in db["sets"] if s["id"]=="ecard2")
+        manual=fetch.build_manual_index(cm,{"sets":[aqua]})["cards"]
+        self.assertEqual(manual["ecard2|40"][3],275112)
+        self.assertEqual(manual["ecard2|h28"][3],275071)
+        self.assertNotIn("ecard2|41",manual)
+        self.assertTrue(fetch.pricecharting_url("Tyranitar 40/147 Aquapolis",db).endswith("/tyranitar-40"))
+
     def test_failure_retains_previous_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"data.json"
