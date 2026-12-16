@@ -9,8 +9,10 @@ let shown = PAGE;
 function timeLeft(end){
   const ms = new Date(end) - Date.now();
   if (ms <= 0) return "avslutad";
-  const m = Math.floor(ms/60000), h = Math.floor(m/60);
-  return h ? `${h} h ${m%60} min kvar` : `${m} min kvar`;
+  const s = Math.floor(ms/1000), m = Math.floor(s/60), h = Math.floor(m/60);
+  if (h) return `${h} h ${m%60} min ${s%60} s kvar`;
+  if (m) return `${m} min ${s%60} s kvar`;
+  return `${s} s kvar`;
 }
 function esc(s){const d=document.createElement("div");d.textContent=s??"";return d.innerHTML.replace(/"/g,"&quot;")}
 // Kortbild först (TCGdex), sedan samma kort hos pokemontcg.io om TCGdex
@@ -185,10 +187,10 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
     `${d.count} auktioner slutar ${d.date} · uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}` +
     ` · källa: ${d.source} · 1 € = ${Number(d.eurSek).toFixed(2)} kr (${d.eurSekSource})`;
   render();
-  // Uppdatera bara tidsbadgarna — full omritning varje minut laddade om
+  // Uppdatera bara tidsbadgarna varje sekund — full omritning laddade om
   // alla bilder och frös mobilen med 2000+ kort.
   setInterval(() => document.querySelectorAll("[data-end]").forEach(el =>
-    el.textContent = "⏳ " + timeLeft(el.dataset.end)), 60000);
+    el.textContent = "⏳ " + timeLeft(el.dataset.end)), 1000);
 }).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
 for (const id of ["q","kind","sort","onlyMatched","seller"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });
