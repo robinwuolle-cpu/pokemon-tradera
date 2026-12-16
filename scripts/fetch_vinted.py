@@ -13,12 +13,14 @@ import math
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -28,7 +30,10 @@ BASE = "https://www.vinted.se"
 USER_AGENT = "PokemonPriceComparison/1.0"
 SEARCH = BASE + "/catalog?search_text=Pok%C3%A9mon&order=newest_first"
 MAX_BYTES = 8_000_000
-LIMIT = 60
+LIMIT = 60  # maximalt antal verifierade annonser per katalogsida
+MAX_PAGES = 10
+MIN_DELAY = 10  # sekunder mellan katalogförfrågningar
+CONFIG = fetch.ROOT / "config/vinted.json"
 OUT = fetch.ROOT / "data/vinted.json"
 
 
@@ -238,7 +243,7 @@ def extract_listings(html):
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise RuntimeError("Omdirigering från Vinted — avbröt hämtningen.")
+        raise PauseScrape("Omdirigering från Vinted — hämtningen pausas tills åtkomsten kontrollerats.")
 
 
 def get_text(url):
@@ -271,12 +276,116 @@ def allowed_by_robots(text, url):
     return True
 
 
-def fetch_html():
+class PauseScrape(RuntimeError):
+    """Stoppa alla återstående anrop, även framtida schemakörningar."""
+    def __init__(self, message, until=None):
+        super().__init__(message)
+        self.until = until
+
+
+def load_config(path=CONFIG):
+    config = json.loads(path.read_text(encoding="utf-8"))
+    pages = config.get("max_pages", 1)
+    delay = config.get("delay_seconds", MIN_DELAY)
+    token = config.get("resume_token", 0)
+    if type(pages) is not int or not 1 <= pages <= MAX_PAGES:
+        raise ValueError(f"max_pages måste vara ett heltal mellan 1 och {MAX_PAGES}.")
+    if type(delay) is not int or not MIN_DELAY <= delay <= 300:
+        raise ValueError(f"delay_seconds måste vara mellan {MIN_DELAY} och 300.")
+    if type(token) is not int or token < 0:
+        raise ValueError("resume_token måste vara ett icke-negativt heltal.")
+    return config, pages, delay, token
+
+
+def retry_after(headers):
+    """429: vänta minst 24 h, eller längre om servern begär det."""
+    now = datetime.now(fetch.TZ)
+    fallback = now + timedelta(hours=24)
+    raw = str(headers.get("Retry-After") or "").strip()
+    try:
+        until = now + timedelta(seconds=int(raw)) if raw.isdigit() else parsedate_to_datetime(raw)
+        if until.tzinfo is None:
+            return fallback
+        return max(fallback, until.astimezone(fetch.TZ))
+    except (ValueError, TypeError, OverflowError):
+        return fallback
+
+
+def catalog_text(url):
+    try:
+        return get_text(url)
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            raise PauseScrape("Vinted svarade HTTP 429; hämtningen pausas.", retry_after(e.headers or {})) from e
+        if e.code in {401, 403, 451}:
+            raise PauseScrape(f"Vinted svarade HTTP {e.code}; hämtningen stoppas tills tillståndet kontrollerats.") from e
+        raise
+
+
+def catalog_url(page):
+    # Samma publika katalogsökning, endast sidnumret varierar.
+    if page == 1:
+        return SEARCH
+    return SEARCH + "&page=" + str(page)
+
+
+def fetch_pages(pages, delay):
     if os.environ.get("VINTED_SCRAPING_AUTHORIZED") != "1":
         raise RuntimeError("Automatisk hämtning är inte aktiverad. Vinted-tillstånd krävs.")
-    if not allowed_by_robots(get_text(BASE + "/robots.txt"), SEARCH):
-        raise RuntimeError("robots.txt tillåter inte kataloghämtning eller kunde inte verifieras.")
-    return get_text(SEARCH)
+    if not 1 <= pages <= MAX_PAGES or delay < MIN_DELAY:
+        raise ValueError("Ogiltig sidgräns eller hastighet.")
+    robots_text = catalog_text(BASE + "/robots.txt")
+    robots = urllib.robotparser.RobotFileParser()
+    robots.parse(robots_text.splitlines())
+    delay = max(delay, robots.crawl_delay(USER_AGENT) or 0)
+    rate = robots.request_rate(USER_AGENT)
+    if rate and rate.requests > 0:
+        delay = max(delay, rate.seconds / rate.requests)
+    # Vid orimligt lång väntetid ska vi hellre avstå än överskrida gränsen.
+    if delay > 300:
+        raise PauseScrape("robots.txt kräver längre pauser än workflowen stöder.")
+    found = {}
+    fetched = 0
+    note = None
+    for page in range(1, pages + 1):
+        url = catalog_url(page)
+        if not allowed_by_robots(robots_text, url):
+            raise PauseScrape("robots.txt tillåter inte kataloghämtning för den begärda sidan.")
+        time.sleep(delay)  # respektera också pausen efter robots.txt
+        html = catalog_text(url)
+        items = extract_listings(html)
+        fetched += 1
+        if not items:
+            if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
+                raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
+            if not found:
+                raise RuntimeError("Inga verifierbara annonser i HTML. Sidan kan vara tom eller ha ändrad layout.")
+            note = "Inga verifierbara annonser på en senare sida; hämtningen avslutades tidigt."
+            break
+        new_ids = 0
+        for item in items:
+            key = item["id"]
+            if key not in found:
+                found[key] = item
+                new_ids += 1
+            elif found[key].get("titleSource") == "url" and not item.get("titleSource"):
+                found[key] = item
+        if not new_ids:
+            note = "Vinted returnerade en sida utan nya annons-id:n; inga fler sidor hämtades."
+            break
+    return list(found.values())[:pages * LIMIT], fetched, note
+
+
+def pause_active(old, token, now):
+    if old.get("status") != "paused" or old.get("pauseToken") != token:
+        return False
+    until = old.get("pauseUntil")
+    if not until:
+        return True
+    try:
+        return now < datetime.fromisoformat(until)
+    except (ValueError, TypeError):
+        return True
 
 
 def build_cards(listings, cm, rate, db):
@@ -333,16 +442,36 @@ def main():
     parser.add_argument("--html", type=Path, help="Lokalt sparad HTML med rätt att analysera")
     parser.add_argument("--output", type=Path, default=OUT)
     args = parser.parse_args()
-    now = datetime.now(fetch.TZ).isoformat(timespec="seconds")
+    now = datetime.now(fetch.TZ)
+    stamp = now.isoformat(timespec="seconds")
+    old = previous_data(args.output)
+    token = 0
+    fetched = 1
+    page_limit = 1
+    note = None
     try:
-        html = args.html.read_text(encoding="utf-8") if args.html else fetch_html()
-        listings = extract_listings(html)
-        if not listings:
-            raise RuntimeError("Inga verifierbara annonser i HTML. Sidan kan vara blockerad, tom eller ha ändrad layout.")
+        if args.html:
+            listings = extract_listings(args.html.read_text(encoding="utf-8"))
+            if not listings:
+                raise RuntimeError("Inga verifierbara annonser i HTML.")
+        else:
+            config, page_limit, delay, token = load_config()
+            if config.get("authorized") is not True:
+                print("Vinted-hämtning avstängd i config.")
+                return 0
+            if pause_active(old, token, now):
+                print("Vinted-hämtning pausad. Gör inga nätverksanrop.")
+                return 0
+            listings, fetched, note = fetch_pages(page_limit, delay)
+    except PauseScrape as e:
+        print(f"VARNING: Vinted: {e}", file=sys.stderr)
+        old.update({"status": "paused", "lastAttemptAt": stamp, "message": str(e),
+                    "pauseToken": token, "pauseUntil": e.until.isoformat(timespec="seconds") if e.until else None})
+        write_data(args.output, old)
+        return 2
     except (OSError, RuntimeError, ValueError, RecursionError) as e:
         print(f"VARNING: Vinted: {e}", file=sys.stderr)
-        old = previous_data(args.output)
-        old.update({"status": "error", "lastAttemptAt": now, "message": str(e)})
+        old.update({"status": "error", "lastAttemptAt": stamp, "message": str(e)})
         write_data(args.output, old)
         return 2
     cm = None
@@ -352,11 +481,12 @@ def main():
         print(f"VARNING: Cardmarket: {e}", file=sys.stderr)
     rate, rate_source = fetch.eur_sek()
     cards = build_cards(listings, cm, rate, fetch.load_setdb())
-    write_data(args.output, {"status": "ok", "generatedAt": now, "lastAttemptAt": now,
+    write_data(args.output, {"status": "partial" if note else "ok", "generatedAt": stamp, "lastAttemptAt": stamp,
+                            "pagesFetched": fetched, "pageLimit": page_limit, "message": note,
                             "source": "lokal HTML" if args.html else "Vinted publik HTML",
                             "eurSek": rate, "eurSekSource": rate_source, "cardmarketAvailable": bool(cm),
                             "count": len(cards), "cards": cards})
-    print(f"Vinted: {len(cards)} annonser.")
+    print(f"Vinted: {len(cards)} unika annonser från {fetched} sida/sidor." + (f" {note}" if note else ""))
     return 0
 
 

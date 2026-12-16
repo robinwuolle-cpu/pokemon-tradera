@@ -109,16 +109,26 @@ jämförelsepris. Den hämtar inte användarnamn eller säljarfoton.
 **Automatisk hämtning kräver Vinteds tillstånd.** Vinteds användarvillkor
 förbjuder scraping utan tillstånd. Skriptet använder inte privata API:er,
 inloggning, sessionscookies, proxyrotation, CAPTCHA-lösning eller andra
-kringgåenden. Det kontrollerar robots.txt, gör högst en katalogförfrågan
-per körning (upp till 60 identifierbara annonser), avbryter vid nekad
-åtkomst eller ändrad layout och behåller tidigare data med tydlig felstatus.
+kringgåenden. Det kontrollerar robots.txt för varje katalogadress, hämtar sidvis högst
+10 sidor per körning (upp till 600 identifierbara, unika annonser), väntar
+minst 10 sekunder mellan anrop och respekterar i förekommande fall längre
+väntetider från robots.txt. Hämtningen avbryts om en sida inte ger nya
+annons-id:n, vid nekad åtkomst eller ändrad layout. Vid nekad åtkomst
+behålls tidigare data med tydlig pausstatus.
 
 Ägaren har bekräftat att Vinted har gett erforderligt tillstånd till insamling och publicering (2026-12-16).
 1. Aktivering: `config/vinted.json` med `"authorized": true`. En ändring i konfigurationsfilen på main triggar en första körning.
 2. Kör också Actions → Uppdatera Vinted → Run workflow vid behov.
    Den planerade körningen sker en gång i timmen, minut 15 (UTC).
 3. Kontrollera fliken Vinted och workflow-loggen. Vinted-HTML:en kan ändras;
-   aktuell live-layout är ännu inte verifierad.
+   exakt antal annonser beror på Vinteds svar.
+
+Styr sidgräns via `max_pages` (1–10) och paus via `delay_seconds`
+(minst 10) i `config/vinted.json`. Vid HTTP 429 väntar även framtida
+körningar minst 24 timmar eller längre enligt Retry-After. Vid HTTP
+401/403/451, nekad robots.txt eller verifieringshinder förblir hämtningen
+pausad tills tillståndet kontrollerats och `resume_token` höjts. Höj
+inte token som ett sätt att kringgå en spärr.
 
 För att stänga av, sätt `"authorized": false` i konfigurationsfilen eller GitHub Actions repository variable `VINTED_SCRAPING_AUTHORIZED` till `0` (överordnad avstängning).
 Tradera-workflowen påverkas inte. Observera att avstängning inte tar bort

@@ -5,6 +5,8 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.error
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -78,12 +80,62 @@ class VintedTest(unittest.TestCase):
     def test_permission_and_robots(self):
         with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"0"}), patch.object(v, "get_text") as get:
             with self.assertRaises(RuntimeError):
-                v.fetch_html()
+                v.fetch_pages(10, 10)
             get.assert_not_called()
         self.assertFalse(v.allowed_by_robots("User-agent: *\nDisallow: /catalog",v.SEARCH))
         self.assertFalse(v.allowed_by_robots("User-agent: *\nDisallow: /*?*",v.SEARCH))
         self.assertFalse(v.allowed_by_robots("<html>login</html>",v.SEARCH))
         self.assertTrue(v.allowed_by_robots("User-agent: *\nDisallow: /private",v.SEARCH))
+
+    @staticmethod
+    def catalog_fixture(*ids):
+        return "".join(f'<div data-testid="grid-item"><a href="/items/{i}-pikachu" title="Pikachu 85 SVP"></a><p data-testid="item--price-text">150 kr</p></div>' for i in ids)
+
+    def test_multiscreen_deduplicates_and_stops_on_repeated_page(self):
+        robots = "User-agent: *\nDisallow: /private\nCrawl-delay: 15"
+        responses = [robots, self.catalog_fixture(1,2), self.catalog_fixture(2,3), self.catalog_fixture(1,3)]
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v, "get_text", side_effect=responses) as get, patch.object(v.time,"sleep") as sleep:
+            items, pages, note = v.fetch_pages(10,10)
+        self.assertEqual([x["id"] for x in items], ["1","2","3"])
+        self.assertEqual(pages,3)
+        self.assertIn("utan nya",note)
+        self.assertEqual(get.call_count,4)
+        self.assertTrue(get.call_args_list[2].args[0].endswith("&page=2"))
+        self.assertTrue(all(c.args[0]==15 for c in sleep.call_args_list))
+
+    def test_limit_ten_pages(self):
+        robots = "User-agent: *\nDisallow: /private"
+        responses = [robots] + [self.catalog_fixture(*range(p*60+1,p*60+61)) for p in range(10)]
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v,"get_text",side_effect=responses) as get, patch.object(v.time,"sleep"):
+            items, pages, note = v.fetch_pages(10,10)
+        self.assertEqual(len(items),600)
+        self.assertEqual(pages,10)
+        self.assertIsNone(note)
+        self.assertEqual(get.call_count,11)
+
+    def test_robots_pauses_before_catalog(self):
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v,"get_text",return_value="User-agent: *\nDisallow: /catalog") as get, patch.object(v.time,"sleep"):
+            with self.assertRaises(v.PauseScrape):
+                v.fetch_pages(10,10)
+        self.assertEqual(get.call_count,1)
+
+    def test_rate_limit_stops_following_pages(self):
+        error = urllib.error.HTTPError(v.SEARCH,429,"Too Many Requests",{"Retry-After":"172800"},None)
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v,"get_text",side_effect=["User-agent: *\nDisallow: /private", self.catalog_fixture(1),error]) as get, patch.object(v.time,"sleep"):
+            with self.assertRaises(v.PauseScrape) as ctx:
+                v.fetch_pages(10,10)
+        self.assertEqual(get.call_count,3)
+        self.assertGreater(ctx.exception.until, datetime.now(fetch.TZ)+timedelta(hours=47))
+
+    def test_paused_snapshot_no_network(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"data.json"
+            v.write_data(out, {"status":"paused","pauseToken":0,"pauseUntil":None,"cards":[{"id":"1"}]})
+            with patch.object(v,"load_config",return_value=({"authorized":True},10,10,0)), patch.object(v,"fetch_pages") as get, patch.object(sys,"argv",["fetch","--output",str(out)]):
+                self.assertEqual(v.main(),0)
+                get.assert_not_called()
+            self.assertEqual(json.loads(out.read_text())["cards"],[{"id":"1"}])
+            self.assertFalse(v.pause_active(json.loads(out.read_text()),1,datetime.now(fetch.TZ)))
 
     def test_price_matching(self):
         product = {"idProduct":1,"name":"Charizard [Energy Burn | Fire Spin]","idExpansion":1523}
@@ -110,7 +162,7 @@ class VintedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"data.json"
             v.write_data(out, {"status":"ok","count":1,"cards":[{"id":"1"}],"generatedAt":"old"})
-            with patch.object(v,"fetch_html",side_effect=RuntimeError("blockerad")), patch.object(sys,"argv",["fetch", "--output",str(out)]):
+            with patch.object(v,"fetch_pages",side_effect=RuntimeError("blockerad")), patch.object(v,"load_config",return_value=({"authorized":True},10,10,0)), patch.object(sys,"argv",["fetch", "--output",str(out)]):
                 self.assertEqual(v.main(),2)
             result=json.loads(out.read_text())
             self.assertEqual(result["status"],"error")

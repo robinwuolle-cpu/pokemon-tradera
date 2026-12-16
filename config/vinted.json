@@ -1,3 +1,6 @@
 {
-  "authorized": true
+  "authorized": true,
+  "max_pages": 10,
+  "delay_seconds": 10,
+  "resume_token": 0
 }

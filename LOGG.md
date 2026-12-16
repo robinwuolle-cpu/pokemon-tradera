@@ -12,3 +12,8 @@
 - Befintliga robots.txt-kontroller, tak på en katalogförfrågan per körning och stopp vid nekad åtkomst kvarstår.
 
 - Första livekörningen lyckades: 60 annonser. Katalogens generiska märkesrubrik korrigeras nu med mer specifik länk-/bildtext; om bara URL-ord finns visas dessa tydligt markerade, utan exakt Cardmarket-pris.
+
+## 2026-12-16 – ChatGPT: större Vinted-hämtning
+- Utökat till högst 10 katalogsidor och 600 unika annonser per timme (minst 10 sekunder mellan anrop, robots.txt kontrolleras för varje sida).
+- Dubbletter på annons-id rensas; upprepade/tomma sidor avslutar pagineringen. HTTP 429 respekterar minst 24 timmars paus, nekad åtkomst stoppar kommande körningar tills kontroll har gjorts.
+- 12 Vinted-regressionstester samt befintliga Tradera-tester passerar. Endast Vinted-filer ändrade.
