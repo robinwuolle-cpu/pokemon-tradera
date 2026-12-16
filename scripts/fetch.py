@@ -6,12 +6,14 @@ Miljövariabler:
   EUR_SEK                          (valfri fast kurs, annars hämtas dagskurs)
   MOCK=1                           (använd tests/mock_tradera.json, ingen nyckel behövs)
   SKIP_CARDMARKET=1                (hoppa över Cardmarket, för snabba tester)
+  SHIPPING_MAX_PER_RUN             (tak för frakthämtningar/körning, std 150)
+  SELL_FEE_PCT                     (försäljningsavgift % i maxbud, std 0)
 
 Skriver data/today.json. Utan nycklar (och utan MOCK) lämnas befintlig
 data/today.json orörd och skriptet avslutar med kod 0 + varning, så att
 sidan kan publiceras innan secrets är satta.
 """
-import collections, json, os, re, sys, time as time_module, unicodedata, urllib.error, urllib.parse, urllib.request
+import collections, concurrent.futures, json, math, os, re, sys, time as time_module, unicodedata, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -511,7 +513,77 @@ def sanity_check(current, normal_sek, bid_count, end_date):
     return None
 
 
-def build(items, cm=None, rate=11.0, db=None, pricing=None):
+def parse_shipping(obj):
+    """(frakt_sek, bara_avhämtning) ur Tradera-item/ItemResponse.
+
+    Sökresultatet (SearchItem) saknar fraktfält; GET /v4/items/{id} har
+    shippingOptions med cost = pris köparen betalar. Billigaste
+    fraktalternativet väljs; avhämtning (provider 8, kostnad 0) räknas
+    inte som gratis frakt. Okänt -> (None, False), aldrig gissat.
+    """
+    if not isinstance(obj, dict):
+        return None, False
+    for key in ("shippingCost", "shippingPrice", "freightCost"):
+        v = obj.get(key)
+        if isinstance(v, (int, float)):
+            return int(v), False
+    opts = obj.get("shippingOptions")
+    if isinstance(opts, list) and opts:
+        costs, pickup = [], False
+        for o in opts:
+            if not isinstance(o, dict) or not isinstance(o.get("cost"), (int, float)):
+                continue
+            pid = o.get("shippingProviderId", o.get("shippingOptionId"))
+            if pid == 8:
+                pickup = True
+            else:
+                costs.append(int(o["cost"]))
+        if costs:
+            return min(costs), False
+        return None, pickup
+    if obj.get("acceptsPickup") and "shippingOptions" in obj:
+        return None, True
+    return None, False
+
+
+def max_bid(normal_sek, shipping_sek, fee_pct=0.0):
+    """Högsta bud för 30-35 % profit vid försäljning till marknadspris.
+
+    total kostnad = bud + frakt; säljnetto = marknadspris - avgift.
+    profit 30 %: bud = netto/1,30 - frakt; 35 %: netto/1,35 - frakt.
+    Returnerar {low (35 %), high (30 %)} eller None om marginalen saknas.
+    """
+    if not normal_sek or shipping_sek is None:
+        return None
+    net = normal_sek * (1 - (fee_pct or 0) / 100)
+    high = math.floor(net / 1.30 - shipping_sek)
+    if high <= 0:
+        return None
+    return {"low": max(math.floor(net / 1.35 - shipping_sek), 0), "high": high}
+
+
+def apply_max_bid(cards, fee_pct=None):
+    """Maxbud bara vid exakt matchning, ograderat, ej flaggat, känd frakt.
+
+    Osäker/förseglat/graderat/lot/misstänkt felmatchning får aldrig ett
+    maxbud — jämförelsepriset är då inte tillförlitligt nog.
+    """
+    if fee_pct is None:
+        try:
+            fee_pct = float(os.environ.get("SELL_FEE_PCT") or 0)
+        except ValueError:
+            fee_pct = 0.0
+    for c in cards:
+        cm = c.get("cardmarket") or {}
+        eligible = (c.get("kind") == "ungraded" and not c.get("suspect")
+                    and cm.get("confidence") == "exact"
+                    and c.get("normalPriceSek"))
+        c["maxBidSek"] = max_bid(c["normalPriceSek"], c.get("shippingSek"),
+                                 fee_pct) if eligible else None
+    return cards
+
+
+def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
     by_name, price = (cm[0], cm[1]) if cm else ({}, {})
     cards = []
     for it in items:
@@ -565,6 +637,11 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None):
                 if suspect:
                     normal_sek = diff_pct = None
         q = urllib.parse.quote_plus(re.sub(r"\s+", " ", title)[:80])
+        shipping_sek, pickup_only = parse_shipping(it)
+        if shipping_sek is None and not pickup_only and shipping_map:
+            cached = shipping_map.get(it.get("id")) or {}
+            shipping_sek = cached.get("shippingSek")
+            pickup_only = bool(cached.get("pickupOnly"))
         cards.append({
             "id": it.get("id"), "title": title,
             "thumbnail": it.get("thumbnailLink"),
@@ -576,6 +653,9 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None):
             "endDate": it.get("endDate"), "kind": kind, "grade": grade,
             "cardmarket": match, "normalPriceSek": normal_sek,
             "diffPct": diff_pct,
+            # Frakt synlig per auktion; None = okänd (visas ärligt så).
+            "shippingSek": shipping_sek, "pickupOnly": pickup_only,
+            "maxBidSek": None,
             "suspect": suspect,
             "_categoryId": it.get("categoryId"),
             "priceChartingUrl": f"https://www.pricecharting.com/search-products?q={q}&type=prices",
@@ -600,11 +680,86 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None):
                                               - c["normalPriceSek"])
                                              / c["normalPriceSek"] * 100)
                     c["suspect"] = None
+    apply_max_bid(cards)
     for c in cards:
         c.pop("_categoryId", None)
     # Största underpris först; utan jämförelse sist, då på sluttid.
     cards.sort(key=lambda c: (c["diffPct"] is None, c["diffPct"] or 0, c["endDate"] or ""))
     return cards
+
+
+def previous_shipping():
+    """Fraktcache ur förra data/today.json (workflowen committar den).
+
+    Sökningen saknar frakt; varje annons kräver GET /v4/items/{id}.
+    Med cache + tak per körning hålls API-gränsen (10 000/dygn/metod)
+    och täckningen växer under dagen i stället för att hämtas om.
+    """
+    try:
+        prev = json.loads((ROOT / "data/today.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    out = {}
+    for c in prev.get("cards") or []:
+        if c.get("id") is not None and (c.get("shippingSek") is not None
+                                        or c.get("pickupOnly")):
+            out[c["id"]] = {"shippingSek": c.get("shippingSek"),
+                            "pickupOnly": bool(c.get("pickupOnly"))}
+    return out
+
+
+def enrich_shipping(cards, app_id, app_key, cap=None):
+    """Hämtar frakt för auktioner som saknar den, viktigast först.
+
+    Prioritet: exakt matchade ograderade (maxbud-kandidater) med
+    närmast sluttid, sedan övriga på sluttid. Tak per körning
+    (SHIPPING_MAX_PER_RUN, std 150; 48 körningar/dygn -> max 7 200
+    anrop/dygn, under API-gränsen). Fel lämnar frakten okänd.
+    """
+    if cap is None:
+        try:
+            cap = int(os.environ.get("SHIPPING_MAX_PER_RUN") or 150)
+        except ValueError:
+            cap = 150
+    todo = [c for c in cards if c.get("shippingSek") is None
+            and not c.get("pickupOnly") and c.get("id") is not None]
+    todo.sort(key=lambda c: (not (c.get("normalPriceSek")
+                                  and c.get("kind") == "ungraded"
+                                  and not c.get("suspect")),
+                             c.get("endDate") or ""))
+    todo = todo[:max(cap, 0)]
+    if not todo:
+        return 0
+    headers = {"X-App-Id": str(app_id).strip(),
+               "X-App-Key": str(app_key).strip(),
+               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "Accept": "application/json"}
+
+    def fetch_one(card):
+        req = urllib.request.Request(f"{TRADERA}/items/{card['id']}",
+                                     headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return card, parse_shipping(json.loads(r.read().decode("utf-8")))
+
+    done = errors = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+        for fut in concurrent.futures.as_completed(
+                [pool.submit(fetch_one, c) for c in todo]):
+            try:
+                card, (shipping_sek, pickup_only) = fut.result()
+            except Exception as e:
+                errors += 1
+                if errors == 1:
+                    print(f"VARNING: frakthämtning misslyckades: {e}",
+                          file=sys.stderr)
+                continue
+            card["shippingSek"], card["pickupOnly"] = shipping_sek, pickup_only
+            done += 1
+    if errors:
+        print(f"Frakt: {errors} hämtningar misslyckades, lämnas okända.",
+              file=sys.stderr)
+    apply_max_bid(cards)
+    return done
 
 
 def make_pricing(app_id, app_key):
@@ -668,7 +823,13 @@ def main():
         print(f"Setdatabas: {len(db['sets'])} set")
     pricing = make_pricing(app_id, app_key) if (app_id and app_key and not mock
                 and os.environ.get("SKIP_PRICING") != "1") else None
-    cards = build(items, cm, rate, db, pricing)
+    cards = build(items, cm, rate, db, pricing,
+                  shipping_map=previous_shipping())
+    if app_id and app_key and not mock \
+            and os.environ.get("SKIP_SHIPPING") != "1":
+        fetched = enrich_shipping(cards, app_id, app_key)
+        known = sum(1 for c in cards if c.get("shippingSek") is not None)
+        print(f"Frakt: {known}/{len(cards)} känd ({fetched} nyhämtade).")
     flagged = sum(1 for c in cards if c.get("suspect"))
     if flagged:
         print(f"{flagged} kort flaggade som misstänkt felmatchning.")

@@ -21,6 +21,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:
 .now{font-size:22px;font-weight:700}.normal{color:var(--dim);text-align:right}
 .diff{font-weight:700}.diff.good{color:var(--good)}.diff.bad{color:var(--bad)}
 .small{color:var(--dim);font-size:13px}
+.maxbid{border:1px solid var(--gold);border-radius:10px;padding:7px 10px;font-size:14px}
 .links a{color:#8ab8ff;font-size:13px;margin-right:10px}
 footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-size:13px}
 .empty{grid-column:1/-1;color:var(--dim);text-align:center;padding:48px 0}

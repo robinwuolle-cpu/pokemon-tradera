@@ -134,4 +134,41 @@ check("cross-check unflags", c["suspect"] is None and c["diffPct"] is not None,
 check("no substring set match",
       fetch.resolve_card("Dragonite EX XY157 promo", DB) is None)
 
+# 12. Frakt: billigaste alternativet, avhämtning != gratis, okänd gissas ej.
+check("shipping cheapest", fetch.parse_shipping({"shippingOptions": [
+    {"shippingProviderId": 8, "cost": 0},
+    {"shippingProviderId": 12, "cost": 59},
+    {"shippingProviderId": 13, "cost": 22}]}) == (22, False))
+check("shipping pickup only", fetch.parse_shipping(
+    {"shippingOptions": [{"shippingProviderId": 8, "cost": 0}]}) == (None, True))
+check("shipping unknown", fetch.parse_shipping({}) == (None, False))
+check("shipping free", fetch.parse_shipping(
+    {"shippingOptions": [{"shippingProviderId": 12, "cost": 0}]}) == (0, False))
+
+# 13. Maxbud 30-35 %: marknadspris/1,30-1,35 minus frakt.
+mb = fetch.max_bid(1300, 100)
+check("maxbid range", mb == {"low": 862, "high": 900}, mb)
+check("maxbid fee", fetch.max_bid(1300, 100, fee_pct=10)["high"] == 800)
+check("maxbid unknown shipping", fetch.max_bid(1300, None) is None)
+check("maxbid no margin", fetch.max_bid(100, 90) is None)
+
+# 14. Maxbud i build: bara exakt + ograderat + känd frakt.
+it = item("Charizard 4/102 Base Set holo", bid=1000)
+it["shippingOptions"] = [{"shippingProviderId": 12, "cost": 49}]
+c = fetch.build([it], fake_cm(), 11.0, DB)[0]
+check("build shipping+maxbid", c["shippingSek"] == 49 and c["maxBidSek"]
+      and c["maxBidSek"]["high"] == int(320 * 11 / 1.30 - 49), c)
+c = one("Charizard 4/102 Base Set holo", bid=1000)  # frakt okänd
+check("no maxbid unknown shipping",
+      c["shippingSek"] is None and c["maxBidSek"] is None)
+for title in ["Förseglat Charizard 4/102 Base Set holo",
+              "Charizard 4/102 Base Set holo PSA 10",
+              "Pikachu holo kort",
+              "Pikachu 58/102 Base Set holo"]:
+    it = item(title, bid=5000, bids=10)
+    it["shippingOptions"] = [{"shippingProviderId": 12, "cost": 49}]
+    c = fetch.build([it], fake_cm(), 11.0, DB)[0]
+    check(f"no maxbid: {title[:30]}", c["maxBidSek"] is None,
+          (c["kind"], c["suspect"], c["maxBidSek"]))
+
 print("Alla tester gröna.")

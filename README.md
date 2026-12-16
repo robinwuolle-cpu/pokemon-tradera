@@ -52,6 +52,15 @@ python3 -m http.server 8000       # öppna http://localhost:8000
 - Promokoder (SVP 85, 85 SVP, SWSH039, SM110, XY157, MEP 101 …)
   identifieras exakt mot promo-seten. Förseglat/sealed markeras separat
   och jämförs inte mot löst kortpris.
+- Frakt visas per auktion (billigaste alternativet från
+  `GET /v4/items/{id}`; sökningen saknar fraktfält). Hämtningen har
+  cache i `data/today.json` + tak per körning
+  (`SHIPPING_MAX_PER_RUN`, std 150) så API-gränsen hålls; okänd frakt
+  markeras "okänd", aldrig gissad. Maxbud för 30–35 % profit
+  (marknadspris/1,30–1,35 minus frakt, före ev. försäljningsavgifter;
+  `SELL_FEE_PCT` kan sättas) visas bara vid exakt matchning av
+  ograderat, ej flaggat kort med känd frakt — aldrig vid
+  osäker/förseglat/graderat.
 - Sanity-lager: bud >3x matchat pris (eller <1/3 med många bud nära
   slut) flaggas "misstänkt felmatchning", % döljs, ommatchning provas
   och upp till 8 flaggade korskontrolleras mot Traderas

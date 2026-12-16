@@ -70,6 +70,19 @@ function render(){
       (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
       (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +
       `</div>` : "";
+    // Frakt alltid synlig; okänd visas ärligt, aldrig gissad.
+    const shipLine = `<div class="small">🚚 Frakt: ` +
+      (c.shippingSek != null ? (c.shippingSek === 0 ? "gratis" : kr(c.shippingSek))
+        : c.pickupOnly ? "bara avhämtning" : "okänd — se annonsen") + `</div>`;
+    // Maxbud bara vid exakt matchning + känd frakt (räknas i fetch.py).
+    const mb = c.maxBidSek;
+    const maxBidLine = mb ? `<div class="maxbid">💡 Maxbud för 30–35% profit: ` +
+        `<strong>${kr(mb.low)}–${kr(mb.high)}</strong>` +
+        (c.currentPriceSek != null && c.currentPriceSek > mb.high
+          ? ` <span class="diff bad">budet redan över</span>` : "") +
+        `<div class="small">marknadspris/1,30–1,35 minus frakt, före ev. försäljningsavgifter</div></div>`
+      : (showPrice && c.shippingSek != null
+        ? `<div class="small">💡 Inget maxbud: frakten äter 30% marginal</div>` : "");
     const img = c.cardImage || c.thumbnail;
     return `<article class="card">
       ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
@@ -79,6 +92,8 @@ function render(){
         <span class="badge">⏳ ${timeLeft(c.endDate)}</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
+        ${shipLine}
+        ${maxBidLine}
         <div class="prices">
           <div><div class="small">Nuvarande bud${c.bidCount!=null?` (${c.bidCount} bud)`:""}</div>
           <div class="now">${kr(c.currentPriceSek)}</div></div>
