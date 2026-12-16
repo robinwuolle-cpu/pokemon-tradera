@@ -26,19 +26,22 @@ function setMark(c, mark){
   saveMarks(); shown = PAGE; render();
 }
 function updateMarkCounts(){
-  let ni = 0, nu = 0;
+  let ni = 0, nu = 0, ne = 0;
+  const now = Date.now();
   for (const c of cards) {
     const m = markOf(c);
     if (m === "interested") ni++;
     else if (m === "uninterested") nu++;
+    if (new Date(c.endDate) <= now) ne++;
   }
   $("nInterested").textContent = ni;
   $("nUninterested").textContent = nu;
+  $("nEnded").textContent = ne;
 }
 
 function timeLeft(end){
   const ms = new Date(end) - Date.now();
-  if (ms <= 0) return "avslutad";
+  if (ms <= 0) return "Avslutad";
   const s = Math.floor(ms/1000), m = Math.floor(s/60), h = Math.floor(m/60);
   if (h) return `${h} h ${m%60} min ${s%60} s kvar`;
   if (m) return `${m} min ${s%60} s kvar`;
@@ -125,7 +128,9 @@ function render(){
   updateMarkCounts();
   let list = cards.filter(c =>
     // Huvudlistan döljer ointressanta; märkta vyer visar bara sina egna.
-    (view === "all" ? markOf(c) !== "uninterested" : markOf(c) === view) &&
+    (view === "all" ? markOf(c) !== "uninterested"
+      : view === "ended" ? new Date(c.endDate) <= Date.now()
+      : markOf(c) === view) &&
     (!q || c.title.toLowerCase().includes(q) ||
       (c.seller || "").toLowerCase().includes(q)) &&
     (!kind || c.kind === kind) &&
@@ -144,7 +149,10 @@ function render(){
   };
   // Märkta listor alltid i sluttidsordning (närmast sluttid först),
   // oavsett vald sortering — det är bevakningslistan inför avslut.
-  list.sort(view === "all" ? by[sort] : by.end);
+  // Avslutade: senaste avslutade först.
+  list.sort(view === "all" ? by[sort]
+    : view === "ended" ? (a,b)=>new Date(b.endDate)-new Date(a.endDate)
+    : by.end);
   const total = list.length;
   list = list.slice(0, shown);
   $("grid").innerHTML = total ? list.map(c => {
@@ -216,7 +224,7 @@ function render(){
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge" data-end="${esc(c.endDate)}">⏳ ${timeLeft(c.endDate)}</span>${markBadge}<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
+        <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         ${sellerLine}
@@ -238,6 +246,8 @@ function render(){
         ? "Inga intressanta kort än — tryck ⭐ Intressant på ett kort så hamnar det här, i sluttidsordning."
         : view === "uninterested"
         ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
+        : view === "ended"
+        ? "Inga avslutade auktioner än idag."
         : "Inga kort matchar filtret."}</div>`;
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
@@ -277,13 +287,13 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
   // Uppdatera bara tidsbadgarna varje sekund — full omritning laddade om
   // alla bilder och frös mobilen med 2000+ kort.
   setInterval(() => document.querySelectorAll("[data-end]").forEach(el => {
-    el.textContent = "⏳ " + timeLeft(el.dataset.end);
+    const left = new Date(el.dataset.end) - Date.now();
+    el.textContent = (left > 0 ? "⏳ " : "") + timeLeft(el.dataset.end);
     // Blinkande markering i Intresserade-listan: på vid ≤5 min kvar,
     // av igen efter sluttid — i takt med sekundnedräkningen.
     const card = el.closest(".card[data-watch]");
     if (!card) return;
-    const ms = new Date(el.dataset.end) - Date.now();
-    const soon = ms > 0 && ms <= 5 * 60 * 1000;
+    const soon = left > 0 && left <= 5 * 60 * 1000;
     card.classList.toggle("ending-soon", soon);
     const badge = card.querySelector("[data-soon-badge]");
     if (badge) badge.hidden = !soon;
