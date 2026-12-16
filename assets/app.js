@@ -11,9 +11,27 @@ function timeLeft(end){
   return h ? `${h} h ${m%60} min kvar` : `${m} min kvar`;
 }
 function esc(s){const d=document.createElement("div");d.textContent=s??"";return d.innerHTML}
-// Kortbild (TCGdex) först; saknas den hos TCGdex -> Tradera-thumbnail,
-// saknas även den -> platshållare. Säljarens foto finns alltid via Tradera-länken.
+// Kortbild först (TCGdex), sedan samma kort hos pokemontcg.io om TCGdex
+// bildserver ligger nere (503 vid kontroll 2026-12-16), sist Tradera-
+// thumbnail. Säljarens foto finns alltid via Tradera-länken.
+function altCardImage(src){
+  const m = /^https:\/\/assets\.tcgdex\.net\/en\/[^/]+\/([^/]+)\/([^/]+)\/high\.webp$/.exec(src || "");
+  if (!m) return null;
+  let set = decodeURIComponent(m[1]), num = decodeURIComponent(m[2]);
+  // Set där TCGdex-id inte motsvarar pokemontcg.io-id: gissa inte,
+  // då är Traderas thumbnail ärligare än ett möjligt felkort.
+  if (/^(20|30|tk-|jumbo|fut|mee$|mfb$|sp$|wp$|xya$|cel25cc$|rc$|sv10\.5)/.test(set)) return null;
+  const special = {"swsh10.5":"pgo", "swsh4.5sv":"swsh45sv"};
+  set = special[set] || set.replace(/\.5/g, "pt5").replace(/^(sv|me)0(\d)/, "$1$2");
+  if (/^\d+$/.test(num)) num = String(parseInt(num, 10));
+  return `https://images.pokemontcg.io/${set}/${num}_hires.png`;
+}
 function imgFallback(img){
+  if (!img.dataset.triedAlt) {
+    img.dataset.triedAlt = "1";
+    const alt = altCardImage(img.dataset.card || img.src);
+    if (alt) { img.src = alt; return; }
+  }
   const thumb = img.dataset.thumb;
   if (thumb && !img.dataset.triedThumb) {
     img.dataset.triedThumb = "1"; img.src = thumb;
@@ -54,8 +72,8 @@ function render(){
       `</div>` : "";
     const img = c.cardImage || c.thumbnail;
     return `<article class="card">
-      ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
-      ${c.cardImage?`<div class="small imgcredit">Kortbild: TCGdex · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
+      ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
+      ${c.cardImage?`<div class="small imgcredit">Kortbild · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
         <span class="badge">⏳ ${timeLeft(c.endDate)}</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
