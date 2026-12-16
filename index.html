@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémonkort som går ut idag — Tradera vs Cardmarket</title>
-<link rel="stylesheet" href="assets/style.css?v=20261216ended5">
+<link rel="stylesheet" href="assets/style.css?v=20261216manual1">
 </head>
 <body>
 <header>
@@ -19,6 +19,7 @@
       <button type="button" role="tab" data-view="interested">⭐ Intresserade (<span id="nInterested">0</span>)</button>
       <button type="button" role="tab" data-view="uninterested">🚫 Ointressanta (<span id="nUninterested">0</span>)</button>
       <button type="button" role="tab" data-view="ended">🏁 Avslutade (<span id="nEnded">0</span>)</button>
+      <button type="button" role="tab" data-view="mismatched">⚠️ Felmatchade (<span id="nMismatched">0</span>)</button>
     </div>
     <input id="q" type="search" placeholder="Sök kort…">
     <select id="kind">
@@ -60,8 +61,9 @@
   Graderade och förseglade kort jämförs inte mot löst kortpris. Osäker matchning eller misstänkt felmatchning (bud långt från matchat pris) visas utan jämförelsepris. Graderade kort jämförs bäst via PriceCharting-länken. Ingen budgivning sker härifrån.
   Säljare visas per kort med antal auktioner idag — filtrera på en säljare eller sortera "Samma säljare" för att samla kort som kan samfraktas.
   Betygsätt kortets skick (Poor–Mint) på varje kort och filtrera på skick — betygen sparas i din webbläsare (localStorage per annons). Cardmarkets prisguide har ingen skickuppdelning, så satt betyg ger ett skickpris bredvid standardpriset på kortet — standardpriset (Cardmarket) visas alltid, och skickpriset är standardpriset x skickfaktor (Poor 25%, Played 40%, Light Played 55%, Good 70%, Excellent 85%, Near Mint 95%, Mint 100%). Diff samt maxbud/vinst räknas på skickpriset. Märk kort som ⭐ intressant eller 🚫 ointressant — märkningarna sparas i din webbläsare (localStorage per annons). Intresserade listas separat i sluttidsordning; ointressanta döljs ur huvudlistan men kan visas och ångras under sin flik. Märkta auktioner som avslutas flyttas till Avslutade och sparas i webbläsaren även efter att de lämnat dagens data, tills du avmarkerar dem där; där visas slutpriset från Tradera när det gått att hämta (annars sista hämtade bud före avslut), marknadspriset (standardpris/skickpris) och vad maxbudet för 35% profit hade varit.
+  Misstänkta felmatchningar samlas under fliken Felmatchade — tryck på flaggan på kortet och skriv in kortnummer/set själv (t.ex. 4/102 eller Base Set 4) så matchas kortet om mot Cardmarket och pris/maxbud räknas om; manuella matchningar sparas i din webbläsare och ligger kvar i Felmatchade även efter korrigering.
   Frakt hämtas per annons från Tradera (billigaste alternativet); okänd frakt markeras som okänd. Maxbud för 35% profit visas bara vid exakt matchning: marknadspris/1,35 minus frakt — är frakten okänd visas maxbudet EXKLUSIVE FRAKT, utan fraktavdrag — före ev. försäljningsavgifter och skatt — ett förslag, ingen garanti.</p>
 </footer>
-<script src="assets/app.js?v=20261216ended6"></script>
+<script src="assets/app.js?v=20261216manual1"></script>
 </body>
 </html>

@@ -20,6 +20,9 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:
 .badge.graded{color:var(--gold);border-color:var(--gold)}
 .badge.sealed{color:#7dd3fc;border-color:#7dd3fc}
 .badge.suspect{color:var(--bad);border-color:var(--bad)}
+button.badge{cursor:pointer;background:none;font:inherit}
+button.badge.suspect:hover,button.badge.manual:hover{filter:brightness(1.4)}
+.badge.manual{color:var(--gold);border-color:var(--gold)}
 .prices{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
 .now{font-size:22px;font-weight:700}.normal{color:var(--dim);text-align:right}
 .diff{font-weight:700}.diff.good{color:var(--good)}.diff.bad{color:var(--bad)}

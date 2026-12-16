@@ -259,6 +259,69 @@ def card_image(title, db):
             f"{r['set']['id']}/{lid}/high.webp")
 
 
+def product_for_card(s, local_id, name, cm):
+    """Cardmarket-produkt för ett identifierat kort: (prod, exact, antal).
+
+    Samma produktval som match_by_number: unikt namn i expansionen är
+    exakt, samma namn flera gånger följer nummerordningen, senare
+    dubbletter är varianter (första = standardtrycket).
+    """
+    by_exp = cm[3]
+    prods = [p for p in by_exp.get(s.get("cmExpansion"), [])
+             if compact(p["name"].split(" [")[0]) == compact(name)]
+    if not prods:
+        return None, False, 0
+    same = [lid for lid, n in s["cards"] if compact(n) == compact(name)]
+    k = same.index(local_id) if local_id in same else 0
+    if len(prods) == 1:
+        return prods[0], True, 1
+    if s.get("cmCoverage", 0) < 0.7:
+        return prods[0], False, len(prods)
+    if len(prods) == len(same):
+        return prods[k], True, len(prods)
+    if k == 0:
+        return prods[0], True, len(prods)
+    return prods[min(k, len(prods) - 1)], False, len(prods)
+
+
+def build_manual_index(cm, db):
+    """Index för manuell ommatchning i webbläsaren (data/manual_index.json).
+
+    Nyckel "setId|kortnummer" -> [namn, setnamn, etikett, idProduct,
+    trendEur, avg30Eur, trendHoloEur, avg30HoloEur, kortbild,
+    standardtryck]. Bara kort med Cardmarket-produkt och pris tas med.
+    Webbläsaren kan inte hämta Cardmarkets prisguide direkt (CORS),
+    så indexet byggs här vid varje hämtning.
+    """
+    price = cm[1]
+    out = {}
+    for s in db["sets"]:
+        if not s.get("cmExpansion"):
+            continue
+        for lid, name in s["cards"]:
+            prod, _exact, _n = product_for_card(s, lid, name, cm)
+            if not prod:
+                continue
+            g = price.get(prod["idProduct"]) or {}
+            if not (g.get("avg30") or g.get("trend")
+                    or g.get("avg30-holo") or g.get("trend-holo")):
+                continue
+            label = f"{lid}/{s['official']}" if s.get("official") else lid
+            standard = vintage_image(s["id"], lid)
+            img = standard
+            if not img and s.get("serie"):
+                img = (f"https://assets.tcgdex.net/en/{s['serie']}/"
+                       f"{s['id']}/{urllib.parse.quote(str(lid), safe='%')}"
+                       f"/high.webp")
+            out[f"{s['id']}|{lid_key(lid)}"] = [
+                name, s["name"], label, prod["idProduct"],
+                g.get("trend"), g.get("avg30"),
+                g.get("trend-holo"), g.get("avg30-holo"),
+                img, bool(standard)]
+    return {"generatedAt": datetime.now(TZ).isoformat(timespec="seconds"),
+            "cards": out}
+
+
 def match_by_number(title, cm, db):
     """Exakt Cardmarket-produkt via kortnummer/set. None om oidentifierat."""
     if not db:
@@ -1076,6 +1139,12 @@ def main():
     }
     (ROOT / "data/today.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    if cm and db:
+        index = build_manual_index(cm, db)
+        (ROOT / "data/manual_index.json").write_text(
+            json.dumps(index, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8")
+        print(f"Manuellt matchningsindex: {len(index['cards'])} kort.")
     matched = sum(1 for c in cards if c["normalPriceSek"])
     print(f"{len(cards)} auktioner slutar idag, {matched} med Cardmarket-jämförelse.")
     return 0

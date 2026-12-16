@@ -260,4 +260,11 @@ check("final prices merge", merged.get("3", {}).get("soldPriceSek") == 350
       and merged.get("2", {}).get("soldPriceSek") == 200, merged)
 check("final prices prune 14d", "1" not in merged and "4" not in merged, merged)
 
+# 19. Manuellt matchningsindex: setdb-kort -> Cardmarket-produkt/pris.
+idx = fetch.build_manual_index(fake_cm(), DB)
+check("manual index charizard", "base1|4" in idx["cards"]
+      and idx["cards"]["base1|4"][0] == "Charizard", idx["cards"].get("base1|4"))
+check("manual index price", idx["cards"]["base1|4"][4] is not None
+      or idx["cards"]["base1|4"][5] is not None, idx["cards"]["base1|4"])
+
 print("Alla tester gröna.")

@@ -105,6 +105,15 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   ärligt "sista hämtade bud före avslut". På avslutade kort visas
   slutpris, marknadspris (standardpris/skickpris) och vad maxbudet
   för 35 % profit hade varit.
+- Felmatchade-fliken samlar misstänkta felmatchningar och manuellt
+  korrigerade kort (även efter korrigering, med antal i fliken).
+  Tryck på felmatchningsflaggan och skriv kortnummer/set själv
+  (t.ex. `4/102`, `Base Set 4` eller `SVP 85`; flera träffar ger en
+  vallista) så matchas kortet om mot setdb + Cardmarket via
+  `data/manual_index.json` (byggs av fetch.py vid varje hämtning,
+  eftersom webbläsaren inte kan hämta Cardmarkets prisguide direkt).
+  Manuell matchning sparas i localStorage per annons-id; pris, diff
+  och maxbud räknas om. Avslutade annonser visas aldrig i Alla-fliken.
 - Vinted ingår inte: ingen publik sök-API och villkoren förbjuder scraping.
 - Ingen budgivning eller sniping — sidan är bara sök/prisinsikt, enligt
   Traderas API-villkor. Sålda priser märks som Tradera-data och länkas.

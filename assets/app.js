@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const kr = n => n == null ? "–" : n.toLocaleString("sv-SE") + " kr";
 const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:"Lot/samling", uncertain:"Osäkert"};
-const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", name:"namn"};
+const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", name:"namn", manual:"manuellt av dig"};
 let cards = [];
 // Slutpriser per annons-id från Tradera pricing/sold-items
 // (data/today.json: finalPrices), för avslutade kort.
@@ -33,14 +33,64 @@ function saveMarks(){
   try { localStorage.setItem(MARKS_KEY, JSON.stringify(marks)); } catch {}
   try { localStorage.setItem(MARKED_CARDS_KEY, JSON.stringify(markedCards)); } catch {}
 }
+// Manuella matchningar: Robin trycker på felmatchningsflaggan och
+// skriver kortnummer/set själv. Sparas i localStorage per annons-id
+// (med kopia av kortet, så korrigerade ligger kvar i Felmatchade-
+// fliken även efter avslut/dataförsvinnande). Pris/maxbud räknas om
+// från den manuella Cardmarket-produkten.
+const MANUAL_KEY = "pokemon-tradera-manual-matches-v1";
+let manualMatches = {};
+let eurSek = 11;
+try { manualMatches = JSON.parse(localStorage.getItem(MANUAL_KEY)) || {}; } catch { manualMatches = {}; }
+function manualOf(c){ return manualMatches[cardKey(c)] || null; }
+function saveManual(){
+  try { localStorage.setItem(MANUAL_KEY, JSON.stringify(manualMatches)); } catch {}
+}
+function applyManual(c){
+  const m = manualOf(c);
+  if (!m) return c;
+  const holo = /holo/i.test(c.title || "");
+  const trend = holo && m.trendHoloEur ? m.trendHoloEur : m.trendEur;
+  const avg30 = holo && m.trendHoloEur ? m.avg30HoloEur : m.avg30Eur;
+  c.cardmarket = {name:m.name, setName:m.setName, setId:m.setId,
+    cardNumber:m.label, method:"manual", candidates:1,
+    confidence:"exact", productMatch:"manual", idProduct:m.idProduct,
+    trendEur:trend, avg30Eur:avg30};
+  const eur = avg30 || trend;
+  c.normalPriceSek = eur ? Math.round(eur * eurSek) : null;
+  c.diffPct = (c.currentPriceSek != null && c.normalPriceSek)
+    ? Math.round((c.currentPriceSek / c.normalPriceSek - 1) * 100) : null;
+  c.suspect = null;
+  if (m.cardImage) { c.cardImage = m.cardImage;
+    c.cardImageStandard = !!m.cardImageStandard; c.cardImageFallback = null; }
+  const eligible = c.kind === "ungraded" && c.normalPriceSek;
+  c.maxBidSek = eligible
+    ? Math.floor(c.normalPriceSek / 1.35 - (c.shippingSek || 0)) : null;
+  if (c.maxBidSek <= 0) c.maxBidSek = null;
+  c.maxBidExclShipping = !!(c.maxBidSek && c.shippingSek == null);
+  return c;
+}
+function applyAllManual(){
+  for (const c of cards) applyManual(c);
+  for (const c of Object.values(markedCards)) if (c) applyManual(c);
+}
 // Dagens kort plus sparade märkta kort som avslutats och lämnat datan.
 // Bara avslutade tas med ur kopiorna: ett märkt kort som försvinner
 // före sluttid (borttagen annons) ska inte låtsas vara pågående.
 function visibleCards(){
   const alive = new Set(cards.map(cardKey));
   const now = Date.now();
-  return cards.concat(Object.values(markedCards).filter(c =>
-    c && markOf(c) && !alive.has(cardKey(c)) && new Date(c.endDate) <= now));
+  const extra = Object.values(markedCards).filter(c =>
+    c && markOf(c) && !alive.has(cardKey(c)) && new Date(c.endDate) <= now);
+  const seen = new Set(extra.map(cardKey));
+  // Manuellt korrigerade kort ligger kvar i Felmatchade även efter
+  // att annonsen lämnat datan (kopia sparad i den manuella matchningen).
+  for (const m of Object.values(manualMatches)) {
+    const c = m && m.card;
+    if (c && !alive.has(cardKey(c)) && !seen.has(cardKey(c)))
+      extra.push(applyManual({...c}));
+  }
+  return cards.concat(extra);
 }
 // Skickbetyg per annons, sparas i localStorage precis som märkningarna.
 // Cardmarkets prisguide har ingen skickuppdelning (bara trend/avg/low),
@@ -87,11 +137,13 @@ function setMark(c, mark){
   saveMarks(); shown = PAGE; render();
 }
 function updateMarkCounts(){
-  let ni = 0, nu = 0, ne = 0;
+  let ni = 0, nu = 0, ne = 0, nm = 0;
   const now = Date.now();
   for (const c of visibleCards()) {
     const m = markOf(c);
     const ended = new Date(c.endDate) <= now;
+    // Felmatchade: misstänkta + manuellt korrigerade, även korrigerade.
+    if (c.suspect || manualOf(c)) nm++;
     // Märkta avslutade hör hemma i Avslutade-fliken, ingen annanstans.
     if (ended && m) ne++;
     else if (m === "interested") ni++;
@@ -100,6 +152,7 @@ function updateMarkCounts(){
   $("nInterested").textContent = ni;
   $("nUninterested").textContent = nu;
   $("nEnded").textContent = ne;
+  $("nMismatched").textContent = nm;
 }
 
 function timeLeft(end){
@@ -182,7 +235,130 @@ function filterSeller(key){
 function verifiedComparison(c) {
   const cm=c.cardmarket;
   return !!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
-    (cm.candidates===1 || cm.productMatch==="verified-id") && c.kind==="ungraded" && !c.suspect;
+    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !c.suspect;
+}
+// --- Manuell ommatchning -------------------------------------------------
+// Inmatning: "4/102", "Base Set 4", "Charizard 4/102", "SVP 85",
+// "SWSH039". Slås upp i setdb (set/kort) + manual_index (Cardmarket-
+// produkt/pris, byggs av fetch.py). Flera träffar -> välj i listan.
+let setdbCache = null, manualIndexCache = null;
+function normText(s){
+  return (s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function lidKey(lid){
+  const l = normText(lid).replace(/ /g, "");
+  const m = /^([a-z]*)0*(\d+)$/.exec(l);
+  return m ? m[1] + m[2] : l;
+}
+async function loadManualData(){
+  if (!setdbCache) {
+    const [a, b] = await Promise.all([
+      fetch("data/setdb.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+      fetch("data/manual_index.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    ]);
+    setdbCache = a.sets; manualIndexCache = b.cards;
+  }
+  return [setdbCache, manualIndexCache];
+}
+function resolveManualInput(input, sets){
+  const text = " " + normText(input) + " ";
+  const hits = [];
+  const add = (s, lid, name) => {
+    if (!hits.some(h => h.set.id === s.id && lidKey(h.lid) === lidKey(lid)))
+      hits.push({set:s, lid, name});
+  };
+  // Promokod: SVP 85, 85 SVP, SWSH039, SM110 ...
+  const promoSets = {svp:"svp", mep:"mep", swsh:"swshp", sm:"smp",
+                     xy:"xyp", bw:"bwp", dp:"dpp", hgss:"hgssp"};
+  const pm = /\b(svp|mep|swsh|hgss|sm|xy|bw|dp)\s?-?\s?0*(\d{1,3})\b/i.exec(input)
+          || /\b0*(\d{1,3})\s?(svp|mep)\b/i.exec(input);
+  if (pm) {
+    const code = (isNaN(pm[1]) ? pm[1] : pm[2]).toLowerCase();
+    const num = isNaN(pm[1]) ? pm[2] : pm[1];
+    const s = sets.find(x => x.id === promoSets[code]);
+    if (s) for (const [lid, name] of s.cards)
+      if (lidKey(lid) === lidKey(num) || lidKey(lid) === lidKey(code + num))
+        add(s, lid, name);
+    if (hits.length) return hits;
+  }
+  // Nummer/setstorlek: 4/102 (ev. med set-/kortnamn för att skilja åt)
+  const fm = /\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*(\d{2,3})\b/.exec(input);
+  if (fm) {
+    for (const s of sets) {
+      if (s.official !== Number(fm[2])) continue;
+      for (const [lid, name] of s.cards)
+        if (lidKey(lid) === lidKey(fm[1])) add(s, lid, name);
+    }
+    const named = hits.filter(h =>
+      text.includes(" " + normText(h.set.name) + " ") ||
+      text.includes(" " + normText(h.name) + " "));
+    return named.length ? named : hits;
+  }
+  // Setnamn + nummer: "Base Set 4"
+  const byLen = [...sets].sort((a,b) => normText(b.name).length - normText(a.name).length);
+  for (const s of byLen) {
+    const sn = normText(s.name);
+    if (sn.length < 4 || !text.includes(" " + sn + " ")) continue;
+    const rest = text.replace(" " + sn + " ", " ");
+    const nums = rest.match(/\b[a-z]{0,4}\d{1,3}\b/g) || [];
+    for (const [lid, name] of s.cards)
+      if (nums.some(n => lidKey(n) === lidKey(lid))) add(s, lid, name);
+    if (hits.length) return hits;
+    // Setnamn + kortnamn (enda kortet med namnet i setet)
+    const named = s.cards.filter(([,name]) =>
+      text.includes(" " + normText(name) + " "));
+    if (named.length === 1) { add(s, named[0][0], named[0][1]); return hits; }
+    return hits;
+  }
+  return hits;
+}
+async function manualMatchPrompt(c){
+  const existing = manualOf(c);
+  const input = prompt(
+    "Skriv kortnummer/set för rätt kort, t.ex. 4/102 eller Base Set 4 " +
+    "eller SVP 85." + (existing
+      ? `\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`
+      : ""),
+    existing ? existing.label : "");
+  if (input == null) return;
+  const key = cardKey(c);
+  if (/^ta bort$/i.test(input.trim())) {
+    delete manualMatches[key]; saveManual();
+    location.reload(); return;
+  }
+  if (!input.trim()) return;
+  let sets, index;
+  try { [sets, index] = await loadManualData(); }
+  catch (e) { alert("Kunde inte ladda setdatabasen (" + e.message + ")."); return; }
+  let hits = resolveManualInput(input, sets);
+  if (!hits.length) {
+    alert(`Hittade inget kort för "${input}". Prova t.ex. 4/102 eller Base Set 4.`);
+    return;
+  }
+  if (hits.length > 1) {
+    const list = hits.map((h,i) =>
+      `${i+1}. ${h.name} · ${h.set.name} ${h.lid}/${h.set.official ?? "?"}`).join("\n");
+    const choice = prompt(`Flera träffar för "${input}" — skriv numret:\n${list}`, "1");
+    const i = Number(choice) - 1;
+    if (!hits[i]) return;
+    hits = [hits[i]];
+  }
+  const h = hits[0];
+  const entry = index[`${h.set.id}|${lidKey(h.lid)}`];
+  if (!entry) {
+    alert(`${h.name} · ${h.set.name} ${h.lid} hittades, men saknar Cardmarket-pris i indexet.`);
+    return;
+  }
+  const [name, setName, label, idProduct, trendEur, avg30Eur,
+         trendHoloEur, avg30HoloEur, cardImage, cardImageStandard] = entry;
+  manualMatches[key] = {input: input.trim(), name, setName, setId:h.set.id,
+    label, idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
+    cardImage, cardImageStandard, card:{...c, suspect:c.suspect}};
+  saveManual();
+  applyManual(c);
+  if (markedCards[key]) { markedCards[key] = c; saveMarks(); }
+  render();
 }
 function render(){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
@@ -195,6 +371,7 @@ function render(){
     (view === "all" ? markOf(c) !== "uninterested" &&
         new Date(c.endDate) > Date.now()
       : view === "ended" ? !!markOf(c) && new Date(c.endDate) <= Date.now()
+      : view === "mismatched" ? !!(c.suspect || manualOf(c))
       : markOf(c) === view && new Date(c.endDate) > Date.now()) &&
     (!q || c.title.toLowerCase().includes(q) ||
       (c.seller || "").toLowerCase().includes(q)) &&
@@ -219,7 +396,7 @@ function render(){
   // Avslutade: senaste avslutade först.
   list.sort(view === "all" ? by[sort]
     : view === "ended" ? (a,b)=>new Date(b.endDate)-new Date(a.endDate)
-    : by.end);
+    : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
   const total = list.length;
   list = list.slice(0, shown);
   $("grid").innerHTML = total ? list.map(c => {
@@ -328,7 +505,7 @@ function render(){
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
+        <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         ${sellerLine}
@@ -355,6 +532,8 @@ function render(){
         ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         : view === "ended"
         ? "Inga märkta avslutade auktioner än — intressanta/ointressanta som avslutas hamnar här."
+        : view === "mismatched"
+        ? "Inga felmatchade kort — misstänkta felmatchningar och manuellt korrigerade kort hamnar här."
         : "Inga kort matchar filtret."}</div>`;
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
@@ -370,6 +549,11 @@ function render(){
       const c = visibleCards().find(x => cardKey(x) === b.dataset.key);
       if (c) setMark(c, b.dataset.mark);
     }));
+  document.querySelectorAll("[data-manual]").forEach(b =>
+    b.addEventListener("click", () => {
+      const c = visibleCards().find(x => cardKey(x) === b.dataset.manual);
+      if (c) manualMatchPrompt(c);
+    }));
 }
 
 document.querySelectorAll("[data-view]").forEach(b =>
@@ -383,6 +567,8 @@ document.querySelectorAll("[data-view]").forEach(b =>
 fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
   cards = d.cards || [];
   finalPrices = d.finalPrices || {};
+  eurSek = Number(d.eurSek) || eurSek;
+  applyAllManual();
   // Spara slutpriset i den märkta kopian, så det finns kvar även
   // efter att serverns slutpriscache (14 dagar) rensats.
   for (const [k, c] of Object.entries(markedCards)) {
@@ -423,7 +609,7 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
     // Ett kort som passerar sluttid medan sidan är öppen försvinner
     // direkt ur Alla/Intresserade/Ointressanta (märkta hamnar i
     // Avslutade), utan omladdning.
-    if (left <= 0 && view !== "ended") {
+    if (left <= 0 && view !== "ended" && view !== "mismatched") {
       render(); return;
     }
     el.textContent = (left > 0 ? "⏳ " : "") + timeLeft(el.dataset.end);
