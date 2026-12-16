@@ -60,8 +60,8 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   10 000). Prioritet är sidans standardordning: exakt matchade med
   störst underpris först, så toppkorten får frakt/maxbud först.
   Okänd frakt
-  markeras "okänd", aldrig gissad. Maxbud för 30–35 % profit
-  (marknadspris/1,30–1,35 minus frakt, före ev. försäljningsavgifter;
+  markeras "okänd", aldrig gissad. Maxbud för exakt 35 % profit
+  (marknadspris/1,35 minus frakt, före ev. försäljningsavgifter;
   `SELL_FEE_PCT` kan sättas) visas bara vid exakt matchning av
   ograderat, ej flaggat kort med känd frakt — aldrig vid
   osäker/förseglat/graderat.

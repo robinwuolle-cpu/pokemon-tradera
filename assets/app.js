@@ -126,14 +126,16 @@ function render(){
       (c.shippingSek != null ? (c.shippingSek === 0 ? "gratis" : kr(c.shippingSek))
         : c.pickupOnly ? "bara avhämtning" : "okänd — se annonsen") + `</div>`;
     // Maxbud bara vid exakt matchning + känd frakt (räknas i fetch.py).
-    const mb = c.maxBidSek;
-    const maxBidLine = mb ? `<div class="maxbid">💡 Maxbud för 30–35% profit: ` +
-        `<strong>${kr(mb.low)}–${kr(mb.high)}</strong>` +
-        (c.currentPriceSek != null && c.currentPriceSek > mb.high
+    // Äldre data har {low,high} (30–35 %); low är 35 %-värdet.
+    const mb = typeof c.maxBidSek === "object" && c.maxBidSek
+      ? c.maxBidSek.low : c.maxBidSek;
+    const maxBidLine = mb ? `<div class="maxbid">💡 Maxbud för 35% profit: ` +
+        `<strong>${kr(mb)}</strong>` +
+        (c.currentPriceSek != null && c.currentPriceSek > mb
           ? ` <span class="diff bad">budet redan över</span>` : "") +
-        `<div class="small">marknadspris/1,30–1,35 minus frakt, före ev. försäljningsavgifter</div></div>`
+        `<div class="small">marknadspris/1,35 minus frakt, före ev. försäljningsavgifter</div></div>`
       : (showPrice && c.shippingSek != null
-        ? `<div class="small">💡 Inget maxbud: frakten äter 30% marginal</div>` : "");
+        ? `<div class="small">💡 Inget maxbud: frakten äter 35% marginal</div>` : "");
     const sellerLine = c.seller
       ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens auktioner">${esc(c.seller)}</button>` +
         (c.sellerCount > 1 ? ` · ${c.sellerCount} auktioner idag` : ` · 1 auktion idag`) + `</div>`

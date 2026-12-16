@@ -145,10 +145,10 @@ check("shipping unknown", fetch.parse_shipping({}) == (None, False))
 check("shipping free", fetch.parse_shipping(
     {"shippingOptions": [{"shippingProviderId": 12, "cost": 0}]}) == (0, False))
 
-# 13. Maxbud 30-35 %: marknadspris/1,30-1,35 minus frakt.
+# 13. Maxbud exakt 35 %: marknadspris/1,35 minus frakt.
 mb = fetch.max_bid(1300, 100)
-check("maxbid range", mb == {"low": 862, "high": 900}, mb)
-check("maxbid fee", fetch.max_bid(1300, 100, fee_pct=10)["high"] == 800)
+check("maxbid 35%", mb == 862, mb)
+check("maxbid fee", fetch.max_bid(1300, 100, fee_pct=10) == 766)
 check("maxbid unknown shipping", fetch.max_bid(1300, None) is None)
 check("maxbid no margin", fetch.max_bid(100, 90) is None)
 
@@ -156,8 +156,8 @@ check("maxbid no margin", fetch.max_bid(100, 90) is None)
 it = item("Charizard 4/102 Base Set holo", bid=1000)
 it["shippingOptions"] = [{"shippingProviderId": 12, "cost": 49}]
 c = fetch.build([it], fake_cm(), 11.0, DB)[0]
-check("build shipping+maxbid", c["shippingSek"] == 49 and c["maxBidSek"]
-      and c["maxBidSek"]["high"] == int(320 * 11 / 1.30 - 49), c)
+check("build shipping+maxbid", c["shippingSek"] == 49
+      and c["maxBidSek"] == int(320 * 11 / 1.35 - 49), c)
 c = one("Charizard 4/102 Base Set holo", bid=1000)  # frakt okänd
 check("no maxbid unknown shipping",
       c["shippingSek"] is None and c["maxBidSek"] is None)

@@ -643,19 +643,17 @@ def apply_seller_counts(cards):
 
 
 def max_bid(normal_sek, shipping_sek, fee_pct=0.0):
-    """Högsta bud för 30-35 % profit vid försäljning till marknadspris.
+    """Högsta bud för exakt 35 % profit vid försäljning till marknadspris.
 
     total kostnad = bud + frakt; säljnetto = marknadspris - avgift.
-    profit 30 %: bud = netto/1,30 - frakt; 35 %: netto/1,35 - frakt.
-    Returnerar {low (35 %), high (30 %)} eller None om marginalen saknas.
+    bud = netto/1,35 - frakt. Returnerar heltal (kr, avrundat nedåt)
+    eller None om marginalen saknas.
     """
     if not normal_sek or shipping_sek is None:
         return None
     net = normal_sek * (1 - (fee_pct or 0) / 100)
-    high = math.floor(net / 1.30 - shipping_sek)
-    if high <= 0:
-        return None
-    return {"low": max(math.floor(net / 1.35 - shipping_sek), 0), "high": high}
+    bid = math.floor(net / 1.35 - shipping_sek)
+    return bid if bid > 0 else None
 
 
 def apply_max_bid(cards, fee_pct=None):
