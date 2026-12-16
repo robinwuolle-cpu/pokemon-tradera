@@ -10,3 +10,5 @@
 - Robin har bekräftat att Vinted-tillstånd finns för automatisk insamling och publicering.
 - Aktiverat workflow via `config/vinted.json`; ändring av config på main startar en första körning. Avstängning via config eller GitHub-variabel=0.
 - Befintliga robots.txt-kontroller, tak på en katalogförfrågan per körning och stopp vid nekad åtkomst kvarstår.
+
+- Första livekörningen lyckades: 60 annonser. Katalogens generiska märkesrubrik korrigeras nu med mer specifik länk-/bildtext; om bara URL-ord finns visas dessa tydligt markerade, utan exakt Cardmarket-pris.

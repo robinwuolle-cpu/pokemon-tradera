@@ -98,7 +98,9 @@ python3 -m http.server 8000       # öppna http://localhost:8000
 Fliken [Vinted](vinted.html) visar fastprisannonser separat från Tradera.
 `scripts/fetch_vinted.py` läser publik katalog-HTML (JSON-LD eller synliga produktkort),
 deduplicerar annons-id och jämför identifierade standardkort med befintlig
-TCGdex/Cardmarket-motor. Priser anges bara när SEK/EUR kan verifieras.
+TCGdex/Cardmarket-motor. Priser anges bara när SEK/EUR kan verifieras. Om katalogen bara visar ett
+varumärke används mer specifik bild- eller länktext. URL-rubriker märks
+separat och får inget exakt jämförelsepris.
 Frakt och köparskydd är okända tills köparen kontrollerar annonsen; därför
 är maxpris för 35 % avkastning uttryckligen exklusive båda kostnaderna.
 Graderade, förseglade, varianter och osäkert matchade kort får inget exakt

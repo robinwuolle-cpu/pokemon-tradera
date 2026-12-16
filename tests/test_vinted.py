@@ -43,6 +43,26 @@ class VintedTest(unittest.TestCase):
             {"id":"123", "title":"Charizard 4/102", "url":"https://www.vinted.se/items/123-charizard",
              "price":150.0,"currency":"SEK"}])
 
+    def test_generic_brand_and_image_alt(self):
+        html = """
+        <div data-testid="grid-item">
+          <a href="/items/123-charizard-4102"></a>
+          <p data-testid="item--title">Pokémon</p>
+          <img alt="Charizard 4/102">
+          <p data-testid="item--price-text">150 kr</p>
+        </div>
+        <div data-testid="grid-item">
+          <a href="/items/456-raichu-holo"></a>
+          <p data-testid="item--title">Pokémon</p>
+          <p data-testid="item--price-text">90 kr</p>
+        </div>
+        """
+        items = v.extract_listings(html)
+        self.assertEqual(items[0]["title"], "Charizard 4/102")
+        self.assertNotIn("titleSource", items[0])
+        self.assertEqual(items[1]["title"], "raichu holo")
+        self.assertEqual(items[1]["titleSource"], "url")
+
     def test_jsonld(self):
         data = {"@graph": [
           {"@type":"Product","name":"Pikachu 85 SVP","url":"/items/123-pikachu",

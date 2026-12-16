@@ -9,6 +9,7 @@ on:
     paths:
       - "config/vinted.json"
       - ".github/workflows/update-vinted.yml"
+      - "scripts/fetch_vinted.py"
 
 permissions:
   contents: write

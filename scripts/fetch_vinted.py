@@ -125,6 +125,38 @@ def json_nodes(value):
             yield from json_nodes(v)
 
 
+def slug_title(url):
+    """Annonslänkens ord som reserv – aldrig gissa förlorad interpunktion."""
+    path = urllib.parse.urlsplit(url).path
+    m = re.fullmatch(r"/items/\d+-(.+)", path)
+    return " ".join(urllib.parse.unquote(m.group(1)).replace("-", " ").split()) if m else ""
+
+
+def descriptive_title(title, url):
+    """Katalogens rubrik kan vara varumärket Pokémon i stället för titeln."""
+    if not isinstance(title, str):
+        return False
+    t = fetch.norm(title)
+    if not t or t in {"pokemon", "pokemonkort", "pokemon kort", "pokemon cards", "vinted", "kort"}:
+        return False
+    # Bild-alt/aria-label kan vara en navigationssträng. Behåll bara text
+    # med ett faktiskt ord från annonsens URL, om URL:en har en rubrik.
+    parts = set(fetch.norm(slug_title(url)).split()) - {"pokemon", "kort", "tcg", "card", "cards"}
+    words = set(t.split())
+    return not parts or bool(words & parts)
+
+
+def choose_title(url, candidates):
+    valid = [t for t in candidates if descriptive_title(t, url)]
+    if not valid:
+        return "", "url"
+    # Föredra text med explicit kortnummer/promokod och flest ord som
+    # återfinns i länken (bild-alt kan annars vara bara varumärket).
+    words = set(fetch.norm(slug_title(url)).split())
+    return max(valid, key=lambda t: (bool(fetch.NUM_RE.search(t) or fetch.PROMO_CODE_RE.search(t)),
+                                   len(set(fetch.norm(t).split()) & words))), "html"
+
+
 def extract_listings(html):
     """Läs schema.org Product/Offer eller synliga produktkort i HTML.
     Ta inte priser för köparskydd som om de vore annonsens pris.
@@ -135,11 +167,20 @@ def extract_listings(html):
 
     def add(url, title, amount):
         url = vinted_url(url)
+        if not url or not amount:
+            return
         title = " ".join(title.split()) if isinstance(title, str) else ""
-        if url and title and amount and len(title) <= 250:
+        from_url = not descriptive_title(title, url)
+        if from_url:
+            title = slug_title(url) or title
+        if title and len(title) <= 250:
             key = listing_id(url)
-            results.setdefault(key, {"id": key, "title": title, "url": url,
-                                     "price": amount[0], "currency": amount[1]})
+            item = {"id": key, "title": title, "url": url,
+                    "price": amount[0], "currency": amount[1]}
+            if from_url:
+                item["titleSource"] = "url"
+            if key not in results or (results[key].get("titleSource") == "url" and not from_url):
+                results[key] = item
 
     for node in doc.root.walk():
         if node.tag == "script" and str(node.attrs.get("type")).lower() == "application/ld+json":
@@ -179,10 +220,10 @@ def extract_listings(html):
             continue  # en wrapper runt flera annonser är inte ett enskilt kort
         url = urls.pop()
         title_nodes = [n for n in descendants if re.search(r"(?:--|[-_])(?:item-title|title|title-text)$", str(n.attrs.get("data-testid") or ""))]
-        title = next((n.text() for n in title_nodes if n.text()), "")
-        if not title:
-            title = next((n.attrs.get("title") or n.attrs.get("aria-label") for n in links
-                          if n.attrs.get("title") or n.attrs.get("aria-label")), "")
+        candidates = [n.text() for n in title_nodes if n.text()]
+        candidates += [n.attrs.get(k) for n in links for k in ("title", "aria-label")]
+        candidates += [n.attrs.get("alt") for n in descendants if n.tag == "img"]
+        title, _ = choose_title(url, candidates)
         prices = []
         for n in descendants:
             t = str(n.attrs.get("data-testid") or "").lower()
@@ -246,6 +287,10 @@ def build_cards(listings, cm, rate, db):
         current = round(item["price"] * (rate if item["currency"] == "EUR" else 1), 2)
         match = fetch.match_by_number(title, cm, db) if cm and kind != "lot" else None
         normal = diff = max_price = suspect = None
+        if match and item.get("titleSource") == "url":
+            # En slug kan tappa snedstreck, språk och variantsuffix. Ingen
+            # exakt prisuppgift utan en verifierbar annonsrubrik.
+            match = {**match, "confidence": "uncertain"}
         if kind == "ungraded" and match and match["confidence"] == "exact":
             eur = match.get("avg30Eur") or match.get("trendEur")
             if eur:

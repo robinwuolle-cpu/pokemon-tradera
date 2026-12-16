@@ -55,6 +55,7 @@
     const title = make("div","title");
     title.append(link(c.url, vintedHosts, c.title));
     body.append(badges,title);
+    if (c.titleSource === "url") body.append(make("div","small","Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted"));
     if (c.variantNote) body.append(make("div","small","⚠️ Variant enligt annons: " + c.variantNote));
     if (c.cardmarket) {
       const cm = c.cardmarket;
