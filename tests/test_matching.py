@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Regressionstester för matchning/prislogik. Kör: python3 tests/test_matching.py
+
+Kända felkort som inte får komma tillbaka:
+- "Förseglat – Pikachu med grå filthatt 85 SVP" visade 134 kr / +4028%
+  (namn-fallback median av 553 Pikachu-varianter). Ska identifieras som
+  Pikachu with Grey Felt Hat SVP 85, markeras förseglat, ingen diff.
+"""
+import collections
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import fetch
+
+DB = fetch.load_setdb()
+
+
+def fake_cm():
+    """Minimal Cardmarket-struktur: SVP-expansion + Base Set."""
+    prods = [
+        {"idProduct": 735302, "name": "Pikachu with Grey Felt Hat [Pika-Portrait]",
+         "idExpansion": 5241},
+        {"idProduct": 703195, "name": "Pikachu [Adventuring Together]",
+         "idExpansion": 5241},
+        {"idProduct": 703196, "name": "Pikachu [Adventuring Together]",
+         "idExpansion": 5241},
+        {"idProduct": 1, "name": "Charizard [Energy Burn | Fire Spin]",
+         "idExpansion": 1523},
+        {"idProduct": 2, "name": "Pikachu [Gnaw | Thunder Jolt]",
+         "idExpansion": 1523},
+    ]
+    price = {
+        735302: {"trend": 504.65, "avg30": 730.3},
+        703195: {"trend": 15.2, "avg30": 17.56},
+        703196: {"trend": 168.34, "avg30": 157.39},
+        1: {"trend": 300.0, "avg30": 320.0},
+        2: {"trend": 20.0, "avg30": 22.0},
+    }
+    by_name = {}
+    for p in prods:
+        by_name.setdefault(fetch.norm(p["name"].split("[")[0]), []).append(p)
+    by_exp = collections.defaultdict(list)
+    for p in prods:
+        by_exp[p["idExpansion"]].append(p)
+    return by_name, price, None, by_exp
+
+
+def item(title, bid=100, bids=3, hours=5):
+    end = (datetime.now(fetch.TZ) + timedelta(hours=hours)).isoformat()
+    return {"id": 1, "shortDescription": title, "maxBid": bid,
+            "bidCount": bids, "endDate": end, "thumbnailLink": None,
+            "itemUrl": "https://www.tradera.com/item/1", "categoryId": 1}
+
+
+def one(title, **kw):
+    return fetch.build([item(title, **kw)], fake_cm(), 11.0, DB)[0]
+
+
+def check(name, cond, extra=""):
+    print(("OK  " if cond else "FAIL"), name, extra)
+    if not cond:
+        raise SystemExit(1)
+
+
+# 1. Pikachu SVP 85 förseglat: exakt identifiering, förseglat, ingen diff.
+c = one("Förseglat – Pikachu med grå filthatt 85 SVP Black Star-promokort",
+        bid=5531, bids=20)
+check("SVP85 kind sealed", c["kind"] == "sealed", c["kind"])
+check("SVP85 exact", c["cardmarket"]["confidence"] == "exact", c["cardmarket"])
+check("SVP85 name", c["cardmarket"]["name"] == "Pikachu with Grey Felt Hat")
+check("SVP85 method promo-code", c["cardmarket"]["method"] == "promo-code")
+check("SVP85 label", c["cardmarket"]["cardNumber"] == "SVP 85")
+check("SVP85 no diff/normal", c["diffPct"] is None and c["normalPriceSek"] is None)
+check("SVP85 cardImage", c["cardImage"].endswith("/sv/svp/085/high.webp"),
+      c["cardImage"])
+
+# 2. Samma kort löst: exakt pris från rätt produkt, inte median.
+c = one("Pikachu with Grey Felt Hat SVP 085 promo", bid=5531, bids=20)
+check("SVP85 loose exact price", c["normalPriceSek"] == round(730.3 * 11),
+      c["normalPriceSek"])
+check("SVP85 loose not suspect", c["suspect"] is None, c["suspect"])
+
+# 3. Promokoder i olika former identifieras.
+for title, label in [("Pikachu SWSH039 promo", "SWSH 39"),
+                     ("Ash's Pikachu SM110 promo", "SM 110"),
+                     ("Giratina XY184 promo", "XY 184"),
+                     ("Mega Emboar ex 35 MEP promo", "MEP 35"),
+                     ("Garchomp C LV.X #DP46 promo", "DP 46")]:
+    r = fetch.resolve_card(title, DB)
+    check(f"promo {label}", r and r["label"] == label, r and r["label"])
+
+# 4. Nummer/set exakt som förut.
+c = one("Charizard 4/102 Base Set holo", bid=3000)
+check("Charizard 4/102 exact", c["cardmarket"]["confidence"] == "exact"
+      and c["normalPriceSek"] == round(320 * 11), c["cardmarket"])
+
+# 5. Osäker namnmatchning: inget jämförelsepris/%.
+c = one("Pikachu holo kort", bid=500)
+check("uncertain no price", c["normalPriceSek"] is None and c["diffPct"] is None,
+      c["cardmarket"])
+
+# 6. Sanity: bud >> matchat pris flaggas och diff döljs.
+c = one("Pikachu 58/102 Base Set holo", bid=5000, bids=10)
+check("suspect flagged", bool(c["suspect"]), c["suspect"])
+check("suspect diff hidden", c["diffPct"] is None and c["normalPriceSek"] is None)
+
+# 7. Sanity: lågt startbud tidigt flaggas inte; nära slut med bud flaggas.
+c = one("Charizard 4/102 Base Set holo", bid=10, bids=1, hours=10)
+check("low early bid ok", c["suspect"] is None and c["diffPct"] is not None)
+c = one("Charizard 4/102 Base Set holo", bid=10, bids=9, hours=1)
+check("low late many bids flagged", bool(c["suspect"]), c["suspect"])
+
+# 8. Förseglat booster/tin: sealed, ingen jämförelse.
+c = one("Pokemon Crown Zenith Tin Galarian Moltres oöppnad", bid=900)
+check("sealed tin", c["kind"] == "sealed" and c["diffPct"] is None, c["kind"])
+
+# 9. Graderat vinner över förseglat-ord.
+c = one("Charizard 4/102 PSA 10 sealed slab", bid=9000)
+check("graded wins", c["kind"] == "graded", c["kind"])
+
+# 10. Korskontroll: Tradera-median stödjer Cardmarket -> avflaggas.
+def pricing_ok(title, cat):
+    return {"suggested": 240, "low": 200, "high": 300}
+
+c = fetch.build([item("Pikachu 58/102 Base Set holo", bid=5000, bids=10)],
+                fake_cm(), 11.0, DB, pricing_ok)[0]
+check("cross-check unflags", c["suspect"] is None and c["diffPct"] is not None,
+      (c["suspect"], c["diffPct"]))
+
+# 11. Setnamn får inte matcha inuti kortnamn ("Dragon" i "Dragonite"),
+# och promokod med fel kortnamn identifierar ingenting.
+check("no substring set match",
+      fetch.resolve_card("Dragonite EX XY157 promo", DB) is None)
+
+print("Alla tester gröna.")

@@ -21,13 +21,15 @@ TZ = ZoneInfo("Europe/Stockholm")
 TRADERA = "https://api.tradera.com/v4"
 CM_BASE = "https://downloads.s3.cardmarket.com/productCatalog"
 
-GRADED_COMPANIES = ["PSA", "CGC", "BGS", "SGC", "TAG", "ACE", "ARS", "PCA", "MNT", "GMA"]
+GRADED_COMPANIES = ["PSA", "CGC", "BGS", "SGC", "TAG", "ACE", "ARS", "PCA", "MNT", "GMA", "RAUK"]
 LOT_RE = re.compile(r"\b(lot|samling|bulk|pärm|parm|binder|box|booster|display|etb|"
                     r"\d+\s*(st|kort|cards)|kortpaket|mystery|mix|set\s+komplett|"
                     r"komplett\s+set|alla\s+kort)\b", re.I)
 GRADE_RE = re.compile(r"\b(" + "|".join(GRADED_COMPANIES) + r")\s*(gem\s*mint\s*)?"
                       r"(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b", re.I)
 SLAB_RE = re.compile(r"\b(slab|graderad|graderat|graded|gem\s*mint|pristine)\b", re.I)
+SEALED_RE = re.compile(r"\b(förseglat|förseglad|sealed|oöppnad\w*|unopened|"
+                       r"inplastad\w*)\b", re.I)
 
 
 def norm(s):
@@ -59,9 +61,9 @@ def lid_key(lid):
 
 NUM_RE = re.compile(r"\b([A-Za-z]{0,4}\d{1,3})\s*/\s*(\d{2,3})\b")
 PROMO_RE = re.compile(r"\b([A-Za-z]{2,4}\d{2,3})\b")
-VARIANT_RE = re.compile(r"\b(1st edition|first edition|shadowless|stamped|"
-                        r"staff|prerelease|pre-release|pokeball|masterball|"
-                        r"cosmos|galaxy)\b", re.I)
+VARIANT_RE = re.compile(r"\b(1st edition|first edition|1:a upplagan|"
+                        r"första upplagan|shadowless|stamped|staff|prerelease|"
+                        r"pre-release|pokeball|masterball|cosmos|galaxy)\b", re.I)
 REPRINT_RE = re.compile(r"\b(classic collection|celebrations|30th)\b", re.I)
 FOREIGN_RE = re.compile(r"\b(japanese|japansk\w*|chinese|kinesisk\w*|"
                         r"korean|koreansk\w*)\b", re.I)
@@ -80,7 +82,43 @@ def load_setdb():
             if s.get("official"):
                 by_official[(s["official"], lid_key(lid))].append((s, lid, name))
     return {"sets": sets, "by_official": by_official, "by_lid": by_lid,
+            "by_id": {s["id"]: s for s in sets},
             "by_name_len": sorted(sets, key=lambda s: -len(s["_name_norm"]))}
+
+
+# Promokoder i titeln -> (set-id i setdb, prefix i localId eller None).
+# SVP/MEP har numeriska localId (085), äldre promos har kod i localId (SM110).
+PROMO_CODES = {"SVP": ("svp", None), "MEP": ("mep", None),
+               "SWSH": ("swshp", "SWSH"), "SM": ("smp", "SM"),
+               "XY": ("xyp", "XY"), "BW": ("bwp", "BW"),
+               "DP": ("dpp", "DP"), "HGSS": ("hgssp", "HGSS")}
+PROMO_CODE_RE = re.compile(
+    r"\b(SVP|MEP|SWSH|HGSS|SM|XY|BW|DP)\s?-?\s?0*(\d{1,3})\b"
+    r"|\b0*(\d{1,3})\s?(SVP|MEP)\b", re.I)
+
+
+def _promo_candidate(title, db):
+    """Exakt kort via promokod, t.ex. 'SVP 85', '85 SVP', 'SWSH039', 'SM110'.
+
+    Kod+nummer identifierar kortet även när titeln är på svenska
+    ('Pikachu med grå filthatt 85 SVP' = Pikachu with Grey Felt Hat).
+    Sanitetskontroll: något längre ord ur kortnamnet ska stå i titeln.
+    """
+    t_tokens = set(norm(title).split())
+    for m in PROMO_CODE_RE.finditer(title):
+        code = (m.group(1) or m.group(4)).upper()
+        num = m.group(2) or m.group(3)
+        set_id, prefix = PROMO_CODES[code]
+        s = db["by_id"].get(set_id)
+        if not s:
+            continue
+        want = lid_key(f"{prefix}{num}") if prefix else lid_key(num)
+        for lid, name in s["cards"]:
+            if lid_key(lid) != want:
+                continue
+            if any(len(w) >= 4 and w in t_tokens for w in norm(name).split()):
+                return (s, lid, name), f"{code} {int(num)}"
+    return None, None
 
 
 def _name_in_title(card_name, title_norm, title_compact):
@@ -95,6 +133,11 @@ def resolve_card(title, db):
     Kräver alltid att kortnamnet står i titeln.
     """
     t, tc = norm(title), compact(title)
+    promo, promo_label = _promo_candidate(title, db)
+    if promo:
+        s, lid, name = promo
+        return {"set": s, "localId": lid, "name": name, "label": promo_label,
+                "method": "promo-code", "setname_matched": True}
     cand, method, label = [], None, None
     m = NUM_RE.search(title)
     if m:
@@ -111,7 +154,8 @@ def resolve_card(title, db):
     if not cand:
         # Setnamn i titeln (längsta först) + ev. fristående nummer.
         for s in db["by_name_len"]:
-            if len(s["_name_norm"]) < 5 or s["_name_norm"] not in t:
+            # Ordgräns: setnamnet "Dragon" får inte matcha inuti "Dragonite".
+            if len(s["_name_norm"]) < 5 or f" {s['_name_norm']} " not in f" {t} ":
                 continue
             named = [(s, lid, n) for lid, n in s["cards"]
                      if _name_in_title(n, t, tc)]
@@ -127,7 +171,7 @@ def resolve_card(title, db):
             break
     if not cand:
         return None
-    setnamed = [c for c in cand if c[0]["_name_norm"] in t]
+    setnamed = [c for c in cand if f" {c[0]['_name_norm']} " in f" {t} "]
     chosen = setnamed or cand
     if len(chosen) != 1:
         return None
@@ -168,8 +212,8 @@ def match_by_number(title, cm, db):
              "candidates": 1, "confidence": "uncertain",
              "trendEur": None, "avg30Eur": None, "trendRangeEur": None,
              "idProduct": None}
-    if not s.get("cmExpansion") or s.get("cmCoverage", 0) < 0.7:
-        return match  # identifierat kort, men expansionen är inte verifierad
+    if not s.get("cmExpansion"):
+        return match  # identifierat kort, men ingen Cardmarket-expansion
     prods = [p for p in by_exp.get(s["cmExpansion"], [])
              if compact(p["name"].split(" [")[0]) == compact(r["name"])]
     if not prods:
@@ -178,7 +222,14 @@ def match_by_number(title, cm, db):
     k = same.index(r["localId"]) if r["localId"] in same else 0
     exact = True
     if len(prods) == 1:
+        # Unikt namn i expansionen (t.ex. Pikachu with Grey Felt Hat i SVP):
+        # exakt även om expansionens totala täckning är låg (promo-set).
         prod = prods[0]
+    elif s.get("cmCoverage", 0) < 0.7:
+        # Flera produkter med samma namn och overifierad expansion:
+        # gissa inte variant — identifierat kort utan pris.
+        match["candidates"] = len(prods)
+        return match
     elif len(prods) == len(same):
         prod = prods[k]  # samma namn flera gånger: ordningen följer numret
     elif k == 0:
@@ -200,7 +251,8 @@ def match_by_number(title, cm, db):
         "idProduct": prod["idProduct"], "candidates": len(prods),
         "confidence": "exact" if exact else "uncertain",
         "trendEur": g.get("trend-holo") if holo and g.get("trend-holo") else g.get("trend"),
-        "avg30Eur": g.get("avg30-holo") if holo and g.get("avg30-holo") else g.get("avg30"),
+        "avg30Eur": (g.get("avg30-holo") if holo and g.get("trend-holo")
+                     else g.get("avg30")),
     })
     return match
 
@@ -229,14 +281,18 @@ def classify(item):
     m = GRADE_RE.search(text)
     attr_grade = re.search(r"pokemon[_ ]?grade\D{0,4}(10|9\.5|9|8\.5|8|7|6|5|4|3|2|1)\b",
                            attrs, re.I)
-    if LOT_RE.search(title) and not m:
-        return "lot", None
     if m:
         return "graded", f"{m.group(1).upper()} {m.group(3)}"
     if attr_grade:
         return "graded", f"Grade {attr_grade.group(1)}"
     if SLAB_RE.search(text):
         return "graded", "Graderad"
+    # Förseglat (sealed promo/booster/tin): eget slag, jämförs aldrig rakt
+    # av mot löst kortpris — förseglat har eget premium.
+    if SEALED_RE.search(title):
+        return "sealed", None
+    if LOT_RE.search(title):
+        return "lot", None
     if LOT_RE.search(title):
         return "lot", None
     # Enskilt kort utan grade-spår: ograderat, men märkt som bedömning.
@@ -413,10 +469,10 @@ def match_cardmarket(title, by_name, price):
         if a30: avg30s.append(a30)
     if not trends and not avg30s:
         return {"name": name, "candidates": len(prods), "confidence": "uncertain",
-                "trendEur": None, "avg30Eur": None}
+                "method": "name", "trendEur": None, "avg30Eur": None}
     med = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
     return {
-        "name": name, "candidates": len(prods),
+        "name": name, "candidates": len(prods), "method": "name",
         "confidence": "exact" if len(prods) == 1 else "uncertain",
         "trendEur": med(trends), "avg30Eur": med(avg30s),
         "trendRangeEur": [min(trends), max(trends)] if len(trends) > 1 else None,
@@ -433,7 +489,29 @@ def eur_sek():
         return 11.0, "fallback 11,00 (kurs kunde inte hämtas)"
 
 
-def build(items, cm=None, rate=11.0, db=None):
+def sanity_check(current, normal_sek, bid_count, end_date):
+    """Misstänkt felmatchning om budet avviker kraftigt från matchat pris.
+
+    >3x normalpris är stark signal (fel variant/förseglat/graderat).
+    <1/3 räknas bara med många bud nära slut — annars är det oftast bara
+    ett lågt startbud tidigt i auktionen, vilket är hela poängen med sidan.
+    Returnerar skäl eller None.
+    """
+    if not current or not normal_sek:
+        return None
+    ratio = current / normal_sek
+    # Golv för absolutbelopp: bulk-kort för några kronor bjuds lätt upp
+    # till porto-nivå utan att matchningen är fel.
+    if ratio > 3 and normal_sek >= 50 and current >= 150:
+        return f"budet är {ratio:.1f}x matchat pris"
+    if ratio < 1 / 3 and normal_sek >= 100 and (bid_count or 0) >= 5:
+        end = parse_dt(end_date)
+        if end and end - datetime.now(TZ) < timedelta(hours=2):
+            return f"budet är {ratio:.2f}x matchat pris trots många bud nära slut"
+    return None
+
+
+def build(items, cm=None, rate=11.0, db=None, pricing=None):
     by_name, price = (cm[0], cm[1]) if cm else ({}, {})
     cards = []
     for it in items:
@@ -444,24 +522,48 @@ def build(items, cm=None, rate=11.0, db=None):
             current = it.get("nextBid") or it.get("buyItNowPrice")
         match = None
         if cm and kind != "lot":
-            # Nummer/set först (exakt kort), annars namnmatchning som förut.
+            # Promo/nummer/set först (exakt kort). Namn-fallback bara om den
+            # är entydig — en median av hundratals varianter är inget pris.
             match = match_by_number(title, cm, db)
             if not match or not (match.get("avg30Eur") or match.get("trendEur")):
                 fallback = match_cardmarket(title, by_name, price)
-                if fallback and (fallback.get("avg30Eur") or fallback.get("trendEur")):
-                    if match:  # behåll identifieringen, priset är osäkert
+                if fallback and fallback.get("confidence") == "exact" and \
+                        (fallback.get("avg30Eur") or fallback.get("trendEur")):
+                    if match:  # behåll identifieringen från nummer/promo
                         fallback.update({k: match[k] for k in
-                                         ("setName", "setId", "cardNumber", "method")})
-                        fallback["confidence"] = "uncertain"
+                                         ("setName", "setId", "cardNumber", "method")
+                                         if k in match})
                     match = fallback
+                elif not match:
+                    match = fallback  # osäker namnmatchning, visas utan pris
         normal_sek = diff_pct = None
-        # Cardmarket-priset gäller ograderade kort; för graderade visas det
-        # bara som referens utan diff (annars blir jämförelsen missvisande).
-        if kind == "ungraded" and match and (match.get("avg30Eur") or match.get("trendEur")):
+        suspect = None
+        # Jämförelsepris/% bara vid exakt matchning av ograderat kort.
+        # Graderat/förseglat/osäkert: Cardmarket visas som referens utan diff.
+        if kind == "ungraded" and match and match.get("confidence") == "exact" \
+                and (match.get("avg30Eur") or match.get("trendEur")):
             eur = match.get("avg30Eur") or match.get("trendEur")
             normal_sek = round(eur * rate)
             if current and normal_sek:
                 diff_pct = round((current - normal_sek) / normal_sek * 100)
+            suspect = sanity_check(current, normal_sek, it.get("bidCount"),
+                                   it.get("endDate"))
+            if suspect:
+                # Omförsök med starkare identifiering (promo/nummer) om
+                # matchningen kom från namn; annars flagga och dölj diff.
+                rematch = match_by_number(title, cm, db) if cm else None
+                if rematch and rematch.get("confidence") == "exact" and \
+                        rematch.get("idProduct") != match.get("idProduct") and \
+                        (rematch.get("avg30Eur") or rematch.get("trendEur")):
+                    match = rematch
+                    normal_sek = round((match.get("avg30Eur")
+                                        or match.get("trendEur")) * rate)
+                    diff_pct = round((current - normal_sek) / normal_sek * 100) \
+                        if current and normal_sek else None
+                    suspect = sanity_check(current, normal_sek,
+                                           it.get("bidCount"), it.get("endDate"))
+                if suspect:
+                    normal_sek = diff_pct = None
         q = urllib.parse.quote_plus(re.sub(r"\s+", " ", title)[:80])
         cards.append({
             "id": it.get("id"), "title": title,
@@ -474,11 +576,64 @@ def build(items, cm=None, rate=11.0, db=None):
             "endDate": it.get("endDate"), "kind": kind, "grade": grade,
             "cardmarket": match, "normalPriceSek": normal_sek,
             "diffPct": diff_pct,
+            "suspect": suspect,
+            "_categoryId": it.get("categoryId"),
             "priceChartingUrl": f"https://www.pricecharting.com/search-products?q={q}&type=prices",
         })
+    # Korskontroll mot Traderas sålda priser för flaggade kort (cappat:
+    # pricing/suggestion har 10 anrop/min och 500/dygn).
+    if pricing:
+        flagged = [c for c in cards if c["suspect"]]
+        for c in flagged[:8]:
+            sug = pricing(c["title"], c.get("_categoryId"))
+            if sug:
+                c["traderaSuggestion"] = sug
+                # Stödjer Tradera-medianen Cardmarket-priset är budet bara
+                # högt/lågt på riktigt — avflagga och visa diff igen.
+                cm = c["cardmarket"] or {}
+                eur = cm.get("avg30Eur") or cm.get("trendEur")
+                if eur and sug.get("suggested") and \
+                        1 / 3 < sug["suggested"] / (eur * rate) < 3:
+                    c["normalPriceSek"] = round(eur * rate)
+                    if c["currentPriceSek"]:
+                        c["diffPct"] = round((c["currentPriceSek"]
+                                              - c["normalPriceSek"])
+                                             / c["normalPriceSek"] * 100)
+                    c["suspect"] = None
+    for c in cards:
+        c.pop("_categoryId", None)
     # Största underpris först; utan jämförelse sist, då på sluttid.
     cards.sort(key=lambda c: (c["diffPct"] is None, c["diffPct"] or 0, c["endDate"] or ""))
     return cards
+
+
+def make_pricing(app_id, app_key):
+    """Tradera pricing/suggestion med cache + taktbegränsning (10/min)."""
+    headers = {"X-App-Id": str(app_id).strip(), "X-App-Key": str(app_key).strip()}
+    cache, last = {}, [0.0]
+
+    def pricing(title, category_id):
+        if not category_id:
+            return None
+        key = (title[:80], category_id)
+        if key in cache:
+            return cache[key]
+        wait = 6.5 - (time_module.time() - last[0])
+        if wait > 0:
+            time_module.sleep(wait)
+        last[0] = time_module.time()
+        q = urllib.parse.urlencode({"query": title[:80], "categoryId": category_id})
+        try:
+            res = http_json(f"{TRADERA}/pricing/suggestion?{q}", headers)
+            out = {k: res.get(k) for k in ("suggested", "low", "high")
+                   if res.get(k) is not None} or None
+        except Exception as e:
+            print(f"VARNING: pricing/suggestion misslyckades: {e}", file=sys.stderr)
+            out = None
+        cache[key] = out
+        return out
+
+    return pricing
 
 
 def main():
@@ -511,7 +666,12 @@ def main():
     db = load_setdb()
     if db:
         print(f"Setdatabas: {len(db['sets'])} set")
-    cards = build(items, cm, rate, db)
+    pricing = make_pricing(app_id, app_key) if (app_id and app_key and not mock
+                and os.environ.get("SKIP_PRICING") != "1") else None
+    cards = build(items, cm, rate, db, pricing)
+    flagged = sum(1 for c in cards if c.get("suspect"))
+    if flagged:
+        print(f"{flagged} kort flaggade som misstänkt felmatchning.")
     out = {
         "generatedAt": datetime.now(TZ).isoformat(timespec="seconds"),
         "date": datetime.now(TZ).date().isoformat(),

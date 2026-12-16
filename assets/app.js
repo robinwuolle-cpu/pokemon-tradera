@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id);
 const kr = n => n == null ? "–" : n.toLocaleString("sv-SE") + " kr";
-const KIND = {graded:"Graderat", ungraded:"Ograderat", lot:"Lot/samling", uncertain:"Osäkert"};
+const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:"Lot/samling", uncertain:"Osäkert"};
+const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", name:"namn"};
 let cards = [];
 
 function timeLeft(end){
@@ -27,7 +28,7 @@ function render(){
   let list = cards.filter(c =>
     (!q || c.title.toLowerCase().includes(q)) &&
     (!kind || c.kind === kind) &&
-    (!only || c.normalPriceSek != null));
+    (!only || (c.normalPriceSek != null && !c.suspect)));
   const by = {
     deal:(a,b)=>(a.diffPct??1e9)-(b.diffPct??1e9),
     end:(a,b)=>new Date(a.endDate)-new Date(b.endDate),
@@ -37,13 +38,19 @@ function render(){
   list.sort(by[sort]);
   $("grid").innerHTML = list.length ? list.map(c => {
     const cm = c.cardmarket;
-    const diff = c.diffPct == null ? "" :
+    // Jämförelsepris/% bara vid exakt matchning, ograderat och ej flaggat.
+    // Osäker/flaggad/förseglad/graderad: inget pris som ser exakt ut.
+    const showPrice = cm && cm.confidence==="exact" && c.kind==="ungraded" && !c.suspect;
+    const diff = (!showPrice || c.diffPct == null) ? "" :
       `<span class="diff ${c.diffPct<0?"good":"bad"}">${c.diffPct>0?"+":""}${c.diffPct}%</span>`;
+    const reason = cm && cm.method ? ` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}` : "";
     const cmLine = cm ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
-      (cm.setName?` · ${esc(cm.setName)}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}`:"") +
-      (cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
-      (cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
-      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter)`:"") +
+      (cm.setName?` · ${esc(cm.setName)}`:"") + reason +
+      (cm.confidence==="exact" && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
+      (cm.confidence==="exact" && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
+      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"") +
+      (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
+      (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +
       `</div>` : "";
     const img = c.cardImage || c.thumbnail;
     return `<article class="card">
@@ -51,14 +58,14 @@ function render(){
       ${c.cardImage?`<div class="small imgcredit">Kortbild: TCGdex · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge">⏳ ${timeLeft(c.endDate)}</span></div>
+        <span class="badge">⏳ ${timeLeft(c.endDate)}</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         <div class="prices">
           <div><div class="small">Nuvarande bud${c.bidCount!=null?` (${c.bidCount} bud)`:""}</div>
           <div class="now">${kr(c.currentPriceSek)}</div></div>
           <div class="normal"><div class="small">Brukar säljas för</div>
-          <div>${kr(c.normalPriceSek)} ${diff}</div></div>
+          <div>${showPrice?kr(c.normalPriceSek):"–"} ${diff}</div></div>
         </div>
         <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Tradera ↗</a>
         <a href="${esc(c.priceChartingUrl)}" target="_blank" rel="noopener">PriceCharting ↗</a></div>

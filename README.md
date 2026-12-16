@@ -47,8 +47,15 @@ python3 -m http.server 8000       # öppna http://localhost:8000
 ## Begränsningar
 
 - Titlar utan kortnummer (eller med variant som stamped/1st edition)
-  kan inte identifieras exakt. Då visas "osäker matchning" i stället för
-  att låtsas att priset är exakt.
+  kan inte identifieras exakt. Då visas "osäker matchning" utan
+  jämförelsepris i stället för att låtsas att priset är exakt.
+- Promokoder (SVP 85, 85 SVP, SWSH039, SM110, XY157, MEP 101 …)
+  identifieras exakt mot promo-seten. Förseglat/sealed markeras separat
+  och jämförs inte mot löst kortpris.
+- Sanity-lager: bud >3x matchat pris (eller <1/3 med många bud nära
+  slut) flaggas "misstänkt felmatchning", % döljs, ommatchning provas
+  och upp till 8 flaggade korskontrolleras mot Traderas
+  pricing/suggestion (sålda priser). Matchningsorsak visas på kortet.
 - Cardmarket-priset gäller ograderade kort (blandade skick/språk).
   För graderade kort är PriceCharting-länken rätt jämförelse.
 - Vinted ingår inte: ingen publik sök-API och villkoren förbjuder scraping.
