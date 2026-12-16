@@ -165,18 +165,32 @@
     const fm=/\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*(\d{2,3})\b/.exec(input);
     if(fm){for(const s of sets){if(s.official!==Number(fm[2]))continue;
         for(const [lid,name] of s.cards)if(lidKey(lid)===lidKey(fm[1]))add(s,lid,name);}
-      const named=hits.filter(h=>text.includes(" "+normText(h.set.name)+" ")||text.includes(" "+normText(h.name)+" "));
-      return named.length?named:hits;}
+      // Alla alternativ med samma nummer/setstorlek listas numrerade
+      // (max 15 i setdb) — mest relevanta först, inget döljs.
+      const score=h=>(text.includes(" "+normText(h.set.name)+" ")?2:0)+
+        (text.includes(" "+normText(h.name)+" ")?1:0);
+      return hits.sort((a,b)=>score(b)-score(a));}
     for(const s of [...sets].sort((a,b)=>normText(b.name).length-normText(a.name).length)){
       const sn=normText(s.name);
       if(sn.length<4||!text.includes(" "+sn+" "))continue;
       const nums=(text.replace(" "+sn+" "," ").match(/\b[a-z]{0,4}\d{1,3}\b/g)||[]);
       for(const [lid,name] of s.cards)if(nums.some(n=>lidKey(n)===lidKey(lid)))add(s,lid,name);
       if(hits.length)return hits;
-      const named=s.cards.filter(([,name])=>text.includes(" "+normText(name)+" "));
-      if(named.length===1){add(s,named[0][0],named[0][1]);return hits;}
+      // Setnamn + kortnamn: alla kort med namnet i setet listas.
+      for(const [lid,name] of s.cards)
+        if(text.includes(" "+normText(name)+" "))add(s,lid,name);
       return hits;}
     return hits;
+  }
+  // Sista reserv: alla kort med exakt samma namn i alla set (Pikachu
+  // 150 st) — visas numrerade upp till taket, med totalantal.
+  function nameCandidates(name,sets,title){
+    const target=normText(name); if(!target)return [];
+    const text=" "+normText(title)+" ",hits=[];
+    for(const s of sets)for(const [lid,n] of s.cards)
+      if(normText(n)===target)hits.push({set:s,lid,name:n});
+    const score=h=>text.includes(" "+normText(h.set.name)+" ")?1:0;
+    return hits.sort((a,b)=>score(b)-score(a));
   }
   async function manualMatchPrompt(c){
     const existing=manualOf(c), key=cardKey(c);
@@ -196,6 +210,8 @@
     if(!hits.length){
       const fm=/\b[A-Za-z]{0,4}\d{1,3}\s*\/\s*\d{2,3}\b/.exec(c.title||"");
       if(fm){hits=resolveManualInput(fm[0],sets);input=fm[0];}}
+    if(!hits.length&&cm.name){hits=nameCandidates(cm.name,sets,c.title);
+      if(hits.length)input=cm.name;}
     const removeNote=existing?`\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`:"";
     let picked=null;
     while(!picked){
@@ -207,20 +223,24 @@
         hits=resolveManualInput(typed,sets);input=typed;
         if(!hits.length)alert(`Hittade inget kort för "${typed}". Prova t.ex. 4/102 eller Base Set 4.`);
         continue;}
-      const list=hits.map((h,i)=>`${i+1}. ${h.name} · ${h.set.name} ${h.lid}/${h.set.official??"?"}`).join("\n");
-      const choice=prompt(`Välj rätt kort — skriv bara numret (1–${hits.length}), t.ex. 1:\n${list}\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102.`+removeNote,"1");
+      // Alla alternativ numrerade, upp till 20 åt gången; fler än så
+      // visar totalantal och smalnas av med eget kortnummer/set.
+      const shownHits=hits.slice(0,20);
+      const list=shownHits.map((h,i)=>`${i+1}. ${h.name} · ${h.set.name} ${h.lid}/${h.set.official??"?"}`).join("\n");
+      const moreNote=hits.length>shownHits.length?`\nVisar ${shownHits.length} av ${hits.length} alternativ — skriv kortnummer/set för att smalna av.`:"";
+      const choice=prompt(`Välj rätt kort — skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}`+moreNote+`\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102.`+removeNote,"1");
       if(choice==null)return;
       const t=choice.trim();
       if(/^ta bort$/i.test(t)&&existing){
         delete manualMatches[key];save(MANUAL_KEY,manualMatches);location.reload();return;}
       const pure=/^(\d{1,3})\.?$/.exec(t)||/^(\d{1,3})\.\s+\S/.exec(t);
-      if(pure&&hits[Number(pure[1])-1]){picked=hits[Number(pure[1])-1];break;}
+      if(pure&&shownHits[Number(pure[1])-1]){picked=shownHits[Number(pure[1])-1];break;}
       const nt=normText(t);
-      const named=hits.filter(h=>nt&&nt.includes(normText(h.name))&&nt.includes(normText(h.set.name)));
+      const named=shownHits.filter(h=>nt&&nt.includes(normText(h.name))&&nt.includes(normText(h.set.name)));
       if(named.length===1){picked=named[0];break;}
       const next=resolveManualInput(t,sets);
       if(next.length){hits=next;input=t;}
-      else alert(`Skriv bara numret 1–${hits.length}, t.ex. 1 — eller ett kortnummer/set som 4/102.`);
+      else alert(`Skriv bara numret 1–${shownHits.length}, t.ex. 1 — eller ett kortnummer/set som 4/102.`);
     }
     const h=picked,entry=index[`${h.set.id}|${lidKey(h.lid)}`];
     if(!entry){alert(`${h.name} · ${h.set.name} ${h.lid} hittades, men saknar Cardmarket-pris i indexet.`);return;}

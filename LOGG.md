@@ -46,3 +46,6 @@
 ## 2026-12-16 – Muse: manuell matchning direkt till alternativlistan
 - Första tomma prompt-rutan borttagen: klick på ⚠️-flaggan öppnar alternativlistan direkt, härledd från annonsens titel/nuvarande matchning. Det räcker att skriva bara numret (1, 2, ...); "1." och hela raden accepteras också, ogiltigt val frågas om i stället för att avbryta tyst.
 - Saknas rätt kort i listan går det att skriva eget kortnummer/set (t.ex. 4/102) i samma ruta och få nya alternativ. Gäller både Tradera- och Vinted-fliken. Verifierat headless: "2" valde Magneton 082/165 direkt ur listan för 82/165.
+
+## 2026-12-16 – Muse: alla alternativ numrerade vid manuell matchning
+- Manuell matchning listar nu alla kandidater numrerade (upp till 20 visade, med totalantal om fler), inte bara de namnmatchade: samma nummer/setstorlek ger max 15 alternativ i setdb (t.ex. 1/30), setnamn + kortnamn listar alla med namnet i setet, och saknas nummer listas alla kort med exakt samma namn (Pikachu 150 st, 20 visas + "skriv kortnummer/set för att smalna av"). Mest relevanta först. Gäller Tradera- och Vinted-fliken; bara siffran räcker som val.

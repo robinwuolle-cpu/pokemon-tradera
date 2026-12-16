@@ -367,10 +367,13 @@ function resolveManualInput(input, sets){
       for (const [lid, name] of s.cards)
         if (lidKey(lid) === lidKey(fm[1])) add(s, lid, name);
     }
-    const named = hits.filter(h =>
-      text.includes(" " + normText(h.set.name) + " ") ||
-      text.includes(" " + normText(h.name) + " "));
-    return named.length ? named : hits;
+    // Alla alternativ med samma nummer/setstorlek listas numrerade
+    // (max 15 i setdb, t.ex. 1/30) — mest relevanta först, men inget
+    // döljs av namnmatchningen.
+    const score = h =>
+      (text.includes(" " + normText(h.set.name) + " ") ? 2 : 0) +
+      (text.includes(" " + normText(h.name) + " ") ? 1 : 0);
+    return hits.sort((a, b) => score(b) - score(a));
   }
   // Setnamn + nummer: "Base Set 4"
   const byLen = [...sets].sort((a,b) => normText(b.name).length - normText(a.name).length);
@@ -382,13 +385,26 @@ function resolveManualInput(input, sets){
     for (const [lid, name] of s.cards)
       if (nums.some(n => lidKey(n) === lidKey(lid))) add(s, lid, name);
     if (hits.length) return hits;
-    // Setnamn + kortnamn (enda kortet med namnet i setet)
-    const named = s.cards.filter(([,name]) =>
-      text.includes(" " + normText(name) + " "));
-    if (named.length === 1) { add(s, named[0][0], named[0][1]); return hits; }
+    // Setnamn + kortnamn: alla kort med namnet i setet listas
+    // numrerade, även om det finns flera varianter/nummer.
+    for (const [lid, name] of s.cards)
+      if (text.includes(" " + normText(name) + " ")) add(s, lid, name);
     return hits;
   }
   return hits;
+}
+// Sista reserv: alla kort med exakt samma namn i alla set (Pikachu har
+// 150 st) — visas numrerade upp till taket i prompten, med totalantal.
+function nameCandidates(name, sets, title){
+  const target = normText(name);
+  if (!target) return [];
+  const text = " " + normText(title) + " ";
+  const hits = [];
+  for (const s of sets)
+    for (const [lid, n] of s.cards)
+      if (normText(n) === target) hits.push({set:s, lid, name:n});
+  const score = h => text.includes(" " + normText(h.set.name) + " ") ? 1 : 0;
+  return hits.sort((a, b) => score(b) - score(a));
 }
 async function manualMatchPrompt(c){
   const existing = manualOf(c);
@@ -412,6 +428,10 @@ async function manualMatchPrompt(c){
     const fm = /\b[A-Za-z]{0,4}\d{1,3}\s*\/\s*\d{2,3}\b/.exec(c.title || "");
     if (fm) { hits = resolveManualInput(fm[0], sets); input = fm[0]; }
   }
+  if (!hits.length && cm.name) {
+    hits = nameCandidates(cm.name, sets, c.title);
+    if (hits.length) input = cm.name;
+  }
   const removeNote = existing
     ? `\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`
     : "";
@@ -431,13 +451,21 @@ async function manualMatchPrompt(c){
         alert(`Hittade inget kort för "${typed}". Prova t.ex. 4/102 eller Base Set 4.`);
       continue;
     }
-    const list = hits.map((h,i) =>
+    // Alla alternativ listas numrerade, upp till 20 åt gången; finns
+    // det fler (t.ex. samma namn i många set) visas totalantalet och
+    // man smalnar av med eget kortnummer/set i samma ruta.
+    const shownHits = hits.slice(0, 20);
+    const list = shownHits.map((h,i) =>
       `${i+1}. ${h.name} · ${h.set.name} ${h.lid}/${h.set.official ?? "?"}`).join("\n");
+    const moreNote = hits.length > shownHits.length
+      ? `\nVisar ${shownHits.length} av ${hits.length} alternativ — skriv kortnummer/set för att smalna av.`
+      : "";
     // Det räcker att skriva bara numret (1, 2, ...). Även "1." eller
     // hela raden accepteras. Saknas rätt kort går det att skriva eget
     // kortnummer/set direkt i samma ruta.
     const choice = prompt(
-      `Välj rätt kort — skriv bara numret (1–${hits.length}), t.ex. 1:\n${list}` +
+      `Välj rätt kort — skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}` +
+      moreNote +
       `\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102.` + removeNote,
       "1");
     if (choice == null) return;
@@ -447,14 +475,14 @@ async function manualMatchPrompt(c){
       location.reload(); return;
     }
     const pure = /^(\d{1,3})\.?$/.exec(t) || /^(\d{1,3})\.\s+\S/.exec(t);
-    if (pure && hits[Number(pure[1]) - 1]) { picked = hits[Number(pure[1]) - 1]; break; }
+    if (pure && shownHits[Number(pure[1]) - 1]) { picked = shownHits[Number(pure[1]) - 1]; break; }
     const nt = normText(t);
-    const named = hits.filter(h => nt && nt.includes(normText(h.name)) &&
+    const named = shownHits.filter(h => nt && nt.includes(normText(h.name)) &&
       nt.includes(normText(h.set.name)));
     if (named.length === 1) { picked = named[0]; break; }
     const next = resolveManualInput(t, sets);
     if (next.length) { hits = next; input = t; }
-    else alert(`Skriv bara numret 1–${hits.length}, t.ex. 1 — eller ett kortnummer/set som 4/102.`);
+    else alert(`Skriv bara numret 1–${shownHits.length}, t.ex. 1 — eller ett kortnummer/set som 4/102.`);
   }
   const h = picked;
   const entry = index[`${h.set.id}|${lidKey(h.lid)}`];
