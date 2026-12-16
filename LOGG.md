@@ -42,3 +42,7 @@
 ## 2026-12-16 – Muse: Vinted likriktad med Tradera + dölj-över-maxbud-fix
 - Vinted-fliken har nu samma kort/flikar/verktyg som Tradera, anpassat för fastpris: kortbild med reservkälla, standardpris + skickpris, skickbetyg Poor–Mint, ⭐ intressant/🚫 ointressant, stjärna/favoriter (sökord delas med Tradera, notis vid nya träffar), manuell matchning via ⚠️-flaggan, Felmatchade-flik, Maxpris + Potentiell vinst för 35% profit EXKLUSIVE FRAKT och kryssruta "Dölj annonser som äter upp Maxbudet". Säljarfilter/-sortering är inkopplad men katalogdatan saknar ännu säljarfält, så den är tom tills fältet finns.
 - Buggfix Tradera: kryssrutan dolde bara bud > maxbud; annonser där frakten äter hela 35%-marginalen har maxBidSek=null i datan och blev kvar, så rutan såg verkningslös ut. Nu döljs även de (och skickjusterat maxbud används). Verifierat i headless webbläsartest mot riktig data.
+
+## 2026-12-16 – Muse: manuell matchning direkt till alternativlistan
+- Första tomma prompt-rutan borttagen: klick på ⚠️-flaggan öppnar alternativlistan direkt, härledd från annonsens titel/nuvarande matchning. Det räcker att skriva bara numret (1, 2, ...); "1." och hela raden accepteras också, ogiltigt val frågas om i stället för att avbryta tyst.
+- Saknas rätt kort i listan går det att skriva eget kortnummer/set (t.ex. 4/102) i samma ruta och få nya alternativ. Gäller både Tradera- och Vinted-fliken. Verifierat headless: "2" valde Magneton 082/165 direkt ur listan för 82/165.

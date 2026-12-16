@@ -179,27 +179,53 @@
     return hits;
   }
   async function manualMatchPrompt(c){
-    const existing=manualOf(c);
-    const input=prompt("Skriv kortnummer/set för rätt kort, t.ex. 4/102 eller Base Set 4 eller SVP 85."+
-      (existing?`\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`:""),
-      existing?existing.label:"");
-    if(input==null)return;
-    const key=cardKey(c);
-    if(/^ta bort$/i.test(input.trim())){delete manualMatches[key];save(MANUAL_KEY,manualMatches);location.reload();return;}
-    if(!input.trim())return;
+    const existing=manualOf(c), key=cardKey(c);
     let sets,index;
     try{[sets,index]=await loadManualData();}
     catch(e){alert("Kunde inte ladda setdatabasen ("+e.message+").");return;}
-    let hits=resolveManualInput(input,sets);
-    if(!hits.length){alert(`Hittade inget kort för "${input}". Prova t.ex. 4/102 eller Base Set 4.`);return;}
-    if(hits.length>1){
+    // Direkt till alternativlistan från annonsens titel/matchning —
+    // ingen första tom prompt-ruta. Bara numret (1, 2, ...) räcker.
+    const cm=c.cardmarket||{};
+    const seeds=[existing?.input,c.title,
+      [cm.name,cm.cardNumber,cm.setName].filter(Boolean).join(" "),
+      [cm.cardNumber,cm.setName].filter(Boolean).join(" ")];
+    let hits=[],input=c.title||"";
+    for(const seed of seeds){if(!seed)continue;
+      hits=resolveManualInput(seed,sets);
+      if(hits.length){input=seed;break;}}
+    if(!hits.length){
+      const fm=/\b[A-Za-z]{0,4}\d{1,3}\s*\/\s*\d{2,3}\b/.exec(c.title||"");
+      if(fm){hits=resolveManualInput(fm[0],sets);input=fm[0];}}
+    const removeNote=existing?`\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`:"";
+    let picked=null;
+    while(!picked){
+      if(!hits.length){
+        const typed=prompt("Hittade inga alternativ från annonsen. Skriv kortnummer/set för rätt kort, t.ex. 4/102 eller Base Set 4 eller SVP 85."+removeNote,"");
+        if(typed==null)return;
+        if(/^ta bort$/i.test(typed.trim())&&existing){
+          delete manualMatches[key];save(MANUAL_KEY,manualMatches);location.reload();return;}
+        hits=resolveManualInput(typed,sets);input=typed;
+        if(!hits.length)alert(`Hittade inget kort för "${typed}". Prova t.ex. 4/102 eller Base Set 4.`);
+        continue;}
       const list=hits.map((h,i)=>`${i+1}. ${h.name} · ${h.set.name} ${h.lid}/${h.set.official??"?"}`).join("\n");
-      const i=Number(prompt(`Flera träffar för "${input}" — skriv numret:\n${list}`,"1"))-1;
-      if(!hits[i])return; hits=[hits[i]];}
-    const h=hits[0],entry=index[`${h.set.id}|${lidKey(h.lid)}`];
+      const choice=prompt(`Välj rätt kort — skriv bara numret (1–${hits.length}), t.ex. 1:\n${list}\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102.`+removeNote,"1");
+      if(choice==null)return;
+      const t=choice.trim();
+      if(/^ta bort$/i.test(t)&&existing){
+        delete manualMatches[key];save(MANUAL_KEY,manualMatches);location.reload();return;}
+      const pure=/^(\d{1,3})\.?$/.exec(t)||/^(\d{1,3})\.\s+\S/.exec(t);
+      if(pure&&hits[Number(pure[1])-1]){picked=hits[Number(pure[1])-1];break;}
+      const nt=normText(t);
+      const named=hits.filter(h=>nt&&nt.includes(normText(h.name))&&nt.includes(normText(h.set.name)));
+      if(named.length===1){picked=named[0];break;}
+      const next=resolveManualInput(t,sets);
+      if(next.length){hits=next;input=t;}
+      else alert(`Skriv bara numret 1–${hits.length}, t.ex. 1 — eller ett kortnummer/set som 4/102.`);
+    }
+    const h=picked,entry=index[`${h.set.id}|${lidKey(h.lid)}`];
     if(!entry){alert(`${h.name} · ${h.set.name} ${h.lid} hittades, men saknar Cardmarket-pris i indexet.`);return;}
     const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=entry;
-    manualMatches[key]={input:input.trim(),name,setName,setId:h.set.id,label,idProduct,
+    manualMatches[key]={input:String(input).trim(),name,setName,setId:h.set.id,label,idProduct,
       trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard,card:{...c,suspect:c.suspect}};
     save(MANUAL_KEY,manualMatches); applyManual(c);
     if(markedCards[key]){markedCards[key]=c;save(MARKED_KEY,markedCards);}
