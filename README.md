@@ -89,6 +89,42 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   pricing/suggestion (sålda priser). Matchningsorsak visas på kortet.
 - Cardmarket-priset gäller ograderade kort (blandade skick/språk).
   För graderade kort är PriceCharting-länken rätt jämförelse.
-- Vinted ingår inte: ingen publik sök-API och villkoren förbjuder scraping.
+- Vinted har en separat flik; automatisk HTML-hämtning är avstängd som standard. Se nedan.
 - Ingen budgivning eller sniping — sidan är bara sök/prisinsikt, enligt
   Traderas API-villkor. Sålda priser märks som Tradera-data och länkas.
+
+## Vinted
+
+Fliken [Vinted](vinted.html) visar fastprisannonser separat från Tradera.
+`scripts/fetch_vinted.py` läser publik katalog-HTML (JSON-LD eller synliga produktkort),
+deduplicerar annons-id och jämför identifierade standardkort med befintlig
+TCGdex/Cardmarket-motor. Priser anges bara när SEK/EUR kan verifieras.
+Frakt och köparskydd är okända tills köparen kontrollerar annonsen; därför
+är maxpris för 35 % avkastning uttryckligen exklusive båda kostnaderna.
+Graderade, förseglade, varianter och osäkert matchade kort får inget exakt
+jämförelsepris. Den hämtar inte användarnamn eller säljarfoton.
+
+**Automatisk hämtning kräver Vinteds tillstånd.** Vinteds användarvillkor
+förbjuder scraping utan tillstånd. Skriptet använder inte privata API:er,
+inloggning, sessionscookies, proxyrotation, CAPTCHA-lösning eller andra
+kringgåenden. Det kontrollerar robots.txt, gör högst en katalogförfrågan
+per körning (upp till 60 identifierbara annonser), avbryter vid nekad
+åtkomst eller ändrad layout och behåller tidigare data med tydlig felstatus.
+
+När Vinted har gett erforderligt tillstånd till insamling och publicering:
+1. Skapa en GitHub Actions **repository variable** `VINTED_SCRAPING_AUTHORIZED`
+   med värde `1` (Settings → Secrets and variables → Actions → Variables).
+2. Kör Actions → Uppdatera Vinted → Run workflow. Den planerade körningen
+   sker en gång i timmen, minut 15 (UTC).
+3. Kontrollera fliken Vinted och workflow-loggen. Vinted-HTML:en kan ändras;
+   aktuell live-layout är ännu inte verifierad.
+
+För att stänga av, ta bort variabeln eller sätt den till `0`.
+Tradera-workflowen påverkas inte. Observera att avstängning inte tar bort
+tidigare hämtad data; äldre data märks som inaktuella efter två timmar.
+Vid tillbakadraget publiceringstillstånd ska även tidigare Vinted-data tas bort.
+
+Lokalt kan du analysera en sparad HTML-fil som du har rätt att använda:
+`python3 scripts/fetch_vinted.py --html /sökväg/katalog.html --output /tmp/vinted.json`.
+Den koden gör inga anrop till Vinted men hämtar normalt Cardmarket och växelkurs.
+Offline-regressionstester: `python3 tests/test_vinted.py`.

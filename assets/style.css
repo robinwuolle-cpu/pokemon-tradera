@@ -40,3 +40,13 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .badge.uninterested{color:var(--bad);border-color:var(--bad)}
 .card.marked-interested{border-color:var(--gold)}
 .card.marked-uninterested{opacity:.65}
+.market-tabs{display:flex;gap:8px;align-items:center;margin-bottom:16px}
+.market-tabs a{color:var(--dim);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:8px 18px;font-weight:600;background:var(--card)}
+.market-tabs a[aria-current=page]{border-color:var(--gold);color:var(--gold)}
+.market-tabs a[href="vinted.html"][aria-current=page]{border-color:#63d5cf;color:#63d5cf}
+.market-tabs a:focus-visible,.vinted-search:focus-visible{outline:2px solid #8ab8ff;outline-offset:3px}
+.vinted-search{color:#8ab8ff;font-size:14px;white-space:nowrap}
+.vinted-status{max-width:1200px;margin:0 auto 16px;padding:0 20px;color:var(--dim)}
+.vinted-status:empty{display:none}
+.vinted-status a{color:#8ab8ff}
+.vinted-price-note{color:var(--dim);font-size:13px;margin:0 0 4px}

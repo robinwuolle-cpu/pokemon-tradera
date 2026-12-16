@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Vinted-katalogens publika HTML (inte privata API:er).
+
+Kör endast mot Vinted med deras tillstånd. Inga inloggningar, cookies,
+proxyrotationer, CAPTCHA-lösare eller återförsök vid blockering. --html kan
+analysera lokalt sparad HTML som du har rätt att använda; inga Vinted-anrop.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import urllib.robotparser
+from dataclasses import dataclass, field
+from datetime import datetime
+from html.parser import HTMLParser
+from pathlib import Path
+
+import fetch
+
+BASE = "https://www.vinted.se"
+USER_AGENT = "PokemonPriceComparison/1.0"
+SEARCH = BASE + "/catalog?search_text=Pok%C3%A9mon&order=newest_first"
+MAX_BYTES = 8_000_000
+LIMIT = 60
+OUT = fetch.ROOT / "data/vinted.json"
+
+
+def vinted_url(value):
+    if not isinstance(value, str) or not value:
+        return None
+    u = urllib.parse.urlsplit(urllib.parse.urljoin(BASE, value))
+    if u.scheme != "https" or u.netloc not in {"www.vinted.se", "vinted.se"}:
+        return None
+    if not re.fullmatch(r"/items/\d+(?:-[^/]+)?/?", u.path):
+        return None
+    return BASE + u.path.rstrip("/")
+
+
+def listing_id(url):
+    return re.match(r".*/items/(\d+)", url).group(1)
+
+
+def money(value, currency=None):
+    """Enbart belopp med tydlig valuta; aldrig anta kronor eller gissa avgifter."""
+    if isinstance(value, str):
+        value = value.strip().replace("\u00a0", " ").replace("\u202f", " ")
+        m = re.fullmatch(r"(?:([€])\s*)?([\d .]+(?:,\d{1,2})?|\d+\.\d{1,2})\s*(kr|SEK|EUR|€)?", value, re.I)
+        if not m:
+            return None
+        sign, amount, suffix = m.groups()
+        declared = {"KR": "SEK", "€": "EUR"}.get((suffix or sign or "").upper(), (suffix or sign or "").upper())
+        if declared and currency and declared != str(currency).upper():
+            return None
+        currency = currency or declared
+        amount = amount.replace(" ", "")
+        if "," in amount:
+            amount = amount.replace(".", "").replace(",", ".")
+        elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+", amount):
+            amount = amount.replace(".", "")
+        try:
+            value = float(amount)
+        except ValueError:
+            return None
+    if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value) or value <= 0:
+        return None
+    currency = str(currency or "").upper()
+    return (round(float(value), 2), currency) if currency in {"SEK", "EUR"} else None
+
+
+@dataclass
+class Node:
+    tag: str
+    attrs: dict = field(default_factory=dict)
+    children: list = field(default_factory=list)
+
+    def walk(self):
+        yield self
+        for child in self.children:
+            if isinstance(child, Node):
+                yield from child.walk()
+
+    def text(self):
+        return "".join(x.text() if isinstance(x, Node) else x for x in self.children).strip()
+
+
+class Document(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = Node("root")
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = Node(tag, dict(attrs))
+        self.stack[-1].children.append(node)
+        if tag not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.stack[-1].children.append(Node(tag, dict(attrs)))
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        self.stack[-1].children.append(data)
+
+
+def json_nodes(value):
+    if isinstance(value, dict):
+        yield value
+        for v in value.values():
+            yield from json_nodes(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from json_nodes(v)
+
+
+def extract_listings(html):
+    """Läs schema.org Product/Offer eller synliga produktkort i HTML.
+    Ta inte priser för köparskydd som om de vore annonsens pris.
+    """
+    doc = Document()
+    doc.feed(html)
+    results = {}
+
+    def add(url, title, amount):
+        url = vinted_url(url)
+        title = " ".join(title.split()) if isinstance(title, str) else ""
+        if url and title and amount and len(title) <= 250:
+            key = listing_id(url)
+            results.setdefault(key, {"id": key, "title": title, "url": url,
+                                     "price": amount[0], "currency": amount[1]})
+
+    for node in doc.root.walk():
+        if node.tag == "script" and str(node.attrs.get("type")).lower() == "application/ld+json":
+            try:
+                raw = json.loads(node.text())
+            except (ValueError, RecursionError):
+                continue
+            for product in json_nodes(raw):
+                typ = product.get("@type", [])
+                if not ("Product" == typ or isinstance(typ, list) and "Product" in typ):
+                    continue
+                offers = product.get("offers", [])
+                if isinstance(offers, dict):
+                    offers = [offers]
+                if not isinstance(offers, list):
+                    continue
+                for offer in offers:
+                    if not isinstance(offer, dict):
+                        continue
+                    availability = str(offer.get("availability") or "").lower()
+                    if any(s in availability for s in ("outofstock", "soldout", "discontinued")):
+                        continue
+                    add(product.get("url") or offer.get("url"), product.get("name"),
+                        money(offer.get("price"), offer.get("priceCurrency")))
+                    break
+
+    for node in doc.root.walk():
+        testid = str(node.attrs.get("data-testid") or "")
+        if not re.search(r"(?:^|[-_])grid[-_]item(?:$|[-_])", testid):
+            continue
+        descendants = list(node.walk())
+        links = [n for n in descendants if n.tag == "a" and vinted_url(n.attrs.get("href"))]
+        if not links:
+            continue
+        urls = {vinted_url(n.attrs.get("href")) for n in links}
+        if len(urls) != 1:
+            continue  # en wrapper runt flera annonser är inte ett enskilt kort
+        url = urls.pop()
+        title_nodes = [n for n in descendants if re.search(r"(?:--|[-_])(?:item-title|title|title-text)$", str(n.attrs.get("data-testid") or ""))]
+        title = next((n.text() for n in title_nodes if n.text()), "")
+        if not title:
+            title = next((n.attrs.get("title") or n.attrs.get("aria-label") for n in links
+                          if n.attrs.get("title") or n.attrs.get("aria-label")), "")
+        prices = []
+        for n in descendants:
+            t = str(n.attrs.get("data-testid") or "").lower()
+            if re.search(r"(?:^|[-_])price(?:-text)?$", t) and not re.search(r"total|protection|fee|buyer|shipping|original|old", t):
+                amount = money(n.text())
+                if amount:
+                    prices.append(amount)
+        if len(set(prices)) == 1:
+            add(url, title, prices[0])
+    return list(results.values())[:LIMIT]
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise RuntimeError("Omdirigering från Vinted — avbröt hämtningen.")
+
+
+def get_text(url):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,text/plain"})
+    opener = urllib.request.build_opener(NoRedirect())
+    with opener.open(req, timeout=25) as resp:
+        data = resp.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise RuntimeError("Vinted-svaret är för stort.")
+        return data.decode(resp.headers.get_content_charset() or "utf-8", errors="replace")
+
+
+def allowed_by_robots(text, url):
+    if not re.search(r"(?im)^\s*user-agent\s*:", text):
+        return False
+    robots = urllib.robotparser.RobotFileParser()
+    robots.parse(text.splitlines())
+    if not robots.can_fetch(USER_AGENT, url):
+        return False
+    # Konservativ extra kontroll för wildcard-regler, som robotparser inte
+    # stöder fullt ut. Hellre avstå än hämta en spärrad URL.
+    target = urllib.parse.urlsplit(url)
+    target = target.path + ("?" + target.query if target.query else "")
+    for rule in re.findall(r"(?im)^\s*disallow:\s*([^#\r\n]+)", text):
+        rule = rule.strip()
+        if rule and ("*" in rule or "$" in rule):
+            pattern = re.escape(rule.rstrip("$")).replace(r"\*", ".*") + ("$" if rule.endswith("$") else "")
+            if re.match(pattern, target):
+                return False
+    return True
+
+
+def fetch_html():
+    if os.environ.get("VINTED_SCRAPING_AUTHORIZED") != "1":
+        raise RuntimeError("Automatisk hämtning är inte aktiverad. Vinted-tillstånd krävs.")
+    if not allowed_by_robots(get_text(BASE + "/robots.txt"), SEARCH):
+        raise RuntimeError("robots.txt tillåter inte kataloghämtning eller kunde inte verifieras.")
+    return get_text(SEARCH)
+
+
+def build_cards(listings, cm, rate, db):
+    cards = []
+    for item in listings:
+        title = item["title"]
+        kind, grade = fetch.classify({"title": title})
+        current = round(item["price"] * (rate if item["currency"] == "EUR" else 1), 2)
+        match = fetch.match_by_number(title, cm, db) if cm and kind != "lot" else None
+        normal = diff = max_price = suspect = None
+        if kind == "ungraded" and match and match["confidence"] == "exact":
+            eur = match.get("avg30Eur") or match.get("trendEur")
+            if eur:
+                normal = round(eur * rate)
+                suspect = fetch.sanity_check(current, normal, None, None)
+                if suspect:
+                    suspect = suspect.replace("budet", "priset")
+                    normal = None
+                if normal:
+                    diff = round((current - normal) / normal * 100)
+                    max_price = fetch.max_bid(normal, None, float(os.environ.get("SELL_FEE_PCT") or 0))
+        image, fallback, standard = fetch.card_images(title, db) if db and kind != "lot" else (None, None, False)
+        cards.append({**item, "kind": kind, "grade": grade, "currentPriceSek": current,
+                      "cardmarket": match, "normalPriceSek": normal, "diffPct": diff,
+                      "maxPriceExclCostsSek": max_price, "suspect": suspect,
+                      "cardImage": image, "cardImageFallback": fallback, "cardImageStandard": standard,
+                      "variantNote": fetch.variant_note(title),
+                      "shippingSek": None, "buyerProtectionSek": None,
+                      "priceChartingUrl": "https://www.pricecharting.com/search-products?" +
+                          urllib.parse.urlencode({"q": title[:80], "type": "prices"})})
+    return sorted(cards, key=lambda c: (c["diffPct"] is None, c["diffPct"] or 0))
+
+
+def write_data(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def previous_data(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"cards": [], "count": 0, "generatedAt": None}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--html", type=Path, help="Lokalt sparad HTML med rätt att analysera")
+    parser.add_argument("--output", type=Path, default=OUT)
+    args = parser.parse_args()
+    now = datetime.now(fetch.TZ).isoformat(timespec="seconds")
+    try:
+        html = args.html.read_text(encoding="utf-8") if args.html else fetch_html()
+        listings = extract_listings(html)
+        if not listings:
+            raise RuntimeError("Inga verifierbara annonser i HTML. Sidan kan vara blockerad, tom eller ha ändrad layout.")
+    except (OSError, RuntimeError, ValueError, RecursionError) as e:
+        print(f"VARNING: Vinted: {e}", file=sys.stderr)
+        old = previous_data(args.output)
+        old.update({"status": "error", "lastAttemptAt": now, "message": str(e)})
+        write_data(args.output, old)
+        return 2
+    cm = None
+    try:
+        cm = fetch.fetch_cardmarket()
+    except Exception as e:
+        print(f"VARNING: Cardmarket: {e}", file=sys.stderr)
+    rate, rate_source = fetch.eur_sek()
+    cards = build_cards(listings, cm, rate, fetch.load_setdb())
+    write_data(args.output, {"status": "ok", "generatedAt": now, "lastAttemptAt": now,
+                            "source": "lokal HTML" if args.html else "Vinted publik HTML",
+                            "eurSek": rate, "eurSekSource": rate_source, "cardmarketAvailable": bool(cm),
+                            "count": len(cards), "cards": cards})
+    print(f"Vinted: {len(cards)} annonser.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

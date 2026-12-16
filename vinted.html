@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokémonkort på Vinted – prisjämförelse</title>
+<link rel="stylesheet" href="assets/style.css?v=20261216v">
+</head>
+<body>
+<header>
+  <nav class="market-tabs" aria-label="Marknadsplats">
+    <a href="index.html">Tradera</a><a href="vinted.html" aria-current="page">Vinted</a>
+  </nav>
+  <h1>🃏 Pokémonkort på Vinted</h1>
+  <p id="meta" aria-live="polite">Laddar…</p>
+  <div class="controls">
+    <input id="q" type="search" aria-label="Sök kort" placeholder="Sök kort…">
+    <select id="kind" aria-label="Typ av kort">
+      <option value="">Alla typer</option><option value="ungraded">Ograderade</option>
+      <option value="graded">Graderade</option><option value="sealed">Förseglade</option><option value="lot">Lot/samling</option>
+    </select>
+    <select id="sort" aria-label="Sortering">
+      <option value="deal">Störst underpris</option><option value="priceAsc">Pris lägst</option><option value="priceDesc">Pris högst</option>
+    </select>
+    <label><input id="onlyMatched" type="checkbox"> Bara med prisjämförelse</label>
+    <a class="vinted-search" href="https://www.vinted.se/catalog?search_text=Pok%C3%A9mon&amp;order=newest_first" target="_blank" rel="noopener noreferrer">Sök direkt på Vinted ↗</a>
+  </div>
+</header>
+<div id="status" class="vinted-status" role="status"></div>
+<main id="grid" aria-live="polite"></main>
+<footer><p>Vinted-annonser har fast pris, inte bud. Cardmarkets 30-dagarssnitt/trend gäller standardkort; skick, språk och varianter kan påverka värdet. Frakt och köparskydd ingår inte i prisjämförelsen om de inte är kända. Kontrollera alltid annonsen innan köp. Inga köp görs härifrån.</p></footer>
+<script src="assets/vinted.js?v=20261216v"></script>
+</body>
+</html>

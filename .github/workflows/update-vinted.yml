@@ -1,0 +1,41 @@
+name: Uppdatera Vinted
+
+on:
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Dela lås med Tradera för att inte konkurrera om push till main.
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: vars.VINTED_SCRAPING_AUTHORIZED == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Hämta publik HTML och prisjämför
+        id: scrape
+        env:
+          VINTED_SCRAPING_AUTHORIZED: "1"
+        continue-on-error: true
+        run: python3 scripts/fetch_vinted.py
+      - name: Spara Vinted-data eller status för misslyckad hämtning
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/vinted.json
+          git diff --cached --quiet || git commit -m "Data: Vinted"
+          git pull --rebase
+          git push
+      - name: Markera workflow som misslyckad om hämtningen misslyckades
+        if: steps.scrape.outcome == 'failure'
+        run: exit 1
