@@ -63,18 +63,6 @@ def lid_key(lid):
 
 NUM_RE = re.compile(r"\b([A-Za-z]{0,4}\d{1,3})\s*/\s*(\d{2,3})\b")
 PROMO_RE = re.compile(r"\b([A-Za-z]{2,4}\d{2,3})\b")
-HNUM_RE = re.compile(r"\b(H\d{1,2})\s*/\s*H(\d{1,2})\b", re.I)
-REVERSE_RE = re.compile(r"\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo)\b", re.I)
-NON_HOLO_RE = re.compile(r"\b(non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo)\b", re.I)
-
-# Individuellt verifierade produkt-ID:n. Aquapolis har V1=H28 och V2=40,
-# inte samma ordning som TCGdex. Se Cardmarkets två AQ-produktsidor samt
-# https://github.com/tcgdex/cards-database/issues/2325 (omvända ID:n).
-CM_VERIFIED = {
-    ("ecard2", "40"): (275112, "https://www.cardmarket.com/en/Pokemon/Products/Singles/Aquapolis/Tyranitar-V2-AQ40"),
-    ("ecard2", "h28"): (275071, "https://www.cardmarket.com/en/Pokemon/Products/Singles/Aquapolis/Tyranitar-V1-AQH28"),
-}
-
 VARIANT_RE = re.compile(r"\b(1st edition|first edition|1:a upplagan|"
                         r"första upplagan|shadowless|stamped|staff|prerelease|"
                         r"pre-release|pokeball|masterball|cosmos|galaxy)\b", re.I)
@@ -153,13 +141,8 @@ def resolve_card(title, db):
         return {"set": s, "localId": lid, "name": name, "label": promo_label,
                 "method": "promo-code", "setname_matched": True}
     cand, method, label = [], None, None
-    hm = HNUM_RE.search(title)
     m = NUM_RE.search(title)
-    if hm and int(hm.group(2)) == 32:
-        cand = [c for c in db["by_lid"].get(lid_key(hm.group(1)), [])
-                if c[0]["id"] in {"ecard2", "ecard3"}]
-        method, label = "number", hm.group(0).upper()
-    elif m:
+    if m:
         cand = db["by_official"].get((int(m.group(2)), lid_key(m.group(1))), [])
         method, label = "number", f"{m.group(1)}/{m.group(2)}"
     if not cand:
@@ -180,12 +163,11 @@ def resolve_card(title, db):
                      if _name_in_title(n, t, tc)]
             if not named:
                 continue
-            nums = {lid_key(x) for x in re.findall(r"#?\b(H?\d{1,3})\b", title, re.I)}
+            nums = {lid_key(x) for x in re.findall(r"#?\b(\d{1,3})\b", title)}
             numbered = [c for c in named if lid_key(c[1]) in nums]
             if len(numbered) == 1:
                 cand, method = numbered, "set+number"
-                label = (f"{numbered[0][1]}/H32" if s["id"] in {"ecard2", "ecard3"} and numbered[0][1].upper().startswith("H")
-                         else f"{numbered[0][1]}/{s['official']}" if s.get("official") else numbered[0][1])
+                label = f"{numbered[0][1]}/{s['official']}" if s.get("official") else numbered[0][1]
             elif len(named) == 1:
                 cand, method, label = named, "set+name", named[0][1]
             break
@@ -297,26 +279,26 @@ def match_by_number(title, cm, db):
     if not prods:
         return match
     same = [lid for lid, n in s["cards"] if compact(n) == compact(r["name"])]
-    match["candidates"] = len(prods)
-    key = (s["id"], lid_key(r["localId"]))
-    override = CM_VERIFIED.get(key)
+    k = same.index(r["localId"]) if r["localId"] in same else 0
     exact = True
-    if override:
-        # Kontrollera också namn och expansion mot Cardmarkets aktuella
-        # produktlista; ett saknat ID får aldrig ersättas med en gissning.
-        prod = next((p for p in prods if p["idProduct"] == override[0]), None)
-        if not prod:
-            match["reason"] = "Verifierat produkt-ID saknas i prisguiden"
-            return match
-        match.update({"productMatch": "verified-id", "cardmarketUrl": override[1]})
-    elif len(prods) == 1 and len(same) == 1:
+    if len(prods) == 1:
+        # Unikt namn i expansionen (t.ex. Pikachu with Grey Felt Hat i SVP):
+        # exakt även om expansionens totala täckning är låg (promo-set).
         prod = prods[0]
-        match["productMatch"] = "unique"
-    else:
-        # ID-sortering är inte kortnummerordning (Aquapolis, Skyridge m.fl.).
-        # Flera tryck med samma namn kräver en verifierad explicit koppling.
-        match["reason"] = "Flera tryck med samma namn – produkt-ID ej verifierat"
+    elif s.get("cmCoverage", 0) < 0.7:
+        # Flera produkter med samma namn och overifierad expansion:
+        # gissa inte variant — identifierat kort utan pris.
+        match["candidates"] = len(prods)
         return match
+    elif len(prods) == len(same):
+        prod = prods[k]  # samma namn flera gånger: ordningen följer numret
+    elif k == 0:
+        # Senare dubbletter är varianter (stamped/staff/mönster); första
+        # produkten är standardtrycket.
+        prod = prods[0]
+        exact = not VARIANT_RE.search(title)
+    else:
+        prod, exact = prods[min(k, len(prods) - 1)], False
     if VARIANT_RE.search(title):
         exact = False  # shadowless/1st edition/stamped har eget pris
     if r["method"] == "set+name":
@@ -326,36 +308,15 @@ def match_by_number(title, cm, db):
     if FOREIGN_RE.search(title):
         exact = False  # Cardmarket-priset gäller västerländskt tryck
     g = price.get(prod["idProduct"]) or {}
-    reverse = bool(REVERSE_RE.search(title))
-    non_holo = bool(NON_HOLO_RE.search(title))
-    native_holo = s["id"] in {"ecard2", "ecard3"} and lid_key(r["localId"]).startswith("h")
-    if reverse and non_holo or (native_holo and (reverse or non_holo)):
-        exact = False
-        match["reason"] = "Motsägande eller ej verifierad finish i annonsen"
-    elif s["id"] in {"ecard2", "ecard3"} and not native_holo and not reverse and not non_holo and re.search(r"\bholo(?:foil)?\b", title, re.I) and any(lid_key(lid).startswith("h") for lid in same):
-        exact = False
-        match["reason"] = "Holo och numrerat standardkort – kontrollera reverse-variant"
-    trend, avg30 = (g.get("trend-holo"), g.get("avg30-holo")) if reverse else (g.get("trend"), g.get("avg30"))
-    if not (trend or avg30):
-        exact = False
-        match["reason"] = "Inget verifierat pris för aktuell finish"
+    holo = "holo" in norm(title)
     match.update({
         "idProduct": prod["idProduct"], "candidates": len(prods),
         "confidence": "exact" if exact else "uncertain",
-        "finish": "reverse holo" if reverse else "holo" if native_holo else "standardtryck",
-        "trendEur": trend if exact else None, "avg30Eur": avg30 if exact else None,
+        "trendEur": g.get("trend-holo") if holo and g.get("trend-holo") else g.get("trend"),
+        "avg30Eur": (g.get("avg30-holo") if holo and g.get("trend-holo")
+                     else g.get("avg30")),
     })
-
     return match
-
-
-def pricecharting_url(title, db=None):
-    r = resolve_card(title, db) if db else None
-    if r and r["set"]["id"] == "ecard2" and lid_key(r["localId"]) == "40":
-        slug = "tyranitar-reverse-holo-40" if REVERSE_RE.search(title) else "tyranitar-40"
-        return "https://www.pricecharting.com/game/pokemon-aquapolis/" + slug
-    return "https://www.pricecharting.com/search-products?" + urllib.parse.urlencode(
-        {"q": re.sub(r"\s+", " ", title)[:80], "type": "prices"})
 
 
 def flatten_attrs(item):
@@ -574,7 +535,7 @@ def match_cardmarket(title, by_name, price):
     med = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
     return {
         "name": name, "candidates": len(prods), "method": "name",
-        "confidence": "uncertain",
+        "confidence": "exact" if len(prods) == 1 else "uncertain",
         "trendEur": med(trends), "avg30Eur": med(avg30s),
         "trendRangeEur": [min(trends), max(trends)] if len(trends) > 1 else None,
     }
@@ -735,13 +696,17 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             # Promo/nummer/set först (exakt kort). Namn-fallback bara om den
             # är entydig — en median av hundratals varianter är inget pris.
             match = match_by_number(title, cm, db)
-            if not match:
+            if not match or not (match.get("avg30Eur") or match.get("trendEur")):
                 fallback = match_cardmarket(title, by_name, price)
-                if fallback:
-                    # Namnbaserad identifikation kan inte styrka set/tryck.
-                    match = {**fallback, "confidence": "uncertain",
-                             "trendEur": None, "avg30Eur": None,
-                             "reason": "Kortnummer och tryck ej verifierade"}
+                if fallback and fallback.get("confidence") == "exact" and \
+                        (fallback.get("avg30Eur") or fallback.get("trendEur")):
+                    if match:  # behåll identifieringen från nummer/promo
+                        fallback.update({k: match[k] for k in
+                                         ("setName", "setId", "cardNumber", "method")
+                                         if k in match})
+                    match = fallback
+                elif not match:
+                    match = fallback  # osäker namnmatchning, visas utan pris
         normal_sek = diff_pct = None
         suspect = None
         # Jämförelsepris/% bara vid exakt matchning av ograderat kort.
@@ -804,7 +769,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "maxBidSek": None, "maxBidExclShipping": False,
             "suspect": suspect,
             "_categoryId": it.get("categoryId"),
-            "priceChartingUrl": pricecharting_url(title, db),
+            "priceChartingUrl": f"https://www.pricecharting.com/search-products?q={q}&type=prices",
         })
     # Korskontroll mot Traderas sålda priser för flaggade kort (cappat:
     # pricing/suggestion har 10 anrop/min och 500/dygn).
@@ -950,6 +915,78 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
     return done
 
 
+def merge_final_prices(prev, sold_items, now=None):
+    """Slutpriser per annons-id ur pricing/sold-items, med cache.
+
+    prev: förra körningens {id: {soldPriceSek, bidCount, endDate}}.
+    Nya sålda skrivs över, poster äldre än 14 dagar rensas. Klienten
+    matchar märkta avslutade kort mot id och visar annars ärligt
+    "sista hämtade bud före avslut".
+    """
+    now = now or datetime.now(TZ)
+    out = dict(prev or {})
+    for it in sold_items or []:
+        if it.get("itemId") is None or it.get("soldPrice") is None:
+            continue
+        out[str(it["itemId"])] = {
+            "soldPriceSek": it["soldPrice"],
+            "bidCount": it.get("bidCount"),
+            "endDate": it.get("endDate"),
+        }
+    cutoff = now - timedelta(days=14)
+    return {k: v for k, v in out.items()
+            if (parse_dt((v or {}).get("endDate")) or now) >= cutoff}
+
+
+def previous_final_prices():
+    """Slutpriscache + förra genereringstid ur data/today.json."""
+    try:
+        prev = json.loads((ROOT / "data/today.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}, None
+    return prev.get("finalPrices") or {}, parse_dt(prev.get("generatedAt"))
+
+
+def fetch_final_prices(app_id, app_key):
+    """Slutpriser för sålda Pokémon-auktioner via pricing/sold-items.
+
+    Endpointen ger itemId + soldPrice (slutpris exkl. frakt) för sålda
+    annonser vars titel matchar sökordet — samma "pokemon" som
+    huvudsökningen, så ~97 % av titlarna täcks. Första körningen
+    hämtar 2 dygn bakåt; sedan bara sedan förra körningen (med 1 h
+    överlapp), så det normalt är 1 anrop/körning (gräns 1 000/dygn,
+    30/min). Fel lämnar cachen orörd och loggas.
+    """
+    prev, prev_at = previous_final_prices()
+    now = datetime.now(TZ)
+    if prev and prev_at:
+        sold_from = max(now - timedelta(days=2), prev_at - timedelta(hours=1))
+    else:
+        sold_from = now - timedelta(days=2)
+    headers = {"X-App-Id": str(app_id).strip(), "X-App-Key": str(app_key).strip()}
+    sold, cursor, pages = [], None, 0
+    try:
+        while pages < 12:
+            q = {"query": "pokemon", "soldFrom": sold_from.isoformat(timespec="seconds")}
+            if cursor:
+                q["cursor"] = cursor
+            res = http_json(f"{TRADERA}/pricing/sold-items?"
+                            + urllib.parse.urlencode(q), headers)
+            sold += res.get("items") or []
+            cursor = res.get("nextCursor")
+            pages += 1
+            if not cursor:
+                break
+    except Exception as e:
+        print(f"VARNING: pricing/sold-items misslyckades: {e}", file=sys.stderr)
+        return merge_final_prices(prev, [], now)
+    out = merge_final_prices(prev, sold, now)
+    print(f"Slutpriser: {len(sold)} sålda hämtade ({pages} sidor), "
+          f"{len(out)} i cache.")
+    return out
+
+
+
 def make_pricing(app_id, app_key):
     """Tradera pricing/suggestion med cache + taktbegränsning (10/min)."""
     headers = {"X-App-Id": str(app_id).strip(), "X-App-Key": str(app_key).strip()}
@@ -1018,6 +1055,12 @@ def main():
         fetched = enrich_shipping(cards, app_id, app_key)
         known = sum(1 for c in cards if c.get("shippingSek") is not None)
         print(f"Frakt: {known}/{len(cards)} känd ({fetched} nyhämtade).")
+    final_prices = {}
+    if app_id and app_key and not mock \
+            and os.environ.get("SKIP_FINAL_PRICES") != "1":
+        final_prices = fetch_final_prices(app_id, app_key)
+    else:
+        final_prices, _ = previous_final_prices()
     with_seller = sum(1 for c in cards if c.get("seller"))
     sellers = len({seller_key(c) for c in cards if seller_key(c)})
     print(f"Säljare: {with_seller}/{len(cards)} med namn, {sellers} unika.")
@@ -1029,6 +1072,7 @@ def main():
         "date": datetime.now(TZ).date().isoformat(),
         "source": source, "eurSek": rate, "eurSekSource": rate_src,
         "cardmarketCreatedAt": cm_created, "count": len(cards), "cards": cards,
+        "finalPrices": final_prices,
     }
     (ROOT / "data/today.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")

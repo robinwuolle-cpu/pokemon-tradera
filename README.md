@@ -98,6 +98,13 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   Poor 25 %, Played 40 %, Light Played 55 %, Good 70 %,
   Excellent 85 %, Near Mint 95 %, Mint 100 %. Diff, sortering samt
   maxbud/potentiell vinst räknas på skickpriset.
+- Avslutade-fliken: märkta avslutade sparas som kopia i webbläsaren
+  och ligger kvar efter att de lämnat datan, tills de avmarkeras.
+  Slutpris hämtas via Traderas `pricing/sold-items` (itemId +
+  soldPrice, cache 14 dagar i `data/today.json`); saknas det visas
+  ärligt "sista hämtade bud före avslut". På avslutade kort visas
+  slutpris, marknadspris (standardpris/skickpris) och vad maxbudet
+  för 35 % profit hade varit.
 - Vinted ingår inte: ingen publik sök-API och villkoren förbjuder scraping.
 - Ingen budgivning eller sniping — sidan är bara sök/prisinsikt, enligt
   Traderas API-villkor. Sålda priser märks som Tradera-data och länkas.

@@ -3,21 +3,44 @@ const kr = n => n == null ? "–" : n.toLocaleString("sv-SE") + " kr";
 const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:"Lot/samling", uncertain:"Osäkert"};
 const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", name:"namn"};
 let cards = [];
+// Slutpriser per annons-id från Tradera pricing/sold-items
+// (data/today.json: finalPrices), för avslutade kort.
+let finalPrices = {};
 const PAGE = 60;
 let shown = PAGE;
 
 // Märkningar intressant/ointressant sparas i localStorage per annons-id,
 // så de överlever omladdning och nya datahämtningar samma dag.
 // Vy: "all" (ointressanta dolda), "interested" och "uninterested"
-// (båda sorterade på sluttid, närmast först).
+// (båda sorterade på sluttid, närmast först), "ended" (märkta avslutade).
+// Datahämtningen tar bara aktiva auktioner, så en avslutad annons
+// försvinner ur today.json vid nästa hämtning. Därför sparas en kopia
+// av varje märkt kort (markedCards) — annars töms Avslutade-fliken
+// inom en halvtimme. Kopian uppdateras vid varje laddning så länge
+// annonsen finns kvar i datan; priset i Avslutade är alltså sista
+// hämtade bud före avslut, inte garanterat slutpris. Avmärkning i
+// Avslutade raderar kopian (och skickbetyget följer med kopian).
 const MARKS_KEY = "pokemon-tradera-marks-v1";
+const MARKED_CARDS_KEY = "pokemon-tradera-marked-cards-v1";
 let view = "all";
 let marks = {};
+let markedCards = {};
 try { marks = JSON.parse(localStorage.getItem(MARKS_KEY)) || {}; } catch { marks = {}; }
+try { markedCards = JSON.parse(localStorage.getItem(MARKED_CARDS_KEY)) || {}; } catch { markedCards = {}; }
 function cardKey(c){ return String(c.id ?? c.url ?? c.title); }
 function markOf(c){ return marks[cardKey(c)] || ""; }
 function saveMarks(){
   try { localStorage.setItem(MARKS_KEY, JSON.stringify(marks)); } catch {}
+  try { localStorage.setItem(MARKED_CARDS_KEY, JSON.stringify(markedCards)); } catch {}
+}
+// Dagens kort plus sparade märkta kort som avslutats och lämnat datan.
+// Bara avslutade tas med ur kopiorna: ett märkt kort som försvinner
+// före sluttid (borttagen annons) ska inte låtsas vara pågående.
+function visibleCards(){
+  const alive = new Set(cards.map(cardKey));
+  const now = Date.now();
+  return cards.concat(Object.values(markedCards).filter(c =>
+    c && markOf(c) && !alive.has(cardKey(c)) && new Date(c.endDate) <= now));
 }
 // Skickbetyg per annons, sparas i localStorage precis som märkningarna.
 // Cardmarkets prisguide har ingen skickuppdelning (bara trend/avg/low),
@@ -59,14 +82,14 @@ function setCondition(c, value){
 }
 function setMark(c, mark){
   const k = cardKey(c);
-  if (marks[k] === mark) delete marks[k]; // klick igen = ångra märkning
-  else marks[k] = mark;
+  if (marks[k] === mark) { delete marks[k]; delete markedCards[k]; } // klick igen = ångra märkning
+  else { marks[k] = mark; markedCards[k] = c; }
   saveMarks(); shown = PAGE; render();
 }
 function updateMarkCounts(){
   let ni = 0, nu = 0, ne = 0;
   const now = Date.now();
-  for (const c of cards) {
+  for (const c of visibleCards()) {
     const m = markOf(c);
     const ended = new Date(c.endDate) <= now;
     // Märkta avslutade hör hemma i Avslutade-fliken, ingen annanstans.
@@ -166,7 +189,7 @@ function render(){
         only = $("onlyMatched").checked, sort = $("sort").value,
         seller = $("seller").value, condition = $("condition").value;
   updateMarkCounts();
-  let list = cards.filter(c =>
+  let list = visibleCards().filter(c =>
     // Huvudlistan döljer ointressanta; märkta vyer visar bara sina egna.
     (view === "all" ? markOf(c) !== "uninterested" &&
         !(markOf(c) && new Date(c.endDate) <= Date.now())
@@ -239,20 +262,29 @@ function render(){
     // (maxbud + frakt när frakten är känd) — det är 35 % profit på
     // kostnaden. Vid okänd frakt är både maxbud och vinst före frakt,
     // märkt EXKLUSIVE FRAKT.
+    const isEnded = new Date(c.endDate) <= Date.now();
+    const final = c.finalPriceSek ?? finalPrices[String(c.id)]?.soldPriceSek ?? null;
+    const finalBids = c.finalBidCount ?? finalPrices[String(c.id)]?.bidCount ?? null;
     const profit = mb ? Math.round(effPrice != null
       ? effPrice - mb - (exclShip ? 0 : (c.shippingSek || 0))
       : 0.35 * (mb + (exclShip ? 0 : (c.shippingSek || 0)))) : null;
-    const maxBidLine = mb ? `<div class="maxbid">💡 Maxbud: ` +
-        `<strong>${kr(mb)}</strong> · Potentiell vinst: ` +
+    const maxBidLine = mb ? `<div class="maxbid">💡 ${isEnded ? "Maxbud hade varit" : "Maxbud"}: ` +
+        `<strong>${kr(mb)}</strong> · Potentiell vinst${isEnded ? " hade varit" : ""}: ` +
         `<strong>${kr(profit)}</strong>` +
         (exclShip ? ` <strong>EXKLUSIVE FRAKT</strong>` : "") +
-        (c.currentPriceSek != null && c.currentPriceSek > mb
+        (!isEnded && c.currentPriceSek != null && c.currentPriceSek > mb
           ? ` <span class="diff bad">budet redan över</span>` : "") +
+        (isEnded && final != null
+          ? ` <span class="diff ${final <= mb ? "good" : "bad"}">slutpris ${final <= mb ? "under" : "över"} maxbudet</span>` : "") +
         `<div class="small">35% profit: ${cond ? "skickpris" : "standardpris"}/1,35 ${exclShip
           ? "utan fraktavdrag — frakten är okänd, dra av den själv"
           : "minus frakt"}, före ev. försäljningsavgifter</div></div>`
       : (showPrice && c.shippingSek != null
-        ? `<div class="small">💡 Inget maxbud: frakten äter 35% marginal</div>` : "");
+        ? `<div class="small">💡 Inget maxbud${isEnded ? " hade funnits" : ""}: frakten äter 35% marginal</div>`
+        : isEnded
+        ? `<div class="small">💡 Maxbud 35%: – (${c.kind === "graded" ? "graderat, jämförs ej mot löst pris"
+            : c.kind === "sealed" ? "förseglat, jämförs ej mot löst pris"
+            : c.suspect ? "misstänkt felmatchning" : "osäker matchning"})</div>` : "");
     const sellerLine = c.seller
       ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens auktioner">${esc(c.seller)}</button>` +
         (c.sellerCount > 1 ? ` · ${c.sellerCount} auktioner idag` : ` · 1 auktion idag`) + `</div>`
@@ -302,8 +334,11 @@ function render(){
         ${shipLine}
         ${maxBidLine}
         <div class="prices">
-          <div><div class="small">Nuvarande bud${c.bidCount!=null?` (${c.bidCount} bud)`:""}</div>
-          <div class="now">${kr(c.currentPriceSek)}</div></div>
+          <div><div class="small">${msLeft<=0
+            ? (final != null ? "Slutpris på Tradera" : "Sista hämtade bud före avslut")
+            : "Nuvarande bud"}${(msLeft<=0 && final != null ? finalBids : c.bidCount)!=null
+            ? ` (${msLeft<=0 && final != null ? finalBids : c.bidCount} bud)` : ""}</div>
+          <div class="now">${kr(msLeft<=0 && final != null ? final : c.currentPriceSek)}</div></div>
           <div class="normal">${priceBlock}</div>
         </div>
         ${condSelect}
@@ -326,12 +361,12 @@ function render(){
     b.addEventListener("click", () => filterSeller(b.dataset.seller)));
   document.querySelectorAll("[data-condition]").forEach(sel =>
     sel.addEventListener("change", () => {
-      const c = cards.find(x => cardKey(x) === sel.dataset.condition);
+      const c = visibleCards().find(x => cardKey(x) === sel.dataset.condition);
       if (c) setCondition(c, sel.value);
     }));
   document.querySelectorAll("[data-mark]").forEach(b =>
     b.addEventListener("click", () => {
-      const c = cards.find(x => cardKey(x) === b.dataset.key);
+      const c = visibleCards().find(x => cardKey(x) === b.dataset.key);
       if (c) setMark(c, b.dataset.mark);
     }));
 }
@@ -346,17 +381,32 @@ document.querySelectorAll("[data-view]").forEach(b =>
 
 fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
   cards = d.cards || [];
-  // Rensa märkningar för annonser som inte längre finns i dagens data,
-  // så localStorage inte växer med gårdagens auktioner.
+  finalPrices = d.finalPrices || {};
+  // Spara slutpriset i den märkta kopian, så det finns kvar även
+  // efter att serverns slutpriscache (14 dagar) rensats.
+  for (const [k, c] of Object.entries(markedCards)) {
+    const f = finalPrices[k];
+    if (f && c.finalPriceSek == null) {
+      c.finalPriceSek = f.soldPriceSek; c.finalBidCount = f.bidCount;
+    }
+  }
   if (cards.length) {
     const alive = new Set(cards.map(cardKey));
-    let pruned = false;
+    // Uppdatera kopian av varje märkt kort som finns kvar i datan
+    // (även märkningar från före kopiorna fanns får sin kopia nu).
+    for (const c of cards) if (markOf(c)) markedCards[cardKey(c)] = c;
+    // Rensa bara märkningar som varken finns i datan eller har en
+    // sparad kopia — de går inte att visa längre. Märkta avslutade
+    // med kopia behålls tills de avmarkeras i Avslutade-fliken, och
+    // deras skickbetyg behålls med dem.
     for (const k of Object.keys(marks))
-      if (!alive.has(k)) { delete marks[k]; pruned = true; }
-    if (pruned) saveMarks();
+      if (!alive.has(k) && !markedCards[k]) delete marks[k];
+    for (const k of Object.keys(markedCards))
+      if (!marks[k]) delete markedCards[k];
+    saveMarks();
     let prunedCond = false;
     for (const k of Object.keys(conditions))
-      if (!alive.has(k)) { delete conditions[k]; prunedCond = true; }
+      if (!alive.has(k) && !markedCards[k]) { delete conditions[k]; prunedCond = true; }
     if (prunedCond) saveConditions();
   }
   fillSellers();
@@ -366,18 +416,26 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
   render();
   // Uppdatera bara tidsbadgarna varje sekund — full omritning laddade om
   // alla bilder och frös mobilen med 2000+ kort.
-  setInterval(() => document.querySelectorAll("[data-end]").forEach(el => {
+  setInterval(() => {
+   for (const el of document.querySelectorAll("[data-end]")) {
     const left = new Date(el.dataset.end) - Date.now();
+    // Ett märkt kort som passerar sluttid medan sidan är öppen flyttas
+    // direkt till Avslutade (visas bara där), utan omladdning.
+    if (left <= 0 && view !== "ended" &&
+        el.closest(".card.marked-interested, .card.marked-uninterested")) {
+      render(); return;
+    }
     el.textContent = (left > 0 ? "⏳ " : "") + timeLeft(el.dataset.end);
     // Blinkande markering i Intresserade-listan: på vid ≤5 min kvar,
     // av igen efter sluttid — i takt med sekundnedräkningen.
     const card = el.closest(".card[data-watch]");
-    if (!card) return;
+    if (!card) continue;
     const soon = left > 0 && left <= 5 * 60 * 1000;
     card.classList.toggle("ending-soon", soon);
     const badge = card.querySelector("[data-soon-badge]");
     if (badge) badge.hidden = !soon;
-  }), 1000);
+   }
+  }, 1000);
 }).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
 for (const id of ["q","kind","sort","onlyMatched","seller","condition"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });

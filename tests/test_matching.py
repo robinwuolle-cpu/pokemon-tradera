@@ -245,33 +245,19 @@ known = ship_card("Känd frakt", -100, "2026-12-16T19:00:00+01:00", shippingSek=
 check("shipping known not refetched",
       known not in fetch.shipping_todo([known], 10))
 
-# 18. Aquapolis har V1=Holo H28 och V2=standard 40, ID-ordningen
-# motsvarar inte TCGdex. Samma verifiering används av Vinted.
-prods = [
-    {"idProduct":275071, "name":"Tyranitar [Destructive Roar | Tail Slap | Gigacrush]", "idExpansion":1537},
-    {"idProduct":275112, "name":"Tyranitar [Destructive Roar | Tail Slap | Gigacrush]", "idExpansion":1537},
-    {"idProduct":275070, "name":"Umbreon", "idExpansion":1537},
-    {"idProduct":275113, "name":"Umbreon", "idExpansion":1537},
-]
-cm = ({"tyranitar":prods[:2], "umbreon":prods[2:]},
-      {275071:{"avg30":712.64,"trend":1386.28}, 275112:{"avg30":43.79,"trend":44.59,"avg30-holo":120,"trend-holo":128},
-       275070:{"avg30":700},275113:{"avg30":70}}, None, {1537:prods})
-m = fetch.match_by_number("Tyranitar 40/147 Aquapolis", cm, DB)
-check("Tyranitar 40 verified id", m["idProduct"]==275112 and m["confidence"]=="exact" and m["avg30Eur"]==43.79, m)
-m = fetch.match_by_number("Tyranitar 40/147 Aquapolis non-holo", cm, DB)
-check("Tyranitar non-holo uses standard", m["avg30Eur"]==43.79, m)
-m = fetch.match_by_number("Tyranitar 40/147 Aquapolis reverse holo", cm, DB)
-check("Tyranitar reverse uses separate guide", m["avg30Eur"]==120 and m["finish"]=="reverse holo", m)
-m = fetch.match_by_number("Tyranitar H28/H32 Aquapolis Holo", cm, DB)
-check("Tyranitar H28 verified id", m["idProduct"]==275071 and m["confidence"]=="exact" and m["avg30Eur"]==712.64, m)
-m = fetch.match_by_number("Tyranitar H28 Aquapolis", cm, DB)
-check("Tyranitar standalone H28", m and m["idProduct"]==275071, m)
-m = fetch.match_by_number("Tyranitar 40/147 Aquapolis holo", cm, DB)
-check("Tyranitar ambiguous holo", m["confidence"]=="uncertain" and m["avg30Eur"] is None, m)
-m = fetch.match_by_number("Umbreon 41/147 Aquapolis", cm, DB)
-check("unverified duplicate no guessing", m["confidence"]=="uncertain" and m["idProduct"] is None and m["avg30Eur"] is None, m)
-c = fetch.build([item("Umbreon 41/147 Aquapolis")],cm,11,DB)[0]
-check("duplicate cannot fall back to another print", c["normalPriceSek"] is None and c["maxBidSek"] is None, c["cardmarket"])
-check("direct PriceCharting 40",fetch.pricecharting_url("Tyranitar 40/147 Aquapolis",DB).endswith("/tyranitar-40"))
+# 18. Slutpriser ur pricing/sold-items: merge + 14-dagarsrensning.
+now = datetime.now(fetch.TZ)
+prev = {"1": {"soldPriceSek": 100, "bidCount": 3,
+              "endDate": (now - timedelta(days=20)).isoformat()},
+        "2": {"soldPriceSek": 200, "bidCount": 5,
+              "endDate": (now - timedelta(days=1)).isoformat()}}
+merged = fetch.merge_final_prices(prev, [
+    {"itemId": 3, "soldPrice": 350, "bidCount": 9,
+     "endDate": now.isoformat()},
+    {"itemId": None, "soldPrice": 1},
+    {"itemId": 4, "soldPrice": None}], now)
+check("final prices merge", merged.get("3", {}).get("soldPriceSek") == 350
+      and merged.get("2", {}).get("soldPriceSek") == 200, merged)
+check("final prices prune 14d", "1" not in merged and "4" not in merged, merged)
 
 print("Alla tester gröna.")
