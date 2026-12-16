@@ -171,4 +171,46 @@ for title in ["Förseglat Charizard 4/102 Base Set holo",
     check(f"no maxbid: {title[:30]}", c["maxBidSek"] is None,
           (c["kind"], c["suspect"], c["maxBidSek"]))
 
+# 15. Säljare: namn/id ur sökresultat + ItemResponse, antal per säljare.
+check("seller search item", fetch.parse_seller(
+    {"sellerAlias": "kortbutiken", "sellerId": 101}) == ("kortbutiken", 101))
+check("seller item response", fetch.parse_seller(
+    {"seller": {"id": 202, "alias": "pokesamlaren"}}) == ("pokesamlaren", 202))
+check("seller unknown", fetch.parse_seller({}) == (None, None))
+items = []
+for i, (sid, alias) in enumerate([(202, "pokesamlaren"), (202, "pokesamlaren"),
+                                  (101, "kortbutiken"), (None, None)]):
+    it = item("Charizard 4/102 Base Set holo", bid=1000)
+    it["id"] = 100 + i
+    if sid: it.update({"sellerId": sid, "sellerAlias": alias})
+    items.append(it)
+built = fetch.build(items, fake_cm(), 11.0, DB)
+by_id = {c["id"]: c for c in built}
+check("seller on card", by_id[100]["seller"] == "pokesamlaren"
+      and by_id[100]["sellerId"] == 202)
+check("seller count same seller", by_id[100]["sellerCount"] == 2
+      and by_id[101]["sellerCount"] == 2)
+check("seller count single", by_id[102]["sellerCount"] == 1)
+check("seller count unknown", by_id[103]["seller"] is None
+      and by_id[103]["sellerCount"] is None)
+
+# 16. Vintage-bild: unlimited-standardtryck, aldrig 1st edition/shadowless.
+img, fallback, standard = fetch.card_images("Mewtwo 10/102 Base Set holo", DB)
+check("mewtwo standard image", standard and "img.cardcorpus.com" in img, img)
+check("mewtwo no 1st-ed fallback", fallback is None)
+for title in ["Charizard 4/102 Base Set", "Clefable 1/64 Jungle",
+              "Dark Raichu 83/82 Team Rocket", "Ampharos 1/111 Neo Genesis"]:
+    img, _, standard = fetch.card_images(title, DB)
+    check(f"vintage standard: {title[:24]}", standard and img, img)
+check("variant note shadowless",
+      fetch.variant_note("Mewtwo 10/102 shadowless") == "shadowless")
+check("variant note 1st",
+      fetch.variant_note("Charizard 1st edition") == "1st edition")
+check("variant note none", fetch.variant_note("Mewtwo 10/102 holo") is None)
+c = one("Mewtwo 10/102 Base Set holo shadowless", bid=800)
+check("shadowless no exact price", c["diffPct"] is None
+      and c["variantNote"] == "shadowless", c["cardmarket"])
+check("shadowless image standard", c["cardImageStandard"]
+      and "cardcorpus" in c["cardImage"])
+
 print("Alla tester gröna.")

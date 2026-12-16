@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémonkort som går ut idag — Tradera vs Cardmarket</title>
-<link rel="stylesheet" href="assets/style.css?v=20261216d">
+<link rel="stylesheet" href="assets/style.css?v=20261216e">
 </head>
 <body>
 <header>
@@ -19,8 +19,12 @@
       <option value="sealed">Förseglade</option>
     <option value="lot">Lot/samling</option>
     </select>
+    <select id="seller">
+      <option value="">Alla säljare</option>
+    </select>
     <select id="sort">
       <option value="deal">Störst underpris</option>
+      <option value="seller">Samma säljare (grupperat)</option>
       <option value="end">Slutar snart</option>
       <option value="priceAsc">Pris lägst</option>
       <option value="priceDesc">Pris högst</option>
@@ -30,12 +34,13 @@
 </header>
 <main id="grid"></main>
 <footer>
-  <p>Kortbilder för identifierade kort (TCGdex, reservkälla pokemontcg.io); säljarens eget foto finns på Tradera-annonsen.
+  <p>Kortbilder för identifierade kort (TCGdex, reservkälla pokemontcg.io; för vintage-set visas unlimited-standardtrycket via CardCorpus, aldrig 1st edition/shadowless-bild — variant enligt annonsen markeras i text); säljarens eget foto finns på Tradera-annonsen.
   Priser från Tradera (auktioner) och Cardmarket (trend/30-dagars snitt, EUR→SEK).
   Cardmarket-matchning kan vara osäker när samma kortnamn finns i flera set — det markeras på kortet.
   Graderade och förseglade kort jämförs inte mot löst kortpris. Osäker matchning eller misstänkt felmatchning (bud långt från matchat pris) visas utan jämförelsepris. Graderade kort jämförs bäst via PriceCharting-länken. Ingen budgivning sker härifrån.
+  Säljare visas per kort med antal auktioner idag — filtrera på en säljare eller sortera "Samma säljare" för att samla kort som kan samfraktas.
   Frakt hämtas per annons från Tradera (billigaste alternativet); okänd frakt markeras som okänd. Maxbud för 30–35% profit visas bara vid exakt matchning med känd frakt: marknadspris/1,30–1,35 minus frakt, före ev. försäljningsavgifter och skatt — ett förslag, ingen garanti.</p>
 </footer>
-<script src="assets/app.js?v=20261216d"></script>
+<script src="assets/app.js?v=20261216e"></script>
 </body>
 </html>

@@ -26,3 +26,5 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:
 footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-size:13px}
 .empty{grid-column:1/-1;color:var(--dim);text-align:center;padding:48px 0}
 #more{margin-top:12px;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 22px;font-size:16px}
+.seller button{background:none;border:none;padding:0;color:#8ab8ff;font:inherit;cursor:pointer;text-align:left}
+.seller button:hover{text-decoration:underline}

@@ -61,6 +61,18 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   `SELL_FEE_PCT` kan sättas) visas bara vid exakt matchning av
   ograderat, ej flaggat kort med känd frakt — aldrig vid
   osäker/förseglat/graderat.
+- Vintage-bilder: WotC-set med 1st edition (Base/Jungle/Fossil/
+  Team Rocket/Gym/Neo) visar unlimited-standardtrycket från
+  CardCorpus (`data/vintage_images.json`, byggs av
+  `scripts/build_vintage_images.py`) — pokemontcg.io/TCGdex-
+  skanningarna är 1st edition/shadowless. Säger annonsen
+  shadowless/1st edition markeras varianten i text och priset
+  jämförs inte exakt.
+- Säljare (`sellerAlias`/`sellerId` ur sökresultatet, reserv
+  `seller` ur `GET /v4/items/{id}`) visas per kort med antal
+  auktioner idag. Filtrera på säljare (listan visar dem med minst 2
+  auktioner; klicka säljarnamnet på ett kort för enstaka) eller
+  sortera "Samma säljare" för att gruppera kort som kan samfraktas.
 - Sanity-lager: bud >3x matchat pris (eller <1/3 med många bud nära
   slut) flaggas "misstänkt felmatchning", % döljs, ommatchning provas
   och upp till 8 flaggade korskontrolleras mot Traderas

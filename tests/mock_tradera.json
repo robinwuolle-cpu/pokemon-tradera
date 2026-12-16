@@ -1,1 +1,111 @@
-{"items": [{"attributeValues": {"numberAttributeValues": [], "termAttributeValues": [{"key": "pokemon_grade", "values": ["10"]}]}, "bidCount": 14, "endDate": "2026-01-01T19:30:00+01:00", "id": 1, "itemType": "Auction", "itemUrl": "https://www.tradera.com/", "maxBid": 4200, "shortDescription": "Pokemon Charizard ex 199/165 PSA 10 Gem Mint", "thumbnailLink": null, "shippingOptions": [{"shippingProviderId": 12, "cost": 49}]}, {"bidCount": 6, "endDate": "2026-01-01T20:15:00+01:00", "id": 2, "itemType": "Auction", "itemUrl": "https://www.tradera.com/", "maxBid": 310, "shortDescription": "Pokémon Pikachu 58/102 Base Set holo", "thumbnailLink": null, "shippingOptions": [{"shippingProviderId": 12, "cost": 22}]}, {"bidCount": 21, "endDate": "2026-01-01T18:05:00+01:00", "id": 3, "itemType": "Auction", "itemUrl": "https://www.tradera.com/", "maxBid": 900, "shortDescription": "Pokemon samling 500 kort bulk pärm", "thumbnailLink": null}, {"bidCount": 9, "endDate": "2026-01-01T21:40:00+01:00", "id": 4, "itemType": "Auction", "itemUrl": "https://www.tradera.com/", "maxBid": 6100, "shortDescription": "Umbreon VMAX alt art CGC 9.5 slab", "thumbnailLink": null, "shippingOptions": [{"shippingProviderId": 12, "cost": 59}]}, {"bidCount": 2, "endDate": "2026-01-01T17:20:00+01:00", "id": 5, "itemType": "Auction", "itemUrl": "https://www.tradera.com/", "maxBid": 45, "shortDescription": "Eevee 133/203 Evolving Skies reverse holo", "thumbnailLink": null}]}
+{
+ "items": [
+  {
+   "attributeValues": {
+    "numberAttributeValues": [],
+    "termAttributeValues": [
+     {
+      "key": "pokemon_grade",
+      "values": [
+       "10"
+      ]
+     }
+    ]
+   },
+   "bidCount": 14,
+   "endDate": "2026-01-01T19:30:00+01:00",
+   "id": 1,
+   "itemType": "Auction",
+   "itemUrl": "https://www.tradera.com/",
+   "maxBid": 4200,
+   "shortDescription": "Pokemon Charizard ex 199/165 PSA 10 Gem Mint",
+   "thumbnailLink": null,
+   "shippingOptions": [
+    {
+     "shippingProviderId": 12,
+     "cost": 49
+    }
+   ],
+   "sellerId": 101,
+   "sellerAlias": "kortbutiken"
+  },
+  {
+   "bidCount": 6,
+   "endDate": "2026-01-01T20:15:00+01:00",
+   "id": 2,
+   "itemType": "Auction",
+   "itemUrl": "https://www.tradera.com/",
+   "maxBid": 310,
+   "shortDescription": "Pokémon Pikachu 58/102 Base Set holo",
+   "thumbnailLink": null,
+   "shippingOptions": [
+    {
+     "shippingProviderId": 12,
+     "cost": 22
+    }
+   ],
+   "sellerId": 202,
+   "sellerAlias": "pokesamlaren"
+  },
+  {
+   "bidCount": 21,
+   "endDate": "2026-01-01T18:05:00+01:00",
+   "id": 3,
+   "itemType": "Auction",
+   "itemUrl": "https://www.tradera.com/",
+   "maxBid": 900,
+   "shortDescription": "Pokemon samling 500 kort bulk pärm",
+   "thumbnailLink": null,
+   "sellerId": 202,
+   "sellerAlias": "pokesamlaren"
+  },
+  {
+   "bidCount": 9,
+   "endDate": "2026-01-01T21:40:00+01:00",
+   "id": 4,
+   "itemType": "Auction",
+   "itemUrl": "https://www.tradera.com/",
+   "maxBid": 6100,
+   "shortDescription": "Umbreon VMAX alt art CGC 9.5 slab",
+   "thumbnailLink": null,
+   "shippingOptions": [
+    {
+     "shippingProviderId": 12,
+     "cost": 59
+    }
+   ],
+   "sellerId": 303,
+   "sellerAlias": "slabkungen"
+  },
+  {
+   "bidCount": 2,
+   "endDate": "2026-01-01T17:20:00+01:00",
+   "id": 5,
+   "itemType": "Auction",
+   "itemUrl": "https://www.tradera.com/",
+   "maxBid": 45,
+   "shortDescription": "Eevee 133/203 Evolving Skies reverse holo",
+   "thumbnailLink": null,
+   "sellerId": 202,
+   "sellerAlias": "pokesamlaren"
+  },
+  {
+   "id": 6,
+   "itemType": "Auction",
+   "itemUrl": "https://www.tradera.com/",
+   "maxBid": 800,
+   "bidCount": 4,
+   "endDate": "2026-01-01T19:00:00+01:00",
+   "shortDescription": "Mewtwo 10/102 Base Set holo shadowless",
+   "thumbnailLink": null,
+   "sellerId": 202,
+   "sellerAlias": "pokesamlaren",
+   "shippingOptions": [
+    {
+     "shippingProviderId": 12,
+     "cost": 49
+    }
+   ]
+  }
+ ]
+}

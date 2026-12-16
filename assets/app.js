@@ -29,7 +29,12 @@ function altCardImage(src){
   return `https://images.pokemontcg.io/${set}/${num}_hires.png`;
 }
 function imgFallback(img){
-  if (!img.dataset.triedAlt) {
+  // Vintage-standardbild (CardCorpus AVIF) -> TCGdex-reserv. Aldrig
+  // pokemontcg.io för dessa set: deras skanningar är 1st edition.
+  if (img.dataset.fallback && !img.dataset.triedFallback) {
+    img.dataset.triedFallback = "1"; img.src = img.dataset.fallback; return;
+  }
+  if (!img.dataset.triedAlt && !img.dataset.standard) {
     img.dataset.triedAlt = "1";
     const alt = altCardImage(img.dataset.card || img.src);
     if (alt) { img.src = alt; return; }
@@ -42,18 +47,60 @@ function imgFallback(img){
   img.outerHTML = `<div class="noimg">🃏</div>`;
 }
 
+// Samma nyckel som fetch.py: id först, annars namn.
+function sellerKey(c){
+  if (c.sellerId != null) return "id:" + c.sellerId;
+  if (c.seller) return "name:" + c.seller.trim().toLowerCase();
+  return "";
+}
+function fillSellers(){
+  const counts = new Map();
+  for (const c of cards) {
+    const k = sellerKey(c);
+    if (!k) continue;
+    const e = counts.get(k) || {name: c.seller || ("Säljare " + c.sellerId), n: 0};
+    e.n++; counts.set(k, e);
+  }
+  // Bara säljare med minst 2 auktioner idag i listan (annars tusentals
+  // rader); enstaka säljare nås via säljarnamnet på kortet/sökningen.
+  const opts = [...counts.entries()].filter(([,e]) => e.n >= 2)
+    .sort((a,b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name, "sv"));
+  $("seller").innerHTML = `<option value="">Alla säljare (${counts.size})</option>` +
+    opts.map(([k,e]) => `<option value="${esc(k)}">${esc(e.name)} (${e.n} st)</option>`).join("");
+}
+function filterSeller(key){
+  const sel = $("seller");
+  if (key && ![...sel.options].some(o => o.value === key)) {
+    const c = cards.find(x => sellerKey(x) === key);
+    const o = document.createElement("option");
+    o.value = key;
+    o.textContent = `${c?.seller || "Säljare"} (${c?.sellerCount ?? 1} st)`;
+    sel.appendChild(o);
+  }
+  sel.value = key; shown = PAGE; render();
+  window.scrollTo({top: 0, behavior: "smooth"});
+}
+
 function render(){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
-        only = $("onlyMatched").checked, sort = $("sort").value;
+        only = $("onlyMatched").checked, sort = $("sort").value,
+        seller = $("seller").value;
   let list = cards.filter(c =>
-    (!q || c.title.toLowerCase().includes(q)) &&
+    (!q || c.title.toLowerCase().includes(q) ||
+      (c.seller || "").toLowerCase().includes(q)) &&
     (!kind || c.kind === kind) &&
+    (!seller || sellerKey(c) === seller) &&
     (!only || (c.normalPriceSek != null && !c.suspect)));
   const by = {
     deal:(a,b)=>(a.diffPct??1e9)-(b.diffPct??1e9),
     end:(a,b)=>new Date(a.endDate)-new Date(b.endDate),
     priceAsc:(a,b)=>(a.currentPriceSek??1e12)-(b.currentPriceSek??1e12),
     priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
+    // Gruppera samma säljare: flest auktioner idag först, sedan namn,
+    // inom säljaren närmast sluttid (bra för samfrakt).
+    seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0)) ||
+      (a.seller||"￿").localeCompare(b.seller||"￿", "sv") ||
+      new Date(a.endDate)-new Date(b.endDate),
   };
   list.sort(by[sort]);
   const total = list.length;
@@ -87,15 +134,21 @@ function render(){
         `<div class="small">marknadspris/1,30–1,35 minus frakt, före ev. försäljningsavgifter</div></div>`
       : (showPrice && c.shippingSek != null
         ? `<div class="small">💡 Inget maxbud: frakten äter 30% marginal</div>` : "");
+    const sellerLine = c.seller
+      ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens auktioner">${esc(c.seller)}</button>` +
+        (c.sellerCount > 1 ? ` · ${c.sellerCount} auktioner idag` : ` · 1 auktion idag`) + `</div>`
+      : "";
     const img = c.cardImage || c.thumbnail;
     return `<article class="card">
-      ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
-      ${c.cardImage?`<div class="small imgcredit">Kortbild · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
+      ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
+      ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
+      ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
         <span class="badge" data-end="${esc(c.endDate)}">⏳ ${timeLeft(c.endDate)}</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
+        ${sellerLine}
         ${shipLine}
         ${maxBidLine}
         <div class="prices">
@@ -112,10 +165,13 @@ function render(){
     : `<div class="empty">Inga kort matchar filtret.</div>`;
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
+  document.querySelectorAll("[data-seller]").forEach(b =>
+    b.addEventListener("click", () => filterSeller(b.dataset.seller)));
 }
 
 fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
   cards = d.cards || [];
+  fillSellers();
   $("meta").textContent =
     `${d.count} auktioner slutar ${d.date} · uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}` +
     ` · källa: ${d.source} · 1 € = ${Number(d.eurSek).toFixed(2)} kr (${d.eurSekSource})`;
@@ -125,5 +181,5 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
   setInterval(() => document.querySelectorAll("[data-end]").forEach(el =>
     el.textContent = "⏳ " + timeLeft(el.dataset.end)), 60000);
 }).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
-for (const id of ["q","kind","sort","onlyMatched"])
+for (const id of ["q","kind","sort","onlyMatched","seller"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });

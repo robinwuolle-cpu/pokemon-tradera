@@ -182,6 +182,64 @@ def resolve_card(title, db):
             "method": method, "setname_matched": bool(setnamed)}
 
 
+VARIANT_LABELS = [
+    (re.compile(r"\bshadowless\b", re.I), "shadowless"),
+    (re.compile(r"\b(1st edition|first edition|1:a upplagan|"
+                r"första upplagan)\b", re.I), "1st edition"),
+]
+
+
+def variant_note(title):
+    """Variant enligt annonsen (shadowless/1st edition) eller None.
+
+    Bilden visar alltid standardtrycket; varianten markeras i text så
+    att pris/bild inte läses som variantens.
+    """
+    notes = [label for rx, label in VARIANT_LABELS if rx.search(title or "")]
+    return " + ".join(notes) or None
+
+
+_VINTAGE = None
+
+
+def vintage_image(set_id, local_id):
+    """Unlimited-standardbild (CardCorpus) för WotC-set, annars None.
+
+    pokemontcg.io/TCGdex-skanningar av dessa set är 1st edition
+    (Base även shadowless) — fel för ett vanligt unlimited-kort.
+    Kartan byggs av scripts/build_vintage_images.py.
+    """
+    global _VINTAGE
+    if _VINTAGE is None:
+        path = ROOT / "data/vintage_images.json"
+        _VINTAGE = (json.loads(path.read_text(encoding="utf-8"))["sets"]
+                    if path.exists() else {})
+    img = (_VINTAGE.get(set_id) or {}).get(str(local_id))
+    return f"https://img.cardcorpus.com/s1/480/{img}.avif" if img else None
+
+
+def card_images(title, db):
+    """(primär bild, reservbild, är_standardtryck) för identifierat kort."""
+    if not db:
+        return None, None, False
+    r = resolve_card(title, db)
+    if not r:
+        return None, None, False
+    tcgdex = None
+    if r["set"].get("serie"):
+        lid = urllib.parse.quote(str(r["localId"]), safe="%")
+        tcgdex = (f"https://assets.tcgdex.net/en/{r['set']['serie']}/"
+                  f"{r['set']['id']}/{lid}/high.webp")
+    standard = vintage_image(r["set"]["id"], r["localId"])
+    if standard:
+        # Standardtryck (AVIF; Safari 16+/Chrome 85+). Ingen TCGdex-/
+        # pokemontcg.io-reserv för dessa set — deras skanningar är
+        # 1st edition/shadowless. Fallerar bilden används säljarens
+        # foto (thumbnail), som är ärligt.
+        return standard, None, True
+    return tcgdex, None, False
+
+
 def card_image(title, db):
     """Riktig kortbild (TCGdex, hög upplösning) för identifierat kort.
 
@@ -241,6 +299,8 @@ def match_by_number(title, cm, db):
         exact = not VARIANT_RE.search(title)
     else:
         prod, exact = prods[min(k, len(prods) - 1)], False
+    if VARIANT_RE.search(title):
+        exact = False  # shadowless/1st edition/stamped har eget pris
     if r["method"] == "set+name":
         exact = False  # variant/nummer okänt
     if not r["setname_matched"] and REPRINT_RE.search(title):
@@ -546,6 +606,42 @@ def parse_shipping(obj):
     return None, False
 
 
+def parse_seller(obj):
+    """(säljarnamn, säljar-id) ur Tradera-item.
+
+    Sökresultatet (SearchItem) har sellerAlias/sellerId; ItemResponse
+    (GET /v4/items/{id}) har seller={id, alias}. Okänt -> (None, None).
+    """
+    if not isinstance(obj, dict):
+        return None, None
+    name = obj.get("sellerAlias")
+    sid = obj.get("sellerId")
+    seller = obj.get("seller")
+    if isinstance(seller, dict):
+        name = name or seller.get("alias")
+        sid = sid if sid is not None else seller.get("id")
+    name = str(name).strip() if name else None
+    return name or None, sid
+
+
+def seller_key(card):
+    """Stabil nyckel för samma säljare: id först, annars namn (case-insens.)."""
+    if card.get("sellerId") is not None:
+        return f"id:{card['sellerId']}"
+    if card.get("seller"):
+        return "name:" + card["seller"].strip().lower()
+    return None
+
+
+def apply_seller_counts(cards):
+    """Antal auktioner per säljare i dagens lista, på varje kort."""
+    counts = collections.Counter(k for k in map(seller_key, cards) if k)
+    for c in cards:
+        k = seller_key(c)
+        c["sellerCount"] = counts[k] if k else None
+    return cards
+
+
 def max_bid(normal_sek, shipping_sek, fee_pct=0.0):
     """Högsta bud för 30-35 % profit vid försäljning till marknadspris.
 
@@ -638,15 +734,24 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
                     normal_sek = diff_pct = None
         q = urllib.parse.quote_plus(re.sub(r"\s+", " ", title)[:80])
         shipping_sek, pickup_only = parse_shipping(it)
-        if shipping_sek is None and not pickup_only and shipping_map:
-            cached = shipping_map.get(it.get("id")) or {}
+        seller, seller_id = parse_seller(it)
+        cached = (shipping_map or {}).get(it.get("id")) or {}
+        if shipping_sek is None and not pickup_only:
             shipping_sek = cached.get("shippingSek")
             pickup_only = bool(cached.get("pickupOnly"))
+        seller = seller or cached.get("seller")
+        seller_id = seller_id if seller_id is not None else cached.get("sellerId")
+        img, img_fallback, img_standard = (card_images(title, db)
+                                           if kind != "lot"
+                                           else (None, None, False))
         cards.append({
             "id": it.get("id"), "title": title,
             "thumbnail": it.get("thumbnailLink"),
             # Skarp kortbild för identifierade kort; thumbnail = fallback.
-            "cardImage": card_image(title, db) if kind != "lot" else None,
+            # Vintage: unlimited-standardtryck, aldrig 1st edition-bild.
+            "cardImage": img, "cardImageFallback": img_fallback,
+            "cardImageStandard": img_standard,
+            "variantNote": variant_note(title),
             "url": it.get("itemUrl") or f"https://www.tradera.com/item/{it.get('id')}",
             "currentPriceSek": current, "bidCount": it.get("bidCount"),
             "buyItNowSek": it.get("buyItNowPrice"),
@@ -655,6 +760,8 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "diffPct": diff_pct,
             # Frakt synlig per auktion; None = okänd (visas ärligt så).
             "shippingSek": shipping_sek, "pickupOnly": pickup_only,
+            # Säljare för filter/gruppering "samma säljare" (samfrakt!).
+            "seller": seller, "sellerId": seller_id, "sellerCount": None,
             "maxBidSek": None,
             "suspect": suspect,
             "_categoryId": it.get("categoryId"),
@@ -681,6 +788,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
                                              / c["normalPriceSek"] * 100)
                     c["suspect"] = None
     apply_max_bid(cards)
+    apply_seller_counts(cards)
     for c in cards:
         c.pop("_categoryId", None)
     # Största underpris först; utan jämförelse sist, då på sluttid.
@@ -702,9 +810,12 @@ def previous_shipping():
     out = {}
     for c in prev.get("cards") or []:
         if c.get("id") is not None and (c.get("shippingSek") is not None
-                                        or c.get("pickupOnly")):
+                                        or c.get("pickupOnly")
+                                        or c.get("seller")):
             out[c["id"]] = {"shippingSek": c.get("shippingSek"),
-                            "pickupOnly": bool(c.get("pickupOnly"))}
+                            "pickupOnly": bool(c.get("pickupOnly")),
+                            "seller": c.get("seller"),
+                            "sellerId": c.get("sellerId")}
     return out
 
 
@@ -739,14 +850,15 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
         req = urllib.request.Request(f"{TRADERA}/items/{card['id']}",
                                      headers=headers)
         with urllib.request.urlopen(req, timeout=20) as r:
-            return card, parse_shipping(json.loads(r.read().decode("utf-8")))
+            obj = json.loads(r.read().decode("utf-8"))
+            return card, parse_shipping(obj), parse_seller(obj)
 
     done = errors = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         for fut in concurrent.futures.as_completed(
                 [pool.submit(fetch_one, c) for c in todo]):
             try:
-                card, (shipping_sek, pickup_only) = fut.result()
+                card, (shipping_sek, pickup_only), (seller, seller_id) = fut.result()
             except Exception as e:
                 errors += 1
                 if errors == 1:
@@ -754,11 +866,16 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                           file=sys.stderr)
                 continue
             card["shippingSek"], card["pickupOnly"] = shipping_sek, pickup_only
+            if seller and not card.get("seller"):
+                card["seller"] = seller
+            if seller_id is not None and card.get("sellerId") is None:
+                card["sellerId"] = seller_id
             done += 1
     if errors:
         print(f"Frakt: {errors} hämtningar misslyckades, lämnas okända.",
               file=sys.stderr)
     apply_max_bid(cards)
+    apply_seller_counts(cards)
     return done
 
 
@@ -830,6 +947,9 @@ def main():
         fetched = enrich_shipping(cards, app_id, app_key)
         known = sum(1 for c in cards if c.get("shippingSek") is not None)
         print(f"Frakt: {known}/{len(cards)} känd ({fetched} nyhämtade).")
+    with_seller = sum(1 for c in cards if c.get("seller"))
+    sellers = len({seller_key(c) for c in cards if seller_key(c)})
+    print(f"Säljare: {with_seller}/{len(cards)} med namn, {sellers} unika.")
     flagged = sum(1 for c in cards if c.get("suspect"))
     if flagged:
         print(f"{flagged} kort flaggade som misstänkt felmatchning.")
