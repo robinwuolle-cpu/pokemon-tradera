@@ -37,3 +37,4 @@
 - Verifierat Cardmarket ID 907660 (053), 907661 (054), 907756 (149), 907757 (150) mot PokePrice Lab, TrackMyDex, Check Pokémon Card/TCGGO. Direktlänkar till respektive PriceCharting-kort.
 - Standardtrycken är holo; motsägande reverse/non-holo får inget exakt pris. Ingen ID-ordningsgissning. Vinted använder ören även för jämförelsepriset.
 - Offline-test täcker annonsens faktiska rubrik och pris 15,45 + avgift = 23,72 kr, rätt produkt-ID, fyra varianter och manuell matchning.
+- Live-prisomräkningen avslöjade att setdb pekade på idExpansion 6604, vars Pikachu ex har ID 908031/908032/908132/908133, trots att 907661 finns i prisguiden. Sök i hela aktuella produktlistan efter alla fyra verifierade ankarkorten; använd bara expansionen där samtliga finns tillsammans. Samma kontroll används för manuellt index. Regressionstest med felaktig setdb-expansion och parallelltryck.

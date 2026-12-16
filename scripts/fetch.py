@@ -289,9 +289,32 @@ def card_image(title, db):
             f"{r['set']['id']}/{lid}/high.webp")
 
 
+def cm_expansion(s, cm):
+    """Kontrollera 30th Celebration mot fyra verifierade ankarkort.
+
+    Namnordningen i setdb kan välja en utländsk parallellutgåva.
+    Kräv att samtliga verifierade Pikachu ex-ID:n finns i samma
+    expansion i den aktuella Cardmarket-produktlistan.
+    """
+    if s["id"] != "30th":
+        return s.get("cmExpansion")
+    ids = {CM_VERIFIED[("30th", n)][0] for n in ("53", "54", "149", "150")}
+    anchors = [p for p in cm[0].get(norm("Pikachu ex"), [])
+               if p.get("idProduct") in ids]
+    expansions = {p.get("idExpansion") for p in anchors}
+    if {p["idProduct"] for p in anchors} != ids or len(expansions) != 1:
+        return None
+    exp = next(iter(expansions))
+    if not exp:
+        return None
+    found = {p["idProduct"] for p in cm[3].get(exp, [])
+             if compact(p.get("name", "").split(" [")[0]) == compact("Pikachu ex")}
+    return exp if ids <= found else None
+
+
 def product_for_card(s, local_id, name, cm):
     """Cardmarket-produkt för ett kortnummer utan att gissa ID-ordning."""
-    prods = [p for p in cm[3].get(s.get("cmExpansion"), [])
+    prods = [p for p in cm[3].get(cm_expansion(s, cm), [])
              if compact(p["name"].split(" [")[0]) == compact(name)]
     same = [lid for lid, n in s["cards"] if compact(n) == compact(name)]
     override = CM_VERIFIED.get((s["id"], lid_key(local_id)))
@@ -315,7 +338,7 @@ def build_manual_index(cm, db):
     price = cm[1]
     out = {}
     for s in db["sets"]:
-        if not s.get("cmExpansion"):
+        if not cm_expansion(s, cm):
             continue
         for lid, name in s["cards"]:
             prod, _exact, _n = product_for_card(s, lid, name, cm)
@@ -354,9 +377,13 @@ def match_by_number(title, cm, db):
              "candidates": 1, "confidence": "uncertain",
              "trendEur": None, "avg30Eur": None, "trendRangeEur": None,
              "idProduct": None}
-    if not s.get("cmExpansion"):
-        return match  # identifierat kort, men ingen Cardmarket-expansion
-    prods = [p for p in by_exp.get(s["cmExpansion"], [])
+    expansion = cm_expansion(s, cm)
+    if not expansion:
+        if s["id"] == "30th":
+            match["reason"] = "30th Celebration: verifierade ankarkort saknas i samma expansion"
+        return match
+    match["idExpansion"] = expansion
+    prods = [p for p in by_exp.get(expansion, [])
              if compact(p["name"].split(" [")[0]) == compact(r["name"])]
     if not prods:
         return match

@@ -213,16 +213,20 @@ class VintedTest(unittest.TestCase):
     def test_30th_celebration_pikachu_ex(self):
         # Omvänd ID-ordning med olika priser: kortnumret måste styra.
         ids={"053":907660,"054":907661,"149":907756,"150":907757}
-        prods=[{"idProduct":pid,"name":"Pikachu ex","idExpansion":6604}
+        prods=[{"idProduct":pid,"name":"Pikachu ex","idExpansion":7777}
                for pid in reversed(list(ids.values()))]
-        cm=({"pikachu ex":prods}, {907660:{"avg30":0.87},
+        # Setdb pekar på 6604, där det finns fyra parallella tryck.
+        parallel=[{"idProduct":pid,"name":"Pikachu ex","idExpansion":6604}
+                  for pid in (908031,908032,908132,908133)]
+        cm=({"pikachu ex":prods+parallel}, {907660:{"avg30":0.87},
              907661:{"avg30":1.00},907756:{"avg30":38.11},
-             907757:{"avg30":43.59}},None,{6604:prods})
+             907757:{"avg30":43.59}},None,{7777:prods,6604:parallel})
         db=fetch.load_setdb()
         for number,pid in ids.items():
             title=f"Pikachu ex {number}/128 30th Celebration Holo"
             m=fetch.match_by_number(title,cm,db)
             self.assertEqual(m["idProduct"],pid)
+            self.assertEqual(m["idExpansion"],7777)
             self.assertEqual(m["confidence"],"exact")
             self.assertEqual(m["finish"],"holo")
             self.assertTrue(fetch.pricecharting_url(title,db).endswith("/pikachu-ex-"+str(int(number))))
