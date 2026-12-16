@@ -371,6 +371,9 @@ def match_by_number(title, cm, db):
         prod = next((p for p in prods if p["idProduct"] == override[0]), None)
         if not prod:
             match["reason"] = "Verifierat produkt-ID saknas i prisguiden"
+            match["verifiedProductId"] = override[0]
+            match["candidateProductIds"] = [p["idProduct"] for p in prods]
+            match["verifiedPriceAvailable"] = bool(price.get(override[0]))
             return match
         match.update({"productMatch": "verified-id", "cardmarketUrl": override[1]})
     elif len(prods) == 1 and len(same) == 1:
