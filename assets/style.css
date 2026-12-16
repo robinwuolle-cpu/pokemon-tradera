@@ -28,3 +28,15 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 #more{margin-top:12px;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 22px;font-size:16px}
 .seller button{background:none;border:none;padding:0;color:#8ab8ff;font:inherit;cursor:pointer;text-align:left}
 .seller button:hover{text-decoration:underline}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{background:var(--card);color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:inherit;cursor:pointer}
+.tabs button.active{color:var(--txt);border-color:var(--gold);font-weight:700}
+.marks{display:flex;gap:8px}
+.marks button{flex:1;background:transparent;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:7px 6px;font:inherit;font-size:14px;cursor:pointer}
+.marks button:hover{color:var(--txt)}
+.marks button.active[data-mark=interested]{color:#14161c;background:var(--gold);border-color:var(--gold);font-weight:700}
+.marks button.active[data-mark=uninterested]{color:var(--txt);background:#4a3038;border-color:var(--bad);font-weight:700}
+.badge.interested{color:var(--gold);border-color:var(--gold)}
+.badge.uninterested{color:var(--bad);border-color:var(--bad)}
+.card.marked-interested{border-color:var(--gold)}
+.card.marked-uninterested{opacity:.65}

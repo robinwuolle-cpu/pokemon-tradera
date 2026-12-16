@@ -78,6 +78,11 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   auktioner idag. Filtrera på säljare (listan visar dem med minst 2
   auktioner; klicka säljarnamnet på ett kort för enstaka) eller
   sortera "Samma säljare" för att gruppera kort som kan samfraktas.
+- Märk kort ⭐ intressant / 🚫 ointressant (sparas i localStorage per
+  annons-id i besökarens webbläsare). Fliken "Intresserade" listar
+  märkta kort i sluttidsordning; ointressanta döljs ur huvudlistan
+  och kan visas/ångras under sin flik. Märkningar för annonser som
+  lämnat dagens data rensas automatiskt.
 - Sanity-lager: bud >3x matchat pris (eller <1/3 med många bud nära
   slut) flaggas "misstänkt felmatchning", % döljs, ommatchning provas
   och upp till 8 flaggade korskontrolleras mot Traderas

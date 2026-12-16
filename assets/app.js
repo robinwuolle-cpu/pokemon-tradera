@@ -6,6 +6,36 @@ let cards = [];
 const PAGE = 60;
 let shown = PAGE;
 
+// Märkningar intressant/ointressant sparas i localStorage per annons-id,
+// så de överlever omladdning och nya datahämtningar samma dag.
+// Vy: "all" (ointressanta dolda), "interested" och "uninterested"
+// (båda sorterade på sluttid, närmast först).
+const MARKS_KEY = "pokemon-tradera-marks-v1";
+let view = "all";
+let marks = {};
+try { marks = JSON.parse(localStorage.getItem(MARKS_KEY)) || {}; } catch { marks = {}; }
+function cardKey(c){ return String(c.id ?? c.url ?? c.title); }
+function markOf(c){ return marks[cardKey(c)] || ""; }
+function saveMarks(){
+  try { localStorage.setItem(MARKS_KEY, JSON.stringify(marks)); } catch {}
+}
+function setMark(c, mark){
+  const k = cardKey(c);
+  if (marks[k] === mark) delete marks[k]; // klick igen = ångra märkning
+  else marks[k] = mark;
+  saveMarks(); shown = PAGE; render();
+}
+function updateMarkCounts(){
+  let ni = 0, nu = 0;
+  for (const c of cards) {
+    const m = markOf(c);
+    if (m === "interested") ni++;
+    else if (m === "uninterested") nu++;
+  }
+  $("nInterested").textContent = ni;
+  $("nUninterested").textContent = nu;
+}
+
 function timeLeft(end){
   const ms = new Date(end) - Date.now();
   if (ms <= 0) return "avslutad";
@@ -87,7 +117,10 @@ function render(){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
         only = $("onlyMatched").checked, sort = $("sort").value,
         seller = $("seller").value;
+  updateMarkCounts();
   let list = cards.filter(c =>
+    // Huvudlistan döljer ointressanta; märkta vyer visar bara sina egna.
+    (view === "all" ? markOf(c) !== "uninterested" : markOf(c) === view) &&
     (!q || c.title.toLowerCase().includes(q) ||
       (c.seller || "").toLowerCase().includes(q)) &&
     (!kind || c.kind === kind) &&
@@ -104,7 +137,9 @@ function render(){
       (a.seller||"￿").localeCompare(b.seller||"￿", "sv") ||
       new Date(a.endDate)-new Date(b.endDate),
   };
-  list.sort(by[sort]);
+  // Märkta listor alltid i sluttidsordning (närmast sluttid först),
+  // oavsett vald sortering — det är bevakningslistan inför avslut.
+  list.sort(view === "all" ? by[sort] : by.end);
   const total = list.length;
   list = list.slice(0, shown);
   $("grid").innerHTML = total ? list.map(c => {
@@ -150,13 +185,20 @@ function render(){
         (c.sellerCount > 1 ? ` · ${c.sellerCount} auktioner idag` : ` · 1 auktion idag`) + `</div>`
       : "";
     const img = c.cardImage || c.thumbnail;
-    return `<article class="card">
+    const mark = markOf(c);
+    const markBadge = mark === "interested" ? '<span class="badge interested">⭐ intressant</span>'
+      : mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
+    const markBtns = `<div class="marks">
+          <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
+          <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
+        </div>`;
+    return `<article class="card${mark?" marked-"+mark:""}">
       ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
       ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge" data-end="${esc(c.endDate)}">⏳ ${timeLeft(c.endDate)}</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
+        <span class="badge" data-end="${esc(c.endDate)}">⏳ ${timeLeft(c.endDate)}</span>${markBadge}${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         ${sellerLine}
@@ -168,20 +210,47 @@ function render(){
           <div class="normal"><div class="small">Brukar säljas för</div>
           <div>${showPrice?kr(c.normalPriceSek):"–"} ${diff}</div></div>
         </div>
+        ${markBtns}
         <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Tradera ↗</a>
         <a href="${esc(c.priceChartingUrl)}" target="_blank" rel="noopener">PriceCharting ↗</a></div>
       </div></article>`;
   }).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
-    : `<div class="empty">Inga kort matchar filtret.</div>`;
+    : `<div class="empty">${view === "interested"
+        ? "Inga intressanta kort än — tryck ⭐ Intressant på ett kort så hamnar det här, i sluttidsordning."
+        : view === "uninterested"
+        ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
+        : "Inga kort matchar filtret."}</div>`;
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
   document.querySelectorAll("[data-seller]").forEach(b =>
     b.addEventListener("click", () => filterSeller(b.dataset.seller)));
+  document.querySelectorAll("[data-mark]").forEach(b =>
+    b.addEventListener("click", () => {
+      const c = cards.find(x => cardKey(x) === b.dataset.key);
+      if (c) setMark(c, b.dataset.mark);
+    }));
 }
+
+document.querySelectorAll("[data-view]").forEach(b =>
+  b.addEventListener("click", () => {
+    view = b.dataset.view; shown = PAGE;
+    document.querySelectorAll("[data-view]").forEach(x =>
+      x.classList.toggle("active", x === b));
+    render();
+  }));
 
 fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
   cards = d.cards || [];
+  // Rensa märkningar för annonser som inte längre finns i dagens data,
+  // så localStorage inte växer med gårdagens auktioner.
+  if (cards.length) {
+    const alive = new Set(cards.map(cardKey));
+    let pruned = false;
+    for (const k of Object.keys(marks))
+      if (!alive.has(k)) { delete marks[k]; pruned = true; }
+    if (pruned) saveMarks();
+  }
   fillSellers();
   $("meta").textContent =
     `${d.count} auktioner slutar ${d.date} · uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}` +
