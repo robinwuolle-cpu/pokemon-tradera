@@ -11,7 +11,7 @@ Skriver data/today.json. Utan nycklar (och utan MOCK) lämnas befintlig
 data/today.json orörd och skriptet avslutar med kod 0 + varning, så att
 sidan kan publiceras innan secrets är satta.
 """
-import json, os, re, sys, time as time_module, unicodedata, urllib.parse, urllib.request
+import json, os, re, sys, time as time_module, unicodedata, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -79,7 +79,7 @@ def http_json(url, headers=None, body=None, timeout=60):
     last, buf = None, b""
     for attempt in range(25):
         hdrs = {
-            "User-Agent": "Mozilla/5.0 (pokemon-tradera personlig prisjämförelse)",
+            "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
             "Accept": "application/json",
             **({"Content-Type": "application/json"} if data else {}),
             **(headers or {}),
@@ -92,6 +92,16 @@ def http_json(url, headers=None, body=None, timeout=60):
                 chunk = r.read()
                 buf = buf + chunk if (buf and r.status == 206) else chunk
                 return json.loads(buf.decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            # Visa API:ts feltext (t.ex. Traderas error.code/message) i loggen
+            # och retrya inte 4xx — det är validering/auth, inte nätfel.
+            detail = e.read().decode("utf-8", "replace")[:500]
+            err = RuntimeError(f"HTTP {e.code} mot {url}: {detail}")
+            err.status = e.code
+            if e.code != 429:
+                raise err from None
+            last = err
+            time_module.sleep(5)
         except Exception as e:  # tillfälliga nätfel är vanliga mot stora filer
             last = e
             partial = getattr(e, "partial", None)
@@ -105,15 +115,30 @@ def fetch_tradera(app_id, app_key):
     """Alla aktiva Pokémon-auktioner som slutar idag (svensk tid)."""
     now = datetime.now(TZ)
     day_end = datetime.combine(now.date(), time.max, TZ)
-    headers = {"X-App-Id": str(app_id), "X-App-Key": app_key}
+    # Trimma: inklistrade secrets får lätt med sig mellanslag/radbrytning,
+    # vilket ger ogiltiga headers och HTTP 400.
+    headers = {"X-App-Id": str(app_id).strip(), "X-App-Key": str(app_key).strip()}
     items, page = [], 1
+    minimal = False
     while page <= 30:
         body = {
-            "searchWords": "pokemon", "categoryId": 0, "mode": "Or",
-            "orderBy": "EndDateAscending", "itemStatus": "Active",
-            "itemType": "Auction", "itemsPerPage": 240, "pageNumber": page,
+            "searchWords": "pokemon", "categoryId": 0,
+            "orderBy": "EndDateAscending",
+            "itemsPerPage": 240, "pageNumber": page,
         }
-        res = http_json(f"{TRADERA}/search/advanced", headers, body)
+        if not minimal:
+            body.update({"itemStatus": "Active", "itemType": "Auction"})
+        try:
+            res = http_json(f"{TRADERA}/search/advanced", headers, body)
+        except RuntimeError as e:
+            # Fallback: minimal body enligt OpenAPI-schemat, filtrera
+            # auktion/aktiv på klientsidan i stället.
+            if getattr(e, "status", None) == 400 and not minimal:
+                print(f"VARNING: search/advanced 400 ({e}); provar minimal body.",
+                      file=sys.stderr)
+                minimal = True
+                continue
+            raise
         batch = res.get("items") or []
         if not batch:
             break
@@ -121,6 +146,8 @@ def fetch_tradera(app_id, app_key):
         for it in batch:
             end = parse_dt(it.get("endDate"))
             if end is None or it.get("isEnded"):
+                continue
+            if it.get("itemType") in ("PureBuyItNow", "ShopItem", "ContactOnly"):
                 continue
             if end > day_end:
                 stop = True
