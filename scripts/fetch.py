@@ -45,7 +45,7 @@ def compact(s):
     s = unicodedata.normalize("NFKD", s or "")
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = s.lower().replace("δ", "delta")
-    s = re.sub(r"\blv\.?\s*\d+", "", s)
+    s = re.sub(r"\blv\.?\s*(x|\d+)?\b", "", s)
     s = re.sub(r"\b(delta species|gold star)\b", "", s)
     return re.sub(r"[^a-z0-9]+", "", s)
 
@@ -312,8 +312,43 @@ def cm_expansion(s, cm):
     return exp if ids <= found else None
 
 
+_ALIGN_CACHE = {}
+
+
+def _aligned_product(s, local_id, cm):
+    """Produkt via sekvensjustering setordning <-> expansionsordning.
+
+    Bara när justeringen är stark (>=90 % av setet i samma ordning,
+    t.ex. Team Rocket/Wizards): då är Dark Charizard 21/82 den andra
+    Dark Charizard-produkten, inte en gissning på ID-ordning.
+    Verifierade undantag (CM_VERIFIED) går alltid före.
+    """
+    exp = cm_expansion(s, cm)
+    if not exp:
+        return None
+    key = (s["id"], exp)
+    if key not in _ALIGN_CACHE:
+        import difflib
+        prods = cm[3].get(exp, [])
+        seq = [compact(n) for _, n in s["cards"]]
+        names = [compact(p["name"].split(" [")[0]) for p in prods]
+        sm = difflib.SequenceMatcher(a=seq, b=names, autojunk=False)
+        amap, matched = {}, 0
+        for a, b, size in sm.get_matching_blocks():
+            matched += size
+            for i in range(size):
+                amap[s["cards"][a + i][0]] = prods[b + i]
+        _ALIGN_CACHE[key] = amap if seq and matched / len(seq) >= 0.9 else {}
+    return _ALIGN_CACHE[key].get(local_id)
+
+
 def product_for_card(s, local_id, name, cm):
-    """Cardmarket-produkt för ett kortnummer utan att gissa ID-ordning."""
+    """Cardmarket-produkt för ett kortnummer utan att gissa ID-ordning.
+
+    Exakt bara via: verifierat ID (CM_VERIFIED), promo-mappning per
+    kortnummer via attacker (cmProducts, build_promo_map.py), stark
+    sekvensjustering, eller unikt namn i expansionen.
+    """
     prods = [p for p in cm[3].get(cm_expansion(s, cm), [])
              if compact(p["name"].split(" [")[0]) == compact(name)]
     same = [lid for lid, n in s["cards"] if compact(n) == compact(name)]
@@ -321,7 +356,19 @@ def product_for_card(s, local_id, name, cm):
     if override:
         prod = next((p for p in prods if p["idProduct"] == override[0]), None)
         return prod, prod is not None, len(prods)
+    mapped = (s.get("cmProducts") or {}).get(local_id)
+    if mapped:
+        prod = next((p for p in cm[3].get(cm_expansion(s, cm), [])
+                     if p["idProduct"] == mapped), None)
+        if prod:
+            return prod, True, len(prods) or 1
+    aligned = _aligned_product(s, local_id, cm)
+    if aligned and compact(aligned["name"].split(" [")[0]) == compact(name):
+        return aligned, True, len(prods) or 1
     if len(prods) == 1 and len(same) == 1:
+        return prods[0], True, 1
+    if len(prods) == 1 and s.get("cmProducts") is not None:
+        # Promo-set: enda produkten med namnet i rätt expansion.
         return prods[0], True, 1
     return None, False, len(prods)
 
@@ -406,6 +453,12 @@ def match_by_number(title, cm, db):
     elif len(prods) == 1 and len(same) == 1:
         prod = prods[0]
         match["productMatch"] = "unique"
+    elif (pfc := product_for_card(s, r["localId"], r["name"], cm))[0] \
+            and pfc[1]:
+        # Promo-mappning per kortnummer (attacker) eller stark
+        # sekvensjustering: Pikachu Wizards 4/53, Dark Charizard 21/82.
+        prod = pfc[0]
+        match["productMatch"] = "verified-id"
     else:
         # ID-sortering är inte kortnummerordning (Aquapolis, Skyridge m.fl.).
         # Flera tryck med samma namn kräver en verifierad explicit koppling.

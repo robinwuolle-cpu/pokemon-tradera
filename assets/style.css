@@ -11,6 +11,13 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:
 .card img.thumb{aspect-ratio:4/3;object-fit:cover}
 .imgcredit{padding:6px 14px 0}.imgcredit a{color:#8ab8ff}
 .noimg{display:grid;place-items:center;aspect-ratio:245/342;font-size:52px;background:#262b3a}
+.imgwrap{position:relative}
+.star{position:absolute;top:8px;right:8px;z-index:2;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.55);color:transparent;font-size:26px;line-height:1;cursor:pointer;-webkit-text-stroke:2px #fff;text-stroke:2px #fff}
+.star:hover{transform:scale(1.08)}
+.star.active{color:var(--gold);-webkit-text-stroke:2px var(--gold);text-stroke:2px var(--gold)}
+.fav-notice{max-width:1200px;margin:0 auto 16px;padding:12px 20px;border:1px solid var(--gold);border-radius:12px;background:rgba(255,203,5,.12)}
+.fav-chips{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fav-chips .chip{border:1px solid var(--gold);color:var(--gold);border-radius:99px;padding:5px 12px;background:none;font:inherit;cursor:pointer}
 .body{padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
 .title{font-weight:600}.title a{color:var(--txt);text-decoration:none}.title a:hover{text-decoration:underline}
 .badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--dim);margin-right:4px}

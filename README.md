@@ -114,6 +114,17 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   eftersom webbläsaren inte kan hämta Cardmarkets prisguide direkt).
   Manuell matchning sparas i localStorage per annons-id; pris, diff
   och maxbud räknas om. Avslutade annonser visas aldrig i Alla-fliken.
+- Promo-set (Wizards/Nintendo/POP/DP/HGSS/BW/XY/SM/SWSH/SVP/MEP)
+  matchas exakt per kortnummer via attackmatchning mot Cardmarket
+  (`scripts/build_promo_map.py` -> `cmProducts` i setdb), så samma
+  namn flera gånger (Pikachu 4/53 och 27/53) får rätt produkt/pris.
+- Stjärna uppe i högra hörnet på annonsbilden: silhuett-stjärna som
+  fylls vid klick och lägger kortet som favoritsökord (localStorage).
+  Favoriter-fliken listar sökorden + matchande annonser; vid ny
+  datahämtning/laddning ger nya annonser som matchar ett sökord en
+  notis i sidan och webbläsarnotis om tillstånd getts.
+- Kryssrutan "Dölj annonser som äter upp Maxbudet" döljer annonser
+  där nuvarande bud redan överstiger maxbudet för 35 % profit.
 - Vinted har en separat flik. Se avsnittet Vinted för tillstånd och konfiguration.
 - Ingen budgivning eller sniping — sidan är bara sök/prisinsikt, enligt
   Traderas API-villkor. Sålda priser märks som Tradera-data och länkas.

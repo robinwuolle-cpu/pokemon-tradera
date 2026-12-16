@@ -267,4 +267,20 @@ check("manual index charizard", "base1|4" in idx["cards"]
 check("manual index price", idx["cards"]["base1|4"][4] is not None
       or idx["cards"]["base1|4"][5] is not None, idx["cards"]["base1|4"])
 
+# 20. Promo-mappning (cmProducts) + Dark Charizard-duplikat exakt.
+promo_set = {"id": "basep", "name": "Wizards Black Star Promos",
+             "official": 53, "cmExpansion": 1607, "cmCoverage": 0.98,
+             "cards": [["1", "Pikachu"], ["4", "Pikachu"], ["27", "Pikachu"]],
+             "cmProducts": {"4": 275423, "27": 275446}}
+promo_cm = ({}, {}, None, {1607: [
+    {"idProduct": 275420, "name": "Pikachu [Growl | Thundershock]"},
+    {"idProduct": 275423, "name": "Pikachu [Recharge | Thunderbolt]"},
+    {"idProduct": 275446, "name": "Pikachu [Thundershock | Agility]"}]})
+prod, exact, _ = fetch.product_for_card(promo_set, "4", "Pikachu", promo_cm)
+check("wizards pikachu 4 exact product", exact and prod["idProduct"] == 275423, prod)
+prod, exact, _ = fetch.product_for_card(promo_set, "27", "Pikachu", promo_cm)
+check("wizards pikachu 27 exact product", exact and prod["idProduct"] == 275446, prod)
+check("compact lvx", fetch.compact("Dialga LV.X") == "dialga"
+      and fetch.compact("Pikachu Lv.15") == "pikachu")
+
 print("Alla tester gröna.")

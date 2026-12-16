@@ -57,7 +57,7 @@ def compact(s):
     s = unicodedata.normalize("NFKD", s or "")
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = s.lower().replace("δ", "delta")
-    s = re.sub(r"\blv\.?\s*\d+", "", s)
+    s = re.sub(r"\blv\.?\s*(x|\d+)?\b", "", s)
     s = re.sub(r"\b(delta species|gold star)\b", "", s)
     return re.sub(r"[^a-z0-9]+", "", s)
 

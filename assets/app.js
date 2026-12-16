@@ -74,6 +74,67 @@ function applyAllManual(){
   for (const c of cards) applyManual(c);
   for (const c of Object.values(markedCards)) if (c) applyManual(c);
 }
+// Favoriter: stjärnan på bilden lägger kortet som sökord. Vid ny
+// datahämtning/laddning jämförs nya annonser (id som inte setts förut)
+// mot favoritsökorden; träff ger notis i sidan + webbläsarnotis om
+// tillstånd getts. Allt sparas i localStorage per enhet.
+const FAV_KEY = "pokemon-tradera-favorites-v1";
+const SEEN_KEY = "pokemon-tradera-seen-ids-v1";
+let favorites = [];
+try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { favorites = []; }
+function saveFavorites(){
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(favorites)); } catch {}
+}
+function favoriteKeyword(c){
+  const cm = c.cardmarket;
+  if (cm && cm.name) return [cm.name, cm.cardNumber, cm.setName]
+    .filter(Boolean).join(" ");
+  return c.title;
+}
+function keywordMatches(keyword, c){
+  const hay = normText([c.title, c.cardmarket?.name, c.cardmarket?.setName,
+    c.cardmarket?.cardNumber].filter(Boolean).join(" "));
+  const tokens = normText(keyword).split(" ").filter(t => t.length > 1);
+  return tokens.length && tokens.every(t => hay.split(" ").includes(t) ||
+    hay.replace(/ /g, "").includes(t));
+}
+function isFavorite(c){
+  return favorites.some(f => keywordMatches(f.keyword, c));
+}
+function toggleFavorite(c){
+  const keyword = favoriteKeyword(c);
+  const i = favorites.findIndex(f =>
+    normText(f.keyword) === normText(keyword));
+  if (i >= 0) favorites.splice(i, 1);
+  else {
+    favorites.push({keyword, addedAt: Date.now()});
+    if (window.Notification && Notification.permission === "default")
+      Notification.requestPermission().catch(() => {});
+  }
+  saveFavorites(); render();
+}
+function checkFavoriteNotifications(){
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY)); } catch {}
+  const ids = cards.map(cardKey);
+  const fresh = seen ? cards.filter(c => !seen.includes(cardKey(c))) : [];
+  try { localStorage.setItem(SEEN_KEY,
+    JSON.stringify([...new Set([...(seen || []), ...ids])].slice(-5000))); }
+  catch {}
+  if (!seen || !favorites.length) return;
+  const hits = fresh.filter(c => isFavorite(c) &&
+    new Date(c.endDate) > Date.now());
+  if (!hits.length) return;
+  const box = $("favNotice");
+  box.hidden = false;
+  box.innerHTML = `★ <strong>${hits.length} ny${hits.length > 1 ? "a" : ""} favoritannons${hits.length > 1 ? "er" : ""}:</strong> ` +
+    hits.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>`).join(" · ") +
+    ` <button type="button" id="favNoticeClose">Stäng</button>`;
+  $("favNoticeClose").addEventListener("click", () => { box.hidden = true; });
+  if (window.Notification && Notification.permission === "granted")
+    new Notification("Ny favoritannons på Tradera",
+      {body: hits.map(c => c.title).join("\n")});
+}
 // Dagens kort plus sparade märkta kort som avslutats och lämnat datan.
 // Bara avslutade tas med ur kopiorna: ett märkt kort som försvinner
 // före sluttid (borttagen annons) ska inte låtsas vara pågående.
@@ -153,6 +214,7 @@ function updateMarkCounts(){
   $("nUninterested").textContent = nu;
   $("nEnded").textContent = ne;
   $("nMismatched").textContent = nm;
+  $("nFavorites").textContent = favorites.length;
 }
 
 function timeLeft(end){
@@ -363,6 +425,7 @@ async function manualMatchPrompt(c){
 function render(){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
         only = $("onlyMatched").checked, sort = $("sort").value,
+        hideOver = $("hideOverMaxbid").checked,
         seller = $("seller").value, condition = $("condition").value;
   updateMarkCounts();
   let list = visibleCards().filter(c =>
@@ -372,6 +435,8 @@ function render(){
         new Date(c.endDate) > Date.now()
       : view === "ended" ? !!markOf(c) && new Date(c.endDate) <= Date.now()
       : view === "mismatched" ? !!(c.suspect || manualOf(c))
+      : view === "favorites" ? isFavorite(c) &&
+          new Date(c.endDate) > Date.now()
       : markOf(c) === view && new Date(c.endDate) > Date.now()) &&
     (!q || c.title.toLowerCase().includes(q) ||
       (c.seller || "").toLowerCase().includes(q)) &&
@@ -379,7 +444,10 @@ function render(){
     (!seller || sellerKey(c) === seller) &&
     (!condition || (condition === "unrated" ? !conditionOf(c)
       : conditionOf(c) === condition)) &&
-    (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)));
+    (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)) &&
+    // Dölj annonser där budet redan ätit upp maxbudet (35 % profit).
+    (!hideOver || !(c.maxBidSek != null && c.currentPriceSek != null &&
+      c.currentPriceSek > c.maxBidSek)));
   const by = {
     deal:(a,b)=>(verifiedComparison(a)?effectiveDiffPct(a)??1e9:1e9)-(verifiedComparison(b)?effectiveDiffPct(b)??1e9:1e9),
     end:(a,b)=>new Date(a.endDate)-new Date(b.endDate),
@@ -399,7 +467,13 @@ function render(){
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
   const total = list.length;
   list = list.slice(0, shown);
-  $("grid").innerHTML = total ? list.map(c => {
+  const favChips = view === "favorites"
+    ? `<div class="fav-chips"><strong>Favoritsökord:</strong> ` +
+      (favorites.length ? favorites.map((f,i) =>
+        `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
+        : "inga än — tryck på stjärnan på en annonsbild") + `</div>`
+    : "";
+  $("grid").innerHTML = favChips + (total ? list.map(c => {
     const cm = c.cardmarket;
     // Jämförelsepris/% bara vid exakt matchning, ograderat och ej flaggat.
     // Osäker/flaggad/förseglad/graderad: inget pris som ser exakt ut.
@@ -414,7 +488,7 @@ function render(){
       (cm.setName?` · ${esc(cm.setName)}`:"") + reason +
       (showPrice && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
       (showPrice && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
-      (cm.confidence==="uncertain" || (cm.candidates>1 && cm.productMatch!=="verified-id")?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"") +
+      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"") +
       (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
       (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +
       `</div>` : "";
@@ -500,12 +574,12 @@ function render(){
           <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
         </div>`;
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}"${watch?' data-watch="1"':""}>
-      ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
+      <div class="imgwrap">${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
       ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:""}</div>
+        <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         ${sellerLine}
@@ -534,7 +608,9 @@ function render(){
         ? "Inga märkta avslutade auktioner än — intressanta/ointressanta som avslutas hamnar här."
         : view === "mismatched"
         ? "Inga felmatchade kort — misstänkta felmatchningar och manuellt korrigerade kort hamnar här."
-        : "Inga kort matchar filtret."}</div>`;
+        : view === "favorites"
+        ? "Inga pågående annonser matchar dina favoritsökord just nu."
+        : "Inga kort matchar filtret."}</div>`);
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
   document.querySelectorAll("[data-seller]").forEach(b =>
@@ -554,6 +630,16 @@ function render(){
       const c = visibleCards().find(x => cardKey(x) === b.dataset.manual);
       if (c) manualMatchPrompt(c);
     }));
+  document.querySelectorAll("[data-star]").forEach(b =>
+    b.addEventListener("click", () => {
+      const c = visibleCards().find(x => cardKey(x) === b.dataset.star);
+      if (c) toggleFavorite(c);
+    }));
+  document.querySelectorAll("[data-fav-remove]").forEach(b =>
+    b.addEventListener("click", () => {
+      favorites.splice(Number(b.dataset.favRemove), 1);
+      saveFavorites(); render();
+    }));
 }
 
 document.querySelectorAll("[data-view]").forEach(b =>
@@ -569,6 +655,7 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
   finalPrices = d.finalPrices || {};
   eurSek = Number(d.eurSek) || eurSek;
   applyAllManual();
+  checkFavoriteNotifications();
   // Spara slutpriset i den märkta kopian, så det finns kvar även
   // efter att serverns slutpriscache (14 dagar) rensats.
   for (const [k, c] of Object.entries(markedCards)) {
@@ -624,5 +711,5 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
    }
   }, 1000);
 }).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
-for (const id of ["q","kind","sort","onlyMatched","seller","condition"])
+for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","seller","condition"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });
