@@ -3,6 +3,8 @@ const kr = n => n == null ? "–" : n.toLocaleString("sv-SE") + " kr";
 const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:"Lot/samling", uncertain:"Osäkert"};
 const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", name:"namn"};
 let cards = [];
+const PAGE = 60;
+let shown = PAGE;
 
 function timeLeft(end){
   const ms = new Date(end) - Date.now();
@@ -10,7 +12,7 @@ function timeLeft(end){
   const m = Math.floor(ms/60000), h = Math.floor(m/60);
   return h ? `${h} h ${m%60} min kvar` : `${m} min kvar`;
 }
-function esc(s){const d=document.createElement("div");d.textContent=s??"";return d.innerHTML}
+function esc(s){const d=document.createElement("div");d.textContent=s??"";return d.innerHTML.replace(/"/g,"&quot;")}
 // Kortbild först (TCGdex), sedan samma kort hos pokemontcg.io om TCGdex
 // bildserver ligger nere (503 vid kontroll 2026-12-16), sist Tradera-
 // thumbnail. Säljarens foto finns alltid via Tradera-länken.
@@ -54,7 +56,9 @@ function render(){
     priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
   };
   list.sort(by[sort]);
-  $("grid").innerHTML = list.length ? list.map(c => {
+  const total = list.length;
+  list = list.slice(0, shown);
+  $("grid").innerHTML = total ? list.map(c => {
     const cm = c.cardmarket;
     // Jämförelsepris/% bara vid exakt matchning, ograderat och ej flaggat.
     // Osäker/flaggad/förseglad/graderad: inget pris som ser exakt ut.
@@ -89,7 +93,7 @@ function render(){
       ${c.cardImage?`<div class="small imgcredit">Kortbild · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge">⏳ ${timeLeft(c.endDate)}</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
+        <span class="badge" data-end="${esc(c.endDate)}">⏳ ${timeLeft(c.endDate)}</span>${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         ${shipLine}
@@ -103,16 +107,23 @@ function render(){
         <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Tradera ↗</a>
         <a href="${esc(c.priceChartingUrl)}" target="_blank" rel="noopener">PriceCharting ↗</a></div>
       </div></article>`;
-  }).join("") : `<div class="empty">Inga kort matchar filtret.</div>`;
+  }).join("") + (total > list.length
+    ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
+    : `<div class="empty">Inga kort matchar filtret.</div>`;
+  const more = $("more");
+  if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
 }
 
-fetch("data/today.json", {cache:"no-store"}).then(r=>r.json()).then(d=>{
+fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
   cards = d.cards || [];
   $("meta").textContent =
     `${d.count} auktioner slutar ${d.date} · uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}` +
     ` · källa: ${d.source} · 1 € = ${Number(d.eurSek).toFixed(2)} kr (${d.eurSekSource})`;
   render();
-  setInterval(render, 60000);
-}).catch(()=>{ $("meta").textContent = "Kunde inte ladda data/today.json — har hämtningen körts?"; });
+  // Uppdatera bara tidsbadgarna — full omritning varje minut laddade om
+  // alla bilder och frös mobilen med 2000+ kort.
+  setInterval(() => document.querySelectorAll("[data-end]").forEach(el =>
+    el.textContent = "⏳ " + timeLeft(el.dataset.end)), 60000);
+}).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
 for (const id of ["q","kind","sort","onlyMatched"])
-  $(id).addEventListener("input", render);
+  $(id).addEventListener("input", () => { shown = PAGE; render(); });
