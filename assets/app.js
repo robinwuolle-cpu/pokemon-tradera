@@ -190,9 +190,10 @@ function render(){
         seller = $("seller").value, condition = $("condition").value;
   updateMarkCounts();
   let list = visibleCards().filter(c =>
-    // Huvudlistan döljer ointressanta; märkta vyer visar bara sina egna.
+    // Huvudlistan döljer ointressanta och alla avslutade (märkta
+    // avslutade syns bara i Avslutade); märkta vyer visar bara sina egna.
     (view === "all" ? markOf(c) !== "uninterested" &&
-        !(markOf(c) && new Date(c.endDate) <= Date.now())
+        new Date(c.endDate) > Date.now()
       : view === "ended" ? !!markOf(c) && new Date(c.endDate) <= Date.now()
       : markOf(c) === view && new Date(c.endDate) > Date.now()) &&
     (!q || c.title.toLowerCase().includes(q) ||
@@ -419,10 +420,10 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
   setInterval(() => {
    for (const el of document.querySelectorAll("[data-end]")) {
     const left = new Date(el.dataset.end) - Date.now();
-    // Ett märkt kort som passerar sluttid medan sidan är öppen flyttas
-    // direkt till Avslutade (visas bara där), utan omladdning.
-    if (left <= 0 && view !== "ended" &&
-        el.closest(".card.marked-interested, .card.marked-uninterested")) {
+    // Ett kort som passerar sluttid medan sidan är öppen försvinner
+    // direkt ur Alla/Intresserade/Ointressanta (märkta hamnar i
+    // Avslutade), utan omladdning.
+    if (left <= 0 && view !== "ended") {
       render(); return;
     }
     el.textContent = (left > 0 ? "⏳ " : "") + timeLeft(el.dataset.end);
