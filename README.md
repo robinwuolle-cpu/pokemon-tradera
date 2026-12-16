@@ -172,6 +172,7 @@ Offline-regressionstester: `python3 tests/test_vinted.py`.
 Produkt-ID:n i Cardmarket får inte härledas från ordningen i TCGdex (kända
 fel för Aquapolis/Skyridge). Tyranitar 40/147 och H28 är explicit kopplade
 till 275112 respektive 275071 och kontrolleras mot produktlistans namn/set.
+Pikachu ex i 30th Celebration (053, 054, 149, 150) har också individuellt verifierade ID-kopplingar. Vinted jämför med Cardmarket-priset avrundat till ören.
 Övriga dubbletter som saknar verifierad ID-koppling visas utan pris eller
 maxbud; namnmatchning ensam får aldrig ett exakt jämförelsepris. Explicit
 reverse holo använder enbart reverse-prisfälten, non-holo använder

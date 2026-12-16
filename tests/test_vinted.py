@@ -183,7 +183,7 @@ class VintedTest(unittest.TestCase):
             data=json.loads(out.read_text());c=data["cards"][0]
             self.assertEqual(data["generatedAt"],"old")
             self.assertEqual(c["cardmarket"]["idProduct"],275112)
-            self.assertEqual(c["normalPriceSek"],482)
+            self.assertEqual(c["normalPriceSek"],481.69)
             self.assertEqual(c["buyerTotalPriceSek"],850.95)
             self.assertEqual(c["buyerProtectionSek"],47.66)
             self.assertEqual(c["diffPct"],77)
@@ -209,6 +209,38 @@ class VintedTest(unittest.TestCase):
         self.assertEqual(manual["ecard2|h28"][3],275071)
         self.assertNotIn("ecard2|41",manual)
         self.assertTrue(fetch.pricecharting_url("Tyranitar 40/147 Aquapolis",db).endswith("/tyranitar-40"))
+
+    def test_30th_celebration_pikachu_ex(self):
+        # Omvänd ID-ordning med olika priser: kortnumret måste styra.
+        ids={"053":907660,"054":907661,"149":907756,"150":907757}
+        prods=[{"idProduct":pid,"name":"Pikachu ex","idExpansion":6604}
+               for pid in reversed(list(ids.values()))]
+        cm=({"pikachu ex":prods}, {907660:{"avg30":0.87},
+             907661:{"avg30":1.00},907756:{"avg30":38.11},
+             907757:{"avg30":43.59}},None,{6604:prods})
+        db=fetch.load_setdb()
+        for number,pid in ids.items():
+            title=f"Pikachu ex {number}/128 30th Celebration Holo"
+            m=fetch.match_by_number(title,cm,db)
+            self.assertEqual(m["idProduct"],pid)
+            self.assertEqual(m["confidence"],"exact")
+            self.assertEqual(m["finish"],"holo")
+            self.assertTrue(fetch.pricecharting_url(title,db).endswith("/pikachu-ex-"+str(int(number))))
+        self.assertEqual(fetch.match_by_number("Pikachu ex 054/128 30th Celebration non-holo",cm,db)["confidence"],"uncertain")
+        self.assertEqual(fetch.match_by_number("Pikachu ex 054/128 30th Celebration reverse holo",cm,db)["confidence"],"uncertain")
+        title="Karta Pokemon TCG Pikachu ex 054/128 Double Rare Holo 30th Celebration 30C EN, varumärke: Pokémon, skick: Mycket bra, 15.45 kr, 23.72 kr"
+        items=[{"id":"pikachu","title":title,"url":"https://www.vinted.se/items/123","price":15.45,"currency":"SEK"}]
+        card=v.build_cards(items,cm,11.3685,db)[0]
+        self.assertEqual(card["normalPriceSek"],11.37)
+        self.assertEqual(card["buyerTotalPriceSek"],23.72)
+        self.assertEqual(card["diffPct"],109)
+        self.assertEqual(card["cardmarket"]["idProduct"],907661)
+        # Ingen gissning om just rätt ID skulle saknas.
+        missing=({ "pikachu ex":prods[:-3]},cm[1],None,{6604:prods[:-3]})
+        self.assertEqual(fetch.match_by_number(title,missing,db)["confidence"],"uncertain")
+        set30=next(s for s in db["sets"] if s["id"]=="30th")
+        manual=fetch.build_manual_index(cm,{"sets":[set30]})["cards"]
+        self.assertEqual(manual["30th|54"][3],907661)
 
     def test_failure_retains_previous_data(self):
         with tempfile.TemporaryDirectory() as tmp:

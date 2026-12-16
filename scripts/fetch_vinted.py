@@ -461,7 +461,7 @@ def build_cards(listings, cm, rate, db):
         if kind == "ungraded" and match and match["confidence"] == "exact":
             eur = match.get("avg30Eur") or match.get("trendEur")
             if eur:
-                normal = round(eur * rate)
+                normal = round(eur * rate, 2)  # Ören spelar roll för billiga kort.
                 suspect = fetch.sanity_check(current, normal, None, None)
                 if suspect:
                     suspect = suspect.replace("budet", "priset")

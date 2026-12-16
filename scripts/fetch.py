@@ -73,7 +73,19 @@ NON_HOLO_RE = re.compile(r"\b(non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo
 CM_VERIFIED = {
     ("ecard2", "40"): (275112, "https://www.cardmarket.com/en/Pokemon/Products/Singles/Aquapolis/Tyranitar-V2-AQ40"),
     ("ecard2", "h28"): (275071, "https://www.cardmarket.com/en/Pokemon/Products/Singles/Aquapolis/Tyranitar-V1-AQH28"),
+    # 30th Celebration: individuellt verifierat nummer, inte sorteringsordning.
+    # https://pokepricelab.com/catalog/30th-celebration-pikachu-ex-053
+    # https://pokepricelab.com/catalog/30th-celebration-pikachu-ex-054
+    # https://checkpokemoncard.com/card/30th-149-pikachu-ex/
+    # https://checkpokemoncard.com/card/30th-150-pikachu-ex/
+    ("30th", "53"): (907660, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907660"),
+    ("30th", "54"): (907661, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907661"),
+    ("30th", "149"): (907756, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907756"),
+    ("30th", "150"): (907757, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907757"),
 }
+
+# Dessa fyra 30th Celebration Pikachu ex är holo i sitt standardtryck.
+CM_STANDARD_HOLO = {("30th", n) for n in ("53", "54", "149", "150")}
 
 VARIANT_RE = re.compile(r"\b(1st edition|first edition|1:a upplagan|"
                         r"första upplagan|shadowless|stamped|staff|prerelease|"
@@ -380,7 +392,7 @@ def match_by_number(title, cm, db):
     g = price.get(prod["idProduct"]) or {}
     reverse = bool(REVERSE_RE.search(title))
     non_holo = bool(NON_HOLO_RE.search(title))
-    native_holo = s["id"] in {"ecard2", "ecard3"} and lid_key(r["localId"]).startswith("h")
+    native_holo = key in CM_STANDARD_HOLO or (s["id"] in {"ecard2", "ecard3"} and lid_key(r["localId"]).startswith("h"))
     if reverse and non_holo or (native_holo and (reverse or non_holo)):
         exact = False
         match["reason"] = "Motsägande eller ej verifierad finish i annonsen"
@@ -406,6 +418,8 @@ def pricecharting_url(title, db=None):
     if r and r["set"]["id"] == "ecard2" and lid_key(r["localId"]) == "40":
         slug = "tyranitar-reverse-holo-40" if REVERSE_RE.search(title) else "tyranitar-40"
         return "https://www.pricecharting.com/game/pokemon-aquapolis/" + slug
+    if r and (r["set"]["id"], lid_key(r["localId"])) in CM_STANDARD_HOLO and r["method"] != "set+name" and not (REVERSE_RE.search(title) or NON_HOLO_RE.search(title) or VARIANT_RE.search(title) or FOREIGN_RE.search(title)):
+        return "https://www.pricecharting.com/game/pokemon-30th-celebration/pikachu-ex-" + lid_key(r["localId"])
     return "https://www.pricecharting.com/search-products?" + urllib.parse.urlencode(
         {"q": re.sub(r"\s+", " ", title)[:80], "type": "prices"})
 

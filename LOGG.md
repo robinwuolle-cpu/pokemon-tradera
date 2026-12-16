@@ -32,3 +32,8 @@
 - Vinted-körningarna 49891702246 och 49894412678 kraschade med AttributeError: fetch.pricecharting_url saknades efter senare ändringar i fetch.py.
 - Återställt PriceCharting-länk, verifierade produkt-ID:n och skydd för variant/namnmatchning. Nyare Tradera-funktioner (manuell matchning, avslutade annonser m.m.) behålls; manuellt index hoppar över oidentifierade dubbletter.
 - Nätverksfria Vinted-regressionstester körs innan automatisk hämtning. Ingen ändring av schemat, tillstånd, robots- eller pausregler.
+ 
+## 2026-12-16 – ChatGPT: Pikachu ex 30th Celebration
+- Verifierat Cardmarket ID 907660 (053), 907661 (054), 907756 (149), 907757 (150) mot PokePrice Lab, TrackMyDex, Check Pokémon Card/TCGGO. Direktlänkar till respektive PriceCharting-kort.
+- Standardtrycken är holo; motsägande reverse/non-holo får inget exakt pris. Ingen ID-ordningsgissning. Vinted använder ören även för jämförelsepriset.
+- Offline-test täcker annonsens faktiska rubrik och pris 15,45 + avgift = 23,72 kr, rätt produkt-ID, fyra varianter och manuell matchning.
