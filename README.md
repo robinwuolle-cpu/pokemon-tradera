@@ -1,7 +1,8 @@
 # Pokémonkort som går ut idag
 
 Sida som listar Pokémon-auktioner på Tradera som slutar idag (svensk tid),
-med thumbnail, rubrik, nuvarande bud, sluttid och vad kortet brukar säljas
+med riktig kortbild (TCGdex-skanning för identifierade kort, Tradera-
+thumbnail som fallback), rubrik, nuvarande bud, sluttid och vad kortet brukar säljas
 för enligt Cardmarket (trend/30-dagars snitt, EUR→SEK). Graderade kort
 (PSA/CGC/BGS/…) känns igen via Tradera-attribut och titelanalys; lot/
 samlingar markeras separat utan exakt prisjämförelse. PriceCharting finns

@@ -10,6 +10,16 @@ function timeLeft(end){
   return h ? `${h} h ${m%60} min kvar` : `${m} min kvar`;
 }
 function esc(s){const d=document.createElement("div");d.textContent=s??"";return d.innerHTML}
+// Kortbild (TCGdex) först; saknas den hos TCGdex -> Tradera-thumbnail,
+// saknas även den -> platshållare. Säljarens foto finns alltid via Tradera-länken.
+function imgFallback(img){
+  const thumb = img.dataset.thumb;
+  if (thumb && !img.dataset.triedThumb) {
+    img.dataset.triedThumb = "1"; img.src = thumb;
+    img.classList.remove("cardimg"); img.classList.add("thumb"); return;
+  }
+  img.outerHTML = `<div class="noimg">🃏</div>`;
+}
 
 function render(){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
@@ -35,8 +45,10 @@ function render(){
       (cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
       (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter)`:"") +
       `</div>` : "";
+    const img = c.cardImage || c.thumbnail;
     return `<article class="card">
-      ${c.thumbnail?`<img loading="lazy" src="${esc(c.thumbnail)}" alt="">`:`<div class="noimg">🃏</div>`}
+      ${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}
+      ${c.cardImage?`<div class="small imgcredit">Kortbild: TCGdex · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
         <span class="badge">⏳ ${timeLeft(c.endDate)}</span></div>

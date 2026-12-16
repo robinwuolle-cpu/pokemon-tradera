@@ -6,8 +6,11 @@ header{padding:20px;max-width:1200px;margin:auto}h1{margin:0 0 4px;font-size:26p
 .controls input[type=search],.controls select{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;padding:0 20px 24px;max-width:1200px;margin:auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#262b3a}
-.noimg{display:grid;place-items:center;aspect-ratio:4/3;font-size:52px;background:#262b3a}
+.card img{width:100%;background:#262b3a;display:block}
+.card img.cardimg{aspect-ratio:245/342;object-fit:contain;padding:10px}
+.card img.thumb{aspect-ratio:4/3;object-fit:cover}
+.imgcredit{padding:6px 14px 0}.imgcredit a{color:#8ab8ff}
+.noimg{display:grid;place-items:center;aspect-ratio:245/342;font-size:52px;background:#262b3a}
 .body{padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
 .title{font-weight:600}.title a{color:var(--txt);text-decoration:none}.title a:hover{text-decoration:underline}
 .badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--dim);margin-right:4px}

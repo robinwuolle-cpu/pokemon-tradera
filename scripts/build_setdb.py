@@ -79,6 +79,8 @@ def main():
     def detail(s):
         d = get_json(f"{TCGDEX}/sets/{s['id']}")
         return {"id": d["id"], "name": d["name"],
+                # serie behövs för kortbild: assets.tcgdex.net/en/{serie}/{set}/{nr}
+                "serie": (d.get("serie") or {}).get("id"),
                 "official": d["cardCount"].get("official"),
                 "total": d["cardCount"].get("total"),
                 "cards": [[c["localId"], c["name"]] for c in d.get("cards", [])]}

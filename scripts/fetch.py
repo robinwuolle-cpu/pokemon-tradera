@@ -136,6 +136,25 @@ def resolve_card(title, db):
             "method": method, "setname_matched": bool(setnamed)}
 
 
+def card_image(title, db):
+    """Riktig kortbild (TCGdex, hög upplösning) för identifierat kort.
+
+    Tradera-thumbnailen är liten/suddig; för kort som identifierats exakt
+    via nummer/set (resolve_card) visas i stället TCGdex skanning av kortet.
+    Returnerar None för oidentifierade kort/lot — då används thumbnailen.
+    Bilden kan saknas hos TCGdex för enstaka promos; sidan faller då
+    tillbaka på thumbnailen via onerror.
+    """
+    if not db:
+        return None
+    r = resolve_card(title, db)
+    if not r or not r["set"].get("serie"):
+        return None
+    lid = urllib.parse.quote(str(r["localId"]), safe="%")
+    return (f"https://assets.tcgdex.net/en/{r['set']['serie']}/"
+            f"{r['set']['id']}/{lid}/high.webp")
+
+
 def match_by_number(title, cm, db):
     """Exakt Cardmarket-produkt via kortnummer/set. None om oidentifierat."""
     if not db:
@@ -447,6 +466,8 @@ def build(items, cm=None, rate=11.0, db=None):
         cards.append({
             "id": it.get("id"), "title": title,
             "thumbnail": it.get("thumbnailLink"),
+            # Skarp kortbild för identifierade kort; thumbnail = fallback.
+            "cardImage": card_image(title, db) if kind != "lot" else None,
             "url": it.get("itemUrl") or f"https://www.tradera.com/item/{it.get('id')}",
             "currentPriceSek": current, "bidCount": it.get("bidCount"),
             "buyItNowSek": it.get("buyItNowPrice"),
