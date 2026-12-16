@@ -6512,7 +6512,15 @@
     "avg30Eur": null,
     "trendRangeEur": null,
     "idProduct": null,
-    "reason": "Verifierat produkt-ID saknas i prisguiden"
+    "reason": "Verifierat produkt-ID saknas i prisguiden",
+    "verifiedProductId": 907661,
+    "candidateProductIds": [
+     908031,
+     908032,
+     908132,
+     908133
+    ],
+    "verifiedPriceAvailable": true
    },
    "normalPriceSek": null,
    "diffPct": null,
@@ -19674,5 +19682,5 @@
    "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pok%C3%A9mon%2C+varum%C3%A4rke%3A+Pok%C3%A9mon%2C+skick%3A+Bra%2C+20.00+kr%2C+28.50+kr&type=prices"
   }
  ],
- "repricedAt": "2026-12-16T21:26:37+01:00"
+ "repricedAt": "2026-12-16T21:27:37+01:00"
 }
