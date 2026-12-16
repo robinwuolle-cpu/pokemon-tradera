@@ -19,6 +19,24 @@ function markOf(c){ return marks[cardKey(c)] || ""; }
 function saveMarks(){
   try { localStorage.setItem(MARKS_KEY, JSON.stringify(marks)); } catch {}
 }
+// Skickbetyg per annons, sparas i localStorage precis som märkningarna.
+const CONDITIONS = [
+  ["played","Played"],["light-played","Light Played"],["good","Good"],
+  ["excellent","Excellent"],["near-mint","Near Mint"],["mint","Mint"],
+];
+const CONDITION_LABEL = Object.fromEntries(CONDITIONS);
+const CONDITIONS_KEY = "pokemon-tradera-conditions-v1";
+let conditions = {};
+try { conditions = JSON.parse(localStorage.getItem(CONDITIONS_KEY)) || {}; } catch { conditions = {}; }
+function conditionOf(c){ const v = conditions[cardKey(c)]; return CONDITION_LABEL[v] ? v : ""; }
+function saveConditions(){
+  try { localStorage.setItem(CONDITIONS_KEY, JSON.stringify(conditions)); } catch {}
+}
+function setCondition(c, value){
+  const k = cardKey(c);
+  if (CONDITION_LABEL[value]) conditions[k] = value; else delete conditions[k];
+  saveConditions(); render();
+}
 function setMark(c, mark){
   const k = cardKey(c);
   if (marks[k] === mark) delete marks[k]; // klick igen = ångra märkning
@@ -126,7 +144,7 @@ function verifiedComparison(c) {
 function render(){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
         only = $("onlyMatched").checked, sort = $("sort").value,
-        seller = $("seller").value;
+        seller = $("seller").value, condition = $("condition").value;
   updateMarkCounts();
   let list = cards.filter(c =>
     // Huvudlistan döljer ointressanta; märkta vyer visar bara sina egna.
@@ -138,6 +156,8 @@ function render(){
       (c.seller || "").toLowerCase().includes(q)) &&
     (!kind || c.kind === kind) &&
     (!seller || sellerKey(c) === seller) &&
+    (!condition || (condition === "unrated" ? !conditionOf(c)
+      : conditionOf(c) === condition)) &&
     (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)));
   const by = {
     deal:(a,b)=>(verifiedComparison(a)?a.diffPct??1e9:1e9)-(verifiedComparison(b)?b.diffPct??1e9:1e9),
@@ -217,6 +237,14 @@ function render(){
     const endingSoon = watch && msLeft > 0 && msLeft <= 5 * 60 * 1000;
     const markBadge = mark === "interested" ? '<span class="badge interested">⭐ intressant</span>'
       : mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
+    const cond = conditionOf(c);
+    const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]}</span>` : "";
+    const condSelect = `<label class="condition-picker">Skick:
+          <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
+            <option value="">Ej bedömt</option>
+            ${CONDITIONS.map(([v,label]) => `<option value="${v}"${v===cond?" selected":""}>${label}</option>`).join("")}
+          </select>
+        </label>`;
     const markBtns = `<div class="marks">
           <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
           <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
@@ -227,7 +255,7 @@ function render(){
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
-        <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
+        <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?'<span class="badge suspect">⚠️ misstänkt felmatchning</span>':""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
         ${cmLine}
         ${sellerLine}
@@ -239,6 +267,7 @@ function render(){
           <div class="normal"><div class="small">Brukar säljas för</div>
           <div>${showPrice?kr(c.normalPriceSek):"–"} ${diff}</div></div>
         </div>
+        ${condSelect}
         ${markBtns}
         <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Tradera ↗</a>
         <a href="${esc(c.priceChartingUrl)}" target="_blank" rel="noopener">PriceCharting ↗</a></div>
@@ -256,6 +285,11 @@ function render(){
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
   document.querySelectorAll("[data-seller]").forEach(b =>
     b.addEventListener("click", () => filterSeller(b.dataset.seller)));
+  document.querySelectorAll("[data-condition]").forEach(sel =>
+    sel.addEventListener("change", () => {
+      const c = cards.find(x => cardKey(x) === sel.dataset.condition);
+      if (c) setCondition(c, sel.value);
+    }));
   document.querySelectorAll("[data-mark]").forEach(b =>
     b.addEventListener("click", () => {
       const c = cards.find(x => cardKey(x) === b.dataset.key);
@@ -281,6 +315,10 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
     for (const k of Object.keys(marks))
       if (!alive.has(k)) { delete marks[k]; pruned = true; }
     if (pruned) saveMarks();
+    let prunedCond = false;
+    for (const k of Object.keys(conditions))
+      if (!alive.has(k)) { delete conditions[k]; prunedCond = true; }
+    if (prunedCond) saveConditions();
   }
   fillSellers();
   $("meta").textContent =
@@ -302,5 +340,5 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
     if (badge) badge.hidden = !soon;
   }), 1000);
 }).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
-for (const id of ["q","kind","sort","onlyMatched","seller"])
+for (const id of ["q","kind","sort","onlyMatched","seller","condition"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });

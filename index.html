@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémonkort som går ut idag — Tradera vs Cardmarket</title>
-<link rel="stylesheet" href="assets/style.css?v=20261216blink2">
+<link rel="stylesheet" href="assets/style.css?v=20261216condition">
 </head>
 <body>
 <header>
@@ -28,6 +28,16 @@
       <option value="sealed">Förseglade</option>
     <option value="lot">Lot/samling</option>
     </select>
+    <select id="condition" aria-label="Filtrera på skick">
+      <option value="">Alla skick</option>
+      <option value="unrated">Ej bedömt</option>
+      <option value="played">Played</option>
+      <option value="light-played">Light Played</option>
+      <option value="good">Good</option>
+      <option value="excellent">Excellent</option>
+      <option value="near-mint">Near Mint</option>
+      <option value="mint">Mint</option>
+    </select>
     <select id="seller">
       <option value="">Alla säljare</option>
     </select>
@@ -48,9 +58,9 @@
   Cardmarket-matchning kan vara osäker när samma kortnamn finns i flera set — det markeras på kortet.
   Graderade och förseglade kort jämförs inte mot löst kortpris. Osäker matchning eller misstänkt felmatchning (bud långt från matchat pris) visas utan jämförelsepris. Graderade kort jämförs bäst via PriceCharting-länken. Ingen budgivning sker härifrån.
   Säljare visas per kort med antal auktioner idag — filtrera på en säljare eller sortera "Samma säljare" för att samla kort som kan samfraktas.
-  Märk kort som ⭐ intressant eller 🚫 ointressant — märkningarna sparas i din webbläsare (localStorage per annons). Intresserade listas separat i sluttidsordning; ointressanta döljs ur huvudlistan men kan visas och ångras under sin flik.
+  Betygsätt kortets skick (Played–Mint) på varje kort och filtrera på skick — betygen sparas i din webbläsare (localStorage per annons). Märk kort som ⭐ intressant eller 🚫 ointressant — märkningarna sparas i din webbläsare (localStorage per annons). Intresserade listas separat i sluttidsordning; ointressanta döljs ur huvudlistan men kan visas och ångras under sin flik.
   Frakt hämtas per annons från Tradera (billigaste alternativet); okänd frakt markeras som okänd. Maxbud för 35% profit visas bara vid exakt matchning: marknadspris/1,35 minus frakt — är frakten okänd visas maxbudet EXKLUSIVE FRAKT, utan fraktavdrag — före ev. försäljningsavgifter och skatt — ett förslag, ingen garanti.</p>
 </footer>
-<script src="assets/app.js?v=20261216ended2"></script>
+<script src="assets/app.js?v=20261216condition"></script>
 </body>
 </html>
