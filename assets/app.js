@@ -30,6 +30,7 @@ function render(){
     const diff = c.diffPct == null ? "" :
       `<span class="diff ${c.diffPct<0?"good":"bad"}">${c.diffPct>0?"+":""}${c.diffPct}%</span>`;
     const cmLine = cm ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
+      (cm.setName?` · ${esc(cm.setName)}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}`:"") +
       (cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
       (cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
       (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter)`:"") +

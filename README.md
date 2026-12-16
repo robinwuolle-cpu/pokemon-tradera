@@ -12,6 +12,10 @@ som länk per kort (deras API kräver betalt abonnemang).
 - `scripts/fetch.py` hämtar via Traderas officiella API v4
   (`POST /v4/search/advanced`, sorterat på sluttid) och Cardmarkets dagliga
   prisguide, och skriver `data/today.json`.
+- Kort identifieras exakt via nummer/setstorlek i titeln (t.ex. 4/102 =
+  Charizard i Base Set) mot `data/setdb.json`, som byggs av
+  `scripts/build_setdb.py` från TCGdex (set/kort) + Cardmarkets
+  produktlista (expansion per set). Kör byggskriptet när nya set släppts.
 - GitHub Actions (`.github/workflows/update.yml`) kör hämtningen var
   30:e minut och committar ny data.
 - `index.html` + `assets/` är en statisk sida för GitHub Pages som läser
@@ -41,8 +45,9 @@ python3 -m http.server 8000       # öppna http://localhost:8000
 
 ## Begränsningar
 
-- Cardmarkets produktlista saknar kortnummer/set, så samma kortnamn kan
-  matcha flera varianter. Då visas medianpris + "osäker matchning".
+- Titlar utan kortnummer (eller med variant som stamped/1st edition)
+  kan inte identifieras exakt. Då visas "osäker matchning" i stället för
+  att låtsas att priset är exakt.
 - Cardmarket-priset gäller ograderade kort (blandade skick/språk).
   För graderade kort är PriceCharting-länken rätt jämförelse.
 - Vinted ingår inte: ingen publik sök-API och villkoren förbjuder scraping.
