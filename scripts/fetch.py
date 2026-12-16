@@ -646,21 +646,24 @@ def max_bid(normal_sek, shipping_sek, fee_pct=0.0):
     """Högsta bud för exakt 35 % profit vid försäljning till marknadspris.
 
     total kostnad = bud + frakt; säljnetto = marknadspris - avgift.
-    bud = netto/1,35 - frakt. Returnerar heltal (kr, avrundat nedåt)
-    eller None om marginalen saknas.
+    bud = netto/1,35 - frakt. Okänd frakt (None) räknas som 0 och
+    maxbudet märks EXKLUSIVE FRAKT av anroparen. Returnerar heltal
+    (kr, avrundat nedåt) eller None om marginalen saknas.
     """
-    if not normal_sek or shipping_sek is None:
+    if not normal_sek:
         return None
     net = normal_sek * (1 - (fee_pct or 0) / 100)
-    bid = math.floor(net / 1.35 - shipping_sek)
+    bid = math.floor(net / 1.35 - (shipping_sek or 0))
     return bid if bid > 0 else None
 
 
 def apply_max_bid(cards, fee_pct=None):
-    """Maxbud bara vid exakt matchning, ograderat, ej flaggat, känd frakt.
+    """Maxbud bara vid exakt matchning, ograderat, ej flaggat.
 
-    Osäker/förseglat/graderat/lot/misstänkt felmatchning får aldrig ett
-    maxbud — jämförelsepriset är då inte tillförlitligt nog.
+    Känd frakt dras av; okänd frakt ger maxbud EXKLUSIVE FRAKT
+    (maxBidExclShipping=True). Osäker/förseglat/graderat/lot/
+    misstänkt felmatchning får aldrig ett maxbud — jämförelsepriset
+    är då inte tillförlitligt nog.
     """
     if fee_pct is None:
         try:
@@ -674,6 +677,8 @@ def apply_max_bid(cards, fee_pct=None):
                     and c.get("normalPriceSek"))
         c["maxBidSek"] = max_bid(c["normalPriceSek"], c.get("shippingSek"),
                                  fee_pct) if eligible else None
+        c["maxBidExclShipping"] = bool(
+            c["maxBidSek"] and c.get("shippingSek") is None)
     return cards
 
 
@@ -761,7 +766,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "shippingChecked": bool(cached.get("shippingChecked")),
             # Säljare för filter/gruppering "samma säljare" (samfrakt!).
             "seller": seller, "sellerId": seller_id, "sellerCount": None,
-            "maxBidSek": None,
+            "maxBidSek": None, "maxBidExclShipping": False,
             "suspect": suspect,
             "_categoryId": it.get("categoryId"),
             "priceChartingUrl": f"https://www.pricecharting.com/search-products?q={q}&type=prices",

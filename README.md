@@ -63,8 +63,9 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   markeras "okänd", aldrig gissad. Maxbud för exakt 35 % profit
   (marknadspris/1,35 minus frakt, före ev. försäljningsavgifter;
   `SELL_FEE_PCT` kan sättas) visas bara vid exakt matchning av
-  ograderat, ej flaggat kort med känd frakt — aldrig vid
-  osäker/förseglat/graderat.
+  ograderat, ej flaggat kort — aldrig vid osäker/förseglat/
+  graderat. Är frakten okänd visas maxbudet ändå, tydligt märkt
+  EXKLUSIVE FRAKT (utan fraktavdrag).
 - Vintage-bilder: WotC-set med 1st edition (Base/Jungle/Fossil/
   Team Rocket/Gym/Neo) visar unlimited-standardtrycket från
   CardCorpus (`data/vintage_images.json`, byggs av

@@ -125,15 +125,22 @@ function render(){
     const shipLine = `<div class="small">🚚 Frakt: ` +
       (c.shippingSek != null ? (c.shippingSek === 0 ? "gratis" : kr(c.shippingSek))
         : c.pickupOnly ? "bara avhämtning" : "okänd — se annonsen") + `</div>`;
-    // Maxbud bara vid exakt matchning + känd frakt (räknas i fetch.py).
-    // Äldre data har {low,high} (30–35 %); low är 35 %-värdet.
-    const mb = typeof c.maxBidSek === "object" && c.maxBidSek
+    // Maxbud bara vid exakt matchning, ograderat, ej flaggat (fetch.py).
+    // Äldre data har {low,high} (30–35 %); low är 35 %-värdet. Saknas
+    // maxbud i äldre data men frakten är okänd räknas det här, exkl. frakt.
+    let mb = typeof c.maxBidSek === "object" && c.maxBidSek
       ? c.maxBidSek.low : c.maxBidSek;
-    const maxBidLine = mb ? `<div class="maxbid">💡 Maxbud för 35% profit: ` +
+    const exclShip = mb ? (c.maxBidExclShipping || c.shippingSek == null)
+      : (showPrice && c.shippingSek == null && c.normalPriceSek);
+    if (!mb && exclShip) mb = Math.floor(c.normalPriceSek / 1.35);
+    const maxBidLine = mb ? `<div class="maxbid">💡 Maxbud för 35% profit` +
+        (exclShip ? ` <strong>EXKLUSIVE FRAKT</strong>` : "") + `: ` +
         `<strong>${kr(mb)}</strong>` +
         (c.currentPriceSek != null && c.currentPriceSek > mb
           ? ` <span class="diff bad">budet redan över</span>` : "") +
-        `<div class="small">marknadspris/1,35 minus frakt, före ev. försäljningsavgifter</div></div>`
+        `<div class="small">marknadspris/1,35 ${exclShip
+          ? "utan fraktavdrag — frakten är okänd, dra av den själv"
+          : "minus frakt"}, före ev. försäljningsavgifter</div></div>`
       : (showPrice && c.shippingSek != null
         ? `<div class="small">💡 Inget maxbud: frakten äter 35% marginal</div>` : "");
     const sellerLine = c.seller

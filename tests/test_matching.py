@@ -149,18 +149,21 @@ check("shipping free", fetch.parse_shipping(
 mb = fetch.max_bid(1300, 100)
 check("maxbid 35%", mb == 862, mb)
 check("maxbid fee", fetch.max_bid(1300, 100, fee_pct=10) == 766)
-check("maxbid unknown shipping", fetch.max_bid(1300, None) is None)
+check("maxbid unknown shipping excl", fetch.max_bid(1300, None) == 962)
 check("maxbid no margin", fetch.max_bid(100, 90) is None)
 
-# 14. Maxbud i build: bara exakt + ograderat + känd frakt.
+# 14. Maxbud i build: bara exakt + ograderat; okänd frakt = EXKLUSIVE FRAKT.
 it = item("Charizard 4/102 Base Set holo", bid=1000)
 it["shippingOptions"] = [{"shippingProviderId": 12, "cost": 49}]
 c = fetch.build([it], fake_cm(), 11.0, DB)[0]
 check("build shipping+maxbid", c["shippingSek"] == 49
-      and c["maxBidSek"] == int(320 * 11 / 1.35 - 49), c)
+      and c["maxBidSek"] == int(320 * 11 / 1.35 - 49)
+      and not c["maxBidExclShipping"], c)
 c = one("Charizard 4/102 Base Set holo", bid=1000)  # frakt okänd
-check("no maxbid unknown shipping",
-      c["shippingSek"] is None and c["maxBidSek"] is None)
+check("maxbid excl shipping unknown",
+      c["shippingSek"] is None
+      and c["maxBidSek"] == int(320 * 11 / 1.35)
+      and c["maxBidExclShipping"], c)
 for title in ["Förseglat Charizard 4/102 Base Set holo",
               "Charizard 4/102 Base Set holo PSA 10",
               "Pikachu holo kort",
@@ -169,6 +172,10 @@ for title in ["Förseglat Charizard 4/102 Base Set holo",
     it["shippingOptions"] = [{"shippingProviderId": 12, "cost": 49}]
     c = fetch.build([it], fake_cm(), 11.0, DB)[0]
     check(f"no maxbid: {title[:30]}", c["maxBidSek"] is None,
+          (c["kind"], c["suspect"], c["maxBidSek"]))
+    c = one(title, bid=5000, bids=10)  # frakt okänd: ändå inget maxbud
+    check(f"no maxbid excl: {title[:30]}", c["maxBidSek"] is None
+          and not c["maxBidExclShipping"],
           (c["kind"], c["suspect"], c["maxBidSek"]))
 
 # 15. Säljare: namn/id ur sökresultat + ItemResponse, antal per säljare.
