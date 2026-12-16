@@ -30,9 +30,11 @@ function updateMarkCounts(){
   const now = Date.now();
   for (const c of cards) {
     const m = markOf(c);
-    if (m === "interested") ni++;
+    const ended = new Date(c.endDate) <= now;
+    // Märkta avslutade hör hemma i Avslutade-fliken, ingen annanstans.
+    if (ended && m) ne++;
+    else if (m === "interested") ni++;
     else if (m === "uninterested") nu++;
-    if (new Date(c.endDate) <= now) ne++;
   }
   $("nInterested").textContent = ni;
   $("nUninterested").textContent = nu;
@@ -128,9 +130,10 @@ function render(){
   updateMarkCounts();
   let list = cards.filter(c =>
     // Huvudlistan döljer ointressanta; märkta vyer visar bara sina egna.
-    (view === "all" ? markOf(c) !== "uninterested"
-      : view === "ended" ? new Date(c.endDate) <= Date.now()
-      : markOf(c) === view) &&
+    (view === "all" ? markOf(c) !== "uninterested" &&
+        !(markOf(c) && new Date(c.endDate) <= Date.now())
+      : view === "ended" ? !!markOf(c) && new Date(c.endDate) <= Date.now()
+      : markOf(c) === view && new Date(c.endDate) > Date.now()) &&
     (!q || c.title.toLowerCase().includes(q) ||
       (c.seller || "").toLowerCase().includes(q)) &&
     (!kind || c.kind === kind) &&
@@ -247,7 +250,7 @@ function render(){
         : view === "uninterested"
         ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         : view === "ended"
-        ? "Inga avslutade auktioner än idag."
+        ? "Inga märkta avslutade auktioner än — intressanta/ointressanta som avslutas hamnar här."
         : "Inga kort matchar filtret."}</div>`;
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
