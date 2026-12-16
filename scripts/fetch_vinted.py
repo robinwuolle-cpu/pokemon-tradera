@@ -162,6 +162,38 @@ def choose_title(url, candidates):
                                    len(set(fetch.norm(t).split()) & words))), "html"
 
 
+# Vinteds svenska tillgänglighetstext slutar med säljarpris och visat
+# totalpris, efter strukturerad varumärkes-/skicktext. Matcha båda beloppen
+# mot det separat lästa annonspriset; använd aldrig en schablonavgift.
+_LABEL_MONEY = r"((?:€\s*)?[\d .\u00a0\u202f]+(?:,\d{1,2})?\s*(?:kr|SEK|EUR|€))"
+_LABEL_TOTAL = re.compile(r",\s*" + _LABEL_MONEY + r"\s*,\s*" + _LABEL_MONEY + r"\s*$", re.I)
+
+
+def total_from_label(title, base):
+    if not isinstance(title, str) or not re.search(r",\s*(?:varumärke|skick)\s*:", title, re.I):
+        return None
+    pair = _LABEL_TOTAL.search(title)
+    if not pair:
+        return None
+    first, total = (money(pair.group(i)) for i in (1, 2))
+    if first != base or total is None or total[1] != base[1] or total[0] < base[0]:
+        return None
+    return total
+
+
+def observed_total(item):
+    base = (item["price"], item["currency"])
+    if item.get("buyerTotalSource") == "conflict":
+        return None, "conflict"
+    explicit = money(item.get("catalogTotal"), item.get("catalogTotalCurrency"))
+    if explicit and (explicit[1] != base[1] or explicit[0] < base[0]):
+        explicit = None
+    label = total_from_label(item["title"], base)
+    if explicit and label and explicit != label:
+        return None, "conflict"
+    return (explicit, item.get("buyerTotalSource") or "catalog") if explicit else (label, "catalog-label" if label else None)
+
+
 def extract_listings(html):
     """Läs schema.org Product/Offer eller synliga produktkort i HTML.
     Ta inte priser för köparskydd som om de vore annonsens pris.
@@ -170,7 +202,7 @@ def extract_listings(html):
     doc.feed(html)
     results = {}
 
-    def add(url, title, amount):
+    def add(url, title, amount, explicit_total=None):
         url = vinted_url(url)
         if not url or not amount:
             return
@@ -184,8 +216,25 @@ def extract_listings(html):
                     "price": amount[0], "currency": amount[1]}
             if from_url:
                 item["titleSource"] = "url"
-            if key not in results or (results[key].get("titleSource") == "url" and not from_url):
+            label_total = total_from_label(title, amount)
+            if explicit_total and label_total and explicit_total != label_total:
+                item["buyerTotalSource"] = "conflict"
+            else:
+                total = explicit_total or label_total
+                if total and total[1] == amount[1] and total[0] >= amount[0]:
+                    item.update({"catalogTotal": total[0], "catalogTotalCurrency": total[1],
+                                 "buyerTotalSource": "catalog" if explicit_total else "catalog-label"})
+            previous = results.get(key)
+            if previous is None or (previous.get("titleSource") == "url" and not from_url):
                 results[key] = item
+            elif (previous["price"], previous["currency"]) == amount:
+                if item.get("buyerTotalSource") == "conflict":
+                    previous["buyerTotalSource"] = "conflict"
+                elif previous.get("buyerTotalSource") != "conflict" and item.get("catalogTotal") is not None:
+                    if previous.get("catalogTotal") not in (None, item["catalogTotal"]):
+                        previous["buyerTotalSource"] = "conflict"
+                    else:
+                        previous.update({k: item[k] for k in ("catalogTotal", "catalogTotalCurrency", "buyerTotalSource")})
 
     for node in doc.root.walk():
         if node.tag == "script" and str(node.attrs.get("type")).lower() == "application/ld+json":
@@ -229,15 +278,20 @@ def extract_listings(html):
         candidates += [n.attrs.get(k) for n in links for k in ("title", "aria-label")]
         candidates += [n.attrs.get("alt") for n in descendants if n.tag == "img"]
         title, _ = choose_title(url, candidates)
-        prices = []
+        prices, totals = [], []
         for n in descendants:
             t = str(n.attrs.get("data-testid") or "").lower()
             if re.search(r"(?:^|[-_])price(?:-text)?$", t) and not re.search(r"total|protection|fee|buyer|shipping|original|old", t):
                 amount = money(n.text())
                 if amount:
                     prices.append(amount)
+            elif re.search(r"(?:^|[-_])(?:total-price|price-with-buyer-protection|price-including-buyer-protection|price-with-fee)(?:-text)?$", t) and not re.search(r"old|original|shipping", t):
+                total = money(n.text())
+                if total:
+                    totals.append(total)
         if len(set(prices)) == 1:
-            add(url, title, prices[0])
+            total = totals[0] if len(set(totals)) == 1 else None
+            add(url, title, prices[0], total)
     return list(results.values())[:LIMIT]
 
 
@@ -393,7 +447,11 @@ def build_cards(listings, cm, rate, db):
     for item in listings:
         title = item["title"]
         kind, grade = fetch.classify({"title": title})
-        current = round(item["price"] * (rate if item["currency"] == "EUR" else 1), 2)
+        factor = rate if item["currency"] == "EUR" else 1
+        current = round(item["price"] * factor, 2)
+        total, total_source = observed_total(item)
+        buyer_total = round(total[0] * factor, 2) if total else None
+        buyer_fee = round(buyer_total - current, 2) if buyer_total is not None else None
         match = fetch.match_by_number(title, cm, db) if cm and kind != "lot" else None
         normal = diff = max_price = suspect = None
         if match and item.get("titleSource") == "url":
@@ -409,15 +467,22 @@ def build_cards(listings, cm, rate, db):
                     suspect = suspect.replace("budet", "priset")
                     normal = None
                 if normal:
-                    diff = round((current - normal) / normal * 100)
+                    # Jämför faktisk visad köparkostnad (inkl. avgift),
+                    # före okänd frakt. Okänd avgift får inte skapa fynd.
+                    if buyer_total is not None:
+                        diff = round((buyer_total - normal) / normal * 100)
                     max_price = fetch.max_bid(normal, None, float(os.environ.get("SELL_FEE_PCT") or 0))
         image, fallback, standard = fetch.card_images(title, db) if db and kind != "lot" else (None, None, False)
         cards.append({**item, "kind": kind, "grade": grade, "currentPriceSek": current,
                       "cardmarket": match, "normalPriceSek": normal, "diffPct": diff,
-                      "maxPriceExclCostsSek": max_price, "suspect": suspect,
+                      "maxPriceExclCostsSek": None, "maxTotalPriceExclShippingSek": max_price,
+                      "buyerTotalPriceSek": buyer_total, "buyerTotalSource": total_source,
+                      "catalogTotal": total[0] if total else None,
+                      "catalogTotalCurrency": total[1] if total else None,
+                      "suspect": suspect,
                       "cardImage": image, "cardImageFallback": fallback, "cardImageStandard": standard,
                       "variantNote": fetch.variant_note(title),
-                      "shippingSek": None, "buyerProtectionSek": None,
+                      "shippingSek": None, "buyerProtectionSek": buyer_fee,
                       "priceChartingUrl": fetch.pricecharting_url(title, db)})
     return sorted(cards, key=lambda c: (c["diffPct"] is None, c["diffPct"] or 0))
 
@@ -439,7 +504,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")

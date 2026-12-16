@@ -101,8 +101,10 @@ deduplicerar annons-id och jämför identifierade standardkort med befintlig
 TCGdex/Cardmarket-motor. Priser anges bara när SEK/EUR kan verifieras. Om katalogen bara visar ett
 varumärke används mer specifik bild- eller länktext. URL-rubriker märks
 separat och får inget exakt jämförelsepris.
-Frakt och köparskydd är okända tills köparen kontrollerar annonsen; därför
-är maxpris för 35 % avkastning uttryckligen exklusive båda kostnaderna.
+Vinteds verifierade katalogtotal (säljarpris + köparskydd) visas som huvudpris.
+Katalogens två prisbelopp måste stämma med det separat lästa annonspriset;
+ingen avgift uppskattas. Vid okänd avgift visas säljarpriset utan rabattprocent.
+Frakt är okänd. Maxpris för 35 % avkastning inkluderar köparskydd men är före frakt.
 Graderade, förseglade, varianter och osäkert matchade kort får inget exakt
 jämförelsepris. Den hämtar inte användarnamn eller säljarfoton.
 
@@ -150,5 +152,5 @@ maxbud; namnmatchning ensam får aldrig ett exakt jämförelsepris. Explicit
 reverse holo använder enbart reverse-prisfälten, non-holo använder
 standardpriset. PriceCharting kan visa andra värden eftersom prisguiden
 använder andra marknader, skick och försäljningsdata.
-Vid ändring av den gemensamma matchningsmotorn prisomräknar Vinted sparade
+Vid ändring av matchningsmotorn eller Vinted-skriptet (utan ändrad konfig) prisomräknar Vinted sparade
 annonser utan nya kataloganrop och bevarar ursprunglig hämtningstid.

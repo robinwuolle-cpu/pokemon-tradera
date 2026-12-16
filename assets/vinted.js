@@ -25,6 +25,7 @@
   };
   let cards = [], shown = 60;
   const isMatched = c => c.kind === "ungraded" && c.cardmarket?.confidence === "exact" && Number.isInteger(c.cardmarket.idProduct) && (c.cardmarket.candidates === 1 || c.cardmarket.productMatch === "verified-id") && !c.suspect && Number.isFinite(c.normalPriceSek);
+  const hasBuyerTotal = c => Number.isFinite(c.buyerTotalPriceSek) && c.buyerTotalPriceSek >= c.currentPriceSek;
   const priceHost = ["www.pricecharting.com"];
   const vintedHosts = ["www.vinted.se","vinted.se"];
   const imageHosts = ["assets.tcgdex.net", "images.pokemontcg.io", "cardcorpus.com", "www.cardcorpus.com", "assets.cardcorpus.com", "cdn.cardcorpus.com", "img.cardcorpus.com", "raw.githubusercontent.com"];
@@ -65,18 +66,19 @@
         (cm.confidence !== "exact" || (cm.candidates > 1 && cm.productMatch !== "verified-id") ? " · Osäker matchning" : "") +
         (cm.reason ? " · " + cm.reason : "")));
     }
-    body.append(make("div","small","🚚 Frakt: okänd · Köparskydd: okänt – se annonsen"));
-    if (isMatched(c) && Number.isFinite(c.maxPriceExclCostsSek)) {
-      const max = make("div","maxbid","💡 Maxpris för 35% avkastning: " + format(c.maxPriceExclCostsSek));
-      max.append(make("div","small","EXKLUSIVE frakt och köparskydd. Dra av båda kostnaderna. Före ev. försäljningsavgifter."));
+    body.append(make("div","small","🚚 Frakt: okänd – se annonsen"));
+    if (hasBuyerTotal(c)) body.append(make("div","small","Annonspris: " + format(c.currentPriceSek) + " · Vinted-avgift: " + format(c.buyerProtectionSek)));
+    if (isMatched(c) && Number.isFinite(c.maxTotalPriceExclShippingSek)) {
+      const max = make("div","maxbid","💡 Maxpris inkl. Vinted-avgift för 35% avkastning: " + format(c.maxTotalPriceExclShippingSek));
+      max.append(make("div","small","Exklusive frakt. Dra av fraktkostnaden. Före ev. försäljningsavgifter."));
       body.append(max);
     }
     const prices = make("div","prices"), now = make("div"), normal = make("div","normal");
-    now.append(make("div","small","Annonspris"),make("div","now",format(c.currentPriceSek)));
-    if (c.currency === "EUR") now.append(make("div","small",format(c.price,"EUR")));
+    now.append(make("div","small",hasBuyerTotal(c) ? "Vinted inkl. avgift" : "Annonspris (avgift okänd)"),make("div","now",format(hasBuyerTotal(c) ? c.buyerTotalPriceSek : c.currentPriceSek)));
+    if (c.currency === "EUR") now.append(make("div","small",format(hasBuyerTotal(c) ? c.catalogTotal : c.price,"EUR")));
     normal.append(make("div","small","Cardmarket"));
     const ref = make("div","",isMatched(c) ? format(c.normalPriceSek) : "–");
-    if (isMatched(c) && Number.isFinite(c.diffPct)) {
+    if (hasBuyerTotal(c) && isMatched(c) && Number.isFinite(c.diffPct)) {
       ref.append(document.createTextNode(" "),make("span","diff " + (c.diffPct < 0 ? "good" : "bad"),(c.diffPct>0?"+":"") + c.diffPct + "%"));
     }
     normal.append(ref); prices.append(now,normal); body.append(prices);
@@ -90,8 +92,9 @@
     const q = $("q").value.trim().toLocaleLowerCase("sv-SE"), kind = $("kind").value, only = $("onlyMatched").checked;
     const rows = cards.filter(c => (!q || c.title.toLocaleLowerCase("sv-SE").includes(q)) &&
       (!kind || c.kind===kind) && (!only || isMatched(c)));
-    const sorts = {deal:(a,b)=>(isMatched(a) ? a.diffPct ?? Infinity : Infinity)-(isMatched(b) ? b.diffPct ?? Infinity : Infinity),
-      priceAsc:(a,b)=>a.currentPriceSek-b.currentPriceSek, priceDesc:(a,b)=>b.currentPriceSek-a.currentPriceSek};
+    const sorts = {deal:(a,b)=>(isMatched(a) && hasBuyerTotal(a) ? a.diffPct ?? Infinity : Infinity)-(isMatched(b) && hasBuyerTotal(b) ? b.diffPct ?? Infinity : Infinity),
+      priceAsc:(a,b)=>(hasBuyerTotal(a)?a.buyerTotalPriceSek:Infinity)-(hasBuyerTotal(b)?b.buyerTotalPriceSek:Infinity),
+      priceDesc:(a,b)=>(hasBuyerTotal(b)?b.buyerTotalPriceSek:-Infinity)-(hasBuyerTotal(a)?a.buyerTotalPriceSek:-Infinity)};
     rows.sort(sorts[$("sort").value] || sorts.deal);
     const grid = $("grid");
     grid.replaceChildren();

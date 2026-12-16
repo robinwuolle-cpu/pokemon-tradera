@@ -55,7 +55,7 @@ jobs:
           VINTED_SCRAPING_AUTHORIZED: "1"
         continue-on-error: true
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && git diff HEAD^ HEAD --name-only | grep -qx 'scripts/fetch.py'; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && git diff HEAD^ HEAD --name-only | grep -Eq '^scripts/(fetch|fetch_vinted)\.py$' && ! git diff HEAD^ HEAD --name-only | grep -qx 'config/vinted.json'; then
             python3 scripts/fetch_vinted.py --reprice-existing
           else
             python3 scripts/fetch_vinted.py

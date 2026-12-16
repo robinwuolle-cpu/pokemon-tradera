@@ -22,3 +22,8 @@
 - Tyranitar Aquapolis 40/147 var felkopplat till holo H28 (id 275071). Rätt standard-ID är 275112; H28 är 275071. Källa: Cardmarkets variantsidor och tcgdex/cards-database#2325.
 - Gemensam matchning gissar inte längre produkt från ID-ordning; overifierade dubbletter och enbart namn visar inget jämförelsepris. Non-holo/reverse skiljs åt.
 - Direktlänk till PriceCharting 40/147. Vinted-prisomräkning av befintlig snapshot sker utan nya Vinted-anrop vid motorändring. UI döljer gamla overifierade priser tills data uppdaterats.
+
+## 2026-12-16 – ChatGPT: Vinteds katalogpris inklusive köparskydd
+- Katalogens två belopp verifieras mot separat säljarpris; inkl. köparskydd visas som huvudpris. Ingen schablonavgift, frakt fortsatt okänd.
+- Rabatt och sortering baseras på verifierad katalogtotal; okänd avgift ger ingen rabattprocent. Maxpriset inkluderar avgift men inte frakt.
+- Vinted-snapshot prisomräknas automatiskt vid kodändring utan extra kataloganrop. 14 Vinted-tester, befintliga matchningstester och JS-syntaxkontroll passerar.

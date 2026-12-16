@@ -24,6 +24,16 @@ class VintedTest(unittest.TestCase):
             self.assertIsNone(v.money(raw))
         self.assertIsNone(v.money(12, None))
 
+    def test_catalog_fee(self):
+        title = "Tyranitar 40/147, varumärke: Pokémon, skick: Bra, 803,29 kr, 850,95 kr"
+        self.assertEqual(v.total_from_label(title, (803.29, "SEK")), (850.95, "SEK"))
+        self.assertIsNone(v.total_from_label(title, (800, "SEK")))
+        self.assertIsNone(v.total_from_label("Tyranitar 40/147, 803,29 kr, 850,95 kr", (803.29, "SEK")))
+        item = {"id":"1","title":title,"url":"https://www.vinted.se/items/1","price":803.29,"currency":"SEK"}
+        self.assertEqual(v.observed_total(item), ((850.95, "SEK"), "catalog-label"))
+        self.assertEqual(v.observed_total({**item,"catalogTotal":860,"catalogTotalCurrency":"SEK"}), (None,"conflict"))
+        self.assertIsNone(v.observed_total({**item,"title":"Tyranitar 40/147"})[0])
+
     def test_grid_listings(self):
         html = """
         <div data-testid="grid-item">
@@ -142,7 +152,7 @@ class VintedTest(unittest.TestCase):
         cm = ({"charizard":[product]}, {1:{"avg30":100}}, None, {1523:[product]})
         db = fetch.load_setdb()
         items = [{"id":"1","title":"Charizard 4/102","url":"https://www.vinted.se/items/1",
-                  "price":20.0,"currency":"EUR"},
+                  "price":20.0,"currency":"EUR","catalogTotal":22,"catalogTotalCurrency":"EUR"},
                  {"id":"2","title":"Charizard 4/102 PSA 10","url":"https://www.vinted.se/items/2",
                   "price":100.0,"currency":"SEK"},
                  {"id":"3","title":"Charizard 1st edition 4/102","url":"https://www.vinted.se/items/3",
@@ -150,10 +160,11 @@ class VintedTest(unittest.TestCase):
         cards = {c["id"]:c for c in v.build_cards(items,cm,11,db)}
         self.assertEqual(cards["1"]["currentPriceSek"],220)
         self.assertEqual(cards["1"]["normalPriceSek"],1100)
-        self.assertEqual(cards["1"]["diffPct"],-80)
-        self.assertEqual(cards["1"]["maxPriceExclCostsSek"],814)
+        self.assertEqual(cards["1"]["diffPct"],-78)
+        self.assertEqual(cards["1"]["buyerTotalPriceSek"],242)
+        self.assertEqual(cards["1"]["maxTotalPriceExclShippingSek"],814)
         self.assertIsNone(cards["1"]["shippingSek"])
-        self.assertIsNone(cards["1"]["buyerProtectionSek"])
+        self.assertEqual(cards["1"]["buyerProtectionSek"],22)
         for id in ["2","3"]:
             self.assertIsNone(cards[id]["normalPriceSek"])
             self.assertIsNone(cards[id]["maxPriceExclCostsSek"])
@@ -165,7 +176,7 @@ class VintedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)/"data.json"
             v.write_data(out, {"status":"ok","generatedAt":"old","eurSek":11,
-                              "cards":[{"id":"123","title":"Tyranitar 40/147 Aquapolis","url":"https://www.vinted.se/items/123","price":803.29,"currency":"SEK","normalPriceSek":8102}]})
+                              "cards":[{"id":"123","title":"Tyranitar 40/147 Aquapolis, varumärke: Pokémon, skick: Bra, 803.29 kr, 850.95 kr","url":"https://www.vinted.se/items/123","price":803.29,"currency":"SEK","normalPriceSek":8102}]})
             with patch.object(v.fetch,"fetch_cardmarket",return_value=cm), patch.object(v,"fetch_pages") as get:
                 self.assertEqual(v.reprice_existing(out),0)
                 get.assert_not_called()
@@ -173,7 +184,9 @@ class VintedTest(unittest.TestCase):
             self.assertEqual(data["generatedAt"],"old")
             self.assertEqual(c["cardmarket"]["idProduct"],275112)
             self.assertEqual(c["normalPriceSek"],482)
-            self.assertGreater(c["diffPct"],0)
+            self.assertEqual(c["buyerTotalPriceSek"],850.95)
+            self.assertEqual(c["buyerProtectionSek"],47.66)
+            self.assertEqual(c["diffPct"],77)
             self.assertTrue(c["priceChartingUrl"].endswith("/tyranitar-40"))
 
     def test_failure_retains_previous_data(self):
