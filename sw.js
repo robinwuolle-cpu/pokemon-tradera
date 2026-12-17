@@ -2,7 +2,7 @@
 // alltid färskt från nätet — cacha aldrig priser/bud.
 // OBS: riktig push med stängd app kräver en push-server; den här
 // workern visar notiser som sidan själv triggar medan den är öppen.
-const CACHE = "pokemon-tradera-v4";
+const CACHE = "pokemon-tradera-v5";
 const SHELL = ["index.html", "vinted.html", "assets/style.css",
   "assets/app.js", "assets/vinted.js", "assets/icon.svg?v=20261217pokeball2",
   "assets/icon-maskable.svg?v=20261217pokeball2", "assets/favicon.svg?v=20261217pokeball2",
@@ -30,8 +30,11 @@ self.addEventListener("fetch", e => {
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "index.html";
   e.waitUntil(clients.matchAll({type: "window"}).then(list => {
+    // Annonslänk (Tradera) öppnas direkt; annars fokusera appen.
+    if (/^https?:/.test(url)) return clients.openWindow(url);
     for (const client of list) if ("focus" in client) return client.focus();
-    return clients.openWindow("index.html");
+    return clients.openWindow(url);
   }));
 });

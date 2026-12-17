@@ -285,20 +285,31 @@ async function syncDialog(){
 const NOTIFIED_KEY = "pokemon-tradera-notified-v1";
 let notified = {};
 try { notified = JSON.parse(localStorage.getItem(NOTIFIED_KEY)) || {}; } catch {}
-function notifyOnce(key, title, body){
-  if (notified[key]) return;
-  notified[key] = Date.now();
+function notifyOnce(key, title, body, url){
+  // notified[key]: tal = gammalt format (visad+skickad), objekt =
+  // {page:ts} visad i sidan, {page:ts, phone:ts} även mobilnotis.
+  // Saknas notistillstånd bränns inte nyckeln: ges tillstånd inom
+  // 5-minutersfönstret skickas mobilnotisen vid nästa kontroll.
+  const prev = notified[key];
+  if (typeof prev === "number" || (prev && prev.phone)) return;
+  const entry = (prev && typeof prev === "object") ? prev : {};
+  if (!entry.page) { showNotice(title, body); entry.page = Date.now(); }
+  if (window.Notification && Notification.permission === "granted") {
+    entry.phone = Date.now();
+    const opts = {body, tag:key, renotify:true,
+      icon:"assets/icon-192.png?v=20261217pokeball2",
+      badge:"assets/icon-192.png?v=20261217pokeball2",
+      data:{url: url || "index.html"}};
+    if (navigator.serviceWorker && navigator.serviceWorker.ready)
+      navigator.serviceWorker.ready.then(reg =>
+        reg.showNotification(title, opts)).catch(() => {});
+    else try { new Notification(title, opts); } catch {}
+  }
+  notified[key] = entry;
   const keys = Object.keys(notified);
   if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500))
     delete notified[k];
   try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified)); } catch {}
-  showNotice(title, body);
-  if (window.Notification && Notification.permission === "granted") {
-    if (navigator.serviceWorker && navigator.serviceWorker.ready)
-      navigator.serviceWorker.ready.then(reg =>
-        reg.showNotification(title, {body, icon:"assets/icon.svg"})).catch(() => {});
-    else try { new Notification(title, {body}); } catch {}
-  }
 }
 function showNotice(title, body){
   const box = $("favNotice");
@@ -333,10 +344,16 @@ function checkEndingSoonNotifications(){
     if (markOf(c) !== "interested") continue;
     const left = new Date(c.endDate) - now;
     if (left > 0 && left <= 5 * 60 * 1000)
-      notifyOnce("soon:" + cardKey(c), "⏳ Slutar snart",
-        `${c.title} — ${timeLeft(c.endDate)}, bud ${kr(c.currentPriceSek)}`);
+      notifyOnce("soon:" + cardKey(c), "⏳ 5 minuter kvar",
+        `${c.title} — ${timeLeft(c.endDate)}, bud ${kr(c.currentPriceSek)}`,
+        c.url);
   }
 }
+// iOS pausar timers i bakgrunden: kontrollera direkt när appen
+// kommer tillbaka i förgrunden, så 5-minutersnotisen inte missas.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkEndingSoonNotifications();
+});
 // Budhistorik-rad för intressanta: rör sig budet eller står det still?
 function bidHistoryLine(c){
   const hist = (c.bidHistory || []).filter(p => p && p.priceSek != null);
