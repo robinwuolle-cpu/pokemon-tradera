@@ -263,7 +263,7 @@
     const k=cardKey(c);
     if(marks[k]===mark){delete marks[k];delete markedCards[k];}
     else{marks[k]=mark;markedCards[k]=c;}
-    save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);shown=PAGE;render();
+    save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);render(k);
   }
   function updateCounts(){
     let ni=0,nu=0,nm=0;
@@ -273,7 +273,25 @@
     $("nInterested").textContent=ni;$("nUninterested").textContent=nu;
     $("nMismatched").textContent=nm;$("nFavorites").textContent=favorites.length;
   }
-  function render(){
+  function captureAnchor(keepKey){
+    if(window.scrollY<10)return null;
+    const cards=[...document.querySelectorAll("#grid article.card[data-key]")];
+    const ki=keepKey?cards.findIndex(c=>c.dataset.key===keepKey):-1;
+    if(ki>=0)return{keys:cards.slice(ki,ki+6).map(c=>c.dataset.key),
+      top:cards[ki].getBoundingClientRect().top};
+    for(let i=0;i<cards.length;i++){const r=cards[i].getBoundingClientRect();
+      if(r.bottom>90)return{keys:cards.slice(i,i+6).map(c=>c.dataset.key),top:r.top};}
+    return null;
+  }
+  function restoreAnchor(a){
+    if(!a)return;
+    for(const k of a.keys){
+      const el=document.querySelector(`#grid article.card[data-key="${CSS.escape(k)}"]`);
+      if(el){window.scrollBy(0,el.getBoundingClientRect().top-a.top);return;}
+    }
+  }
+  function render(keepKey){
+    const anchor=captureAnchor(keepKey);
     const q=$("q").value.toLowerCase(),kind=$("kind").value,only=$("onlyMatched").checked,
       sort=$("sort").value,hideOver=$("hideOverMaxbid").checked,
       seller=$("seller").value,condition=$("condition").value;
@@ -338,7 +356,7 @@
       const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
       const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts),
         sellerImg=sellerImageUrl(c.sellerImage);
-      return `<article class="card${mark?" marked-"+mark:""}">
+      return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
         <div class="imgwrap">${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-seller="${esc(sellerImg||"")}" data-url="${esc(c.url)}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:sellerImg?`<img loading="lazy" class="cardimg sellerimg" src="${esc(sellerImg)}" data-seller="" onerror="imgFallbackVinted(this)" alt="${esc(c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
         ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}">säljarens foto på Vinted ↗</a></div>`:sellerImg?`<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(c.url)}">öppna annonsen ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
@@ -370,12 +388,13 @@
         :view==="favorites"?"Inga annonser matchar dina favoritsökord just nu."
         :cards.length?"Inga kort matchar filtret.":"Inga Vinted-annonser har hämtats ännu."}</div>`);
     const more=$("more"); if(more)more.addEventListener("click",()=>{shown+=PAGE;render();});
+    restoreAnchor(anchor);
     const find=k=>visibleCards().find(x=>cardKey(x)===k);
     document.querySelectorAll("[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));
     document.querySelectorAll("[data-condition]").forEach(sel=>sel.addEventListener("change",()=>{
       const c=find(sel.dataset.condition); if(!c)return;
       if(CONDITION_LABEL[sel.value])conditions[cardKey(c)]=sel.value; else delete conditions[cardKey(c)];
-      save(CONDITIONS_KEY,conditions); render();}));
+      save(CONDITIONS_KEY,conditions); render(cardKey(c));}));
     document.querySelectorAll("[data-mark]").forEach(b=>b.addEventListener("click",()=>{
       const c=find(b.dataset.key); if(c)setMark(c,b.dataset.mark);}));
     document.querySelectorAll("[data-manual]").forEach(b=>b.addEventListener("click",()=>{

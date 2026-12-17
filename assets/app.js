@@ -444,7 +444,7 @@ function saveConditions(){
 function setCondition(c, value){
   const k = cardKey(c);
   if (CONDITION_LABEL[value]) conditions[k] = value; else delete conditions[k];
-  saveConditions(); render();
+  saveConditions(); render(k);
 }
 function setMark(c, mark){
   const k = cardKey(c);
@@ -457,7 +457,7 @@ function setMark(c, mark){
         Notification.permission === "default")
       Notification.requestPermission().catch(() => {});
   }
-  saveMarks(); shown = PAGE; render();
+  saveMarks(); render(k);
 }
 function updateMarkCounts(){
   let ni = 0, nu = 0, ne = 0, nm = 0;
@@ -750,7 +750,29 @@ async function manualMatchPrompt(c){
   if (markedCards[key]) { markedCards[key] = c; saveMarks(); }
   render();
 }
-function render(){
+// Scroll-bevarande: omritning (skick/märkning) ska inte flytta vyn.
+// Fånga översta synliga kortet + dess läge före omritning, återställ efter.
+function captureAnchor(keepKey){
+  if (window.scrollY < 10) return null;
+  const cards=[...document.querySelectorAll("#grid article.card[data-key]")];
+  const ki = keepKey ? cards.findIndex(c=>c.dataset.key===keepKey) : -1;
+  if (ki >= 0) return {keys:cards.slice(ki,ki+6).map(c=>c.dataset.key),
+    top:cards[ki].getBoundingClientRect().top};
+  for (let i=0;i<cards.length;i++){
+    const r=cards[i].getBoundingClientRect();
+    if (r.bottom > 90) return {keys:cards.slice(i,i+6).map(c=>c.dataset.key), top:r.top};
+  }
+  return null;
+}
+function restoreAnchor(a){
+  if (!a) return;
+  for (const k of a.keys){
+    const el=document.querySelector(`#grid article.card[data-key="${CSS.escape(k)}"]`);
+    if (el){ window.scrollBy(0, el.getBoundingClientRect().top - a.top); return; }
+  }
+}
+function render(keepKey){
+  const anchor = captureAnchor(keepKey);
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
         only = $("onlyMatched").checked, sort = $("sort").value,
         hideOver = $("hideOverMaxbid").checked,
@@ -924,7 +946,7 @@ function render(){
           <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
           <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
         </div>`;
-    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}"${watch?' data-watch="1"':""}>
+    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}>
       <div class="imgwrap">${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
       ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(listingUrl(c))}">säljarens foto på Tradera ↗</a></div>`:""}
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
@@ -957,6 +979,7 @@ function render(){
         : "Inga kort matchar filtret."}</div>`);
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
+  restoreAnchor(anchor);
   document.querySelectorAll("[data-seller]").forEach(b =>
     b.addEventListener("click", () => filterSeller(b.dataset.seller)));
   document.querySelectorAll("[data-condition]").forEach(sel =>

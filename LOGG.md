@@ -121,3 +121,7 @@
 
 ## 2026-12-18 – Muse: viskningsfix (sammansatt index saknades)
 - Svep efter chattfixen: viskningsfrågan kombinerade `array-contains` på participants med `orderBy("ts")` — det kräver ett sammansatt Firestore-index som inte finns i poketradera-projektet, så första viskningen skulle nekas (failed-precondition). Fix: sorteringen borttagen ur frågan, viskningar sorteras i klienten (senaste 200 i paret). Cache-bust `?v=20261218viska`, service worker-cache v18.
+
+## 2026-12-18 – Muse: scroll-bevarande vid skick/märkning
+- Robin: vid ändrat skickbetyg scrollade annonsen iväg och han hamnade på annat kort. Orsaker: hela listan ritas om (och sorteringen kan flytta kortet när skickpriset ändras), och märkning nollställde pagineringen (`shown = PAGE`) så listan krympte under scrollpositionen.
+- Fix på Tradera + Vinted: korten har `data-key`, render fångar det ändrade kortets läge före omritning och återställer scroll så samma kort ligger kvar på samma plats (försvinner kortet, t.ex. 🚫 i huvudlistan, ankras nästa kort). Pagineringen nollställs inte längre vid märkning. Cache-bust `?v=20261218scroll`, service worker-cache v19.
