@@ -8,5 +8,6 @@ window.POKETRADERA_FIREBASE_CONFIG = {
   projectId: "poketradera",
   storageBucket: "poketradera.firebasestorage.app",
   messagingSenderId: "243650513063",
-  appId: "1:243650513063:web:419a1cf4effcd915027382"
+  appId: "1:243650513063:web:419a1cf4effcd915027382",
+  googleClientId: "243650513063-rqvit6mk609p70dh120jlfhmhsqb7dci.apps.googleusercontent.com"
 };
