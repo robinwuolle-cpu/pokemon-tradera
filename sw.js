@@ -2,10 +2,12 @@
 // alltid färskt från nätet — cacha aldrig priser/bud.
 // OBS: riktig push med stängd app kräver en push-server; den här
 // workern visar notiser som sidan själv triggar medan den är öppen.
-const CACHE = "pokemon-tradera-v2";
+const CACHE = "pokemon-tradera-v3";
 const SHELL = ["index.html", "vinted.html", "assets/style.css",
   "assets/app.js", "assets/vinted.js", "assets/icon.svg",
   "assets/icon-maskable.svg", "assets/favicon.svg",
+  "assets/apple-touch-icon.png", "assets/icon-192.png",
+  "assets/icon-512.png", "assets/icon-maskable-512.png",
   "manifest.webmanifest"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))
