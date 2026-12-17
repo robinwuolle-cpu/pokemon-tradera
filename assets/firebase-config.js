@@ -3,7 +3,7 @@
 // Webb-configen är projektets publika identifierare (ingen hemlig
 // nyckel); åtkomsten styrs av firestore.rules.
 window.POKETRADERA_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyDq6t9cO9i2x0n7x2QhGqB7a1rQk9vJmZs",
+  apiKey: "AIzaSyBxL-NIVoZ-hBdqT4v85REJLxvDIyK-cZk",
   authDomain: "poketradera.firebaseapp.com",
   projectId: "poketradera",
   storageBucket: "poketradera.firebasestorage.app",
