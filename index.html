@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PokéTradera">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="assets/style.css?v=20261217sticky">
+<link rel="stylesheet" href="assets/style.css?v=20261217authchat">
 </head>
 <body>
 <nav class="market-tabs" aria-label="Marknadsplats">
@@ -76,5 +76,7 @@ document.getElementById("syncBtn").addEventListener("click", () => syncDialog())
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js?v=20261217session").catch(() => {});
 </script>
+<script src="assets/firebase-config.js?v=20261217authchat"></script>
+<script type="module" src="assets/auth-chat.js?v=20261217authchat"></script>
 </body>
 </html>

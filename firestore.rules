@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// PokéTradera (eget Firebase-projekt): Google-inloggning krävs för
+// allt. Allmän chatt läses/skrivs av inloggade; viskningar bara av
+// de två deltagarna. Ingen kan skriva i någon annans namn, ändra
+// eller radera andras meddelanden, eller läsa användarlistan
+// utloggad. Klistra in i Firebase-konsolen: Firestore Database →
+// Rules → ersätt allt → Publish (se FIREBASE-SETUP.md).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function validText() {
+      return request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500;
+    }
+
+    // Användarposter för viska-listan: inloggade läser, var och en
+    // skriver bara sin egen post.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'lastSeen'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100;
+      allow delete: if false;
+    }
+
+    // Allmän chatt.
+    match /chatMessages/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'ts'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100
+        && validText()
+        && request.resource.data.ts == request.time;
+      allow update, delete: if false;
+    }
+
+    // Viskningar: bara avsändare + mottagare läser; bara avsändaren
+    // skapar, och participants måste vara exakt de två.
+    match /whispers/{id} {
+      allow read: if signedIn()
+        && request.auth.uid in resource.data.participants;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ['fromUid', 'fromName', 'toUid', 'toName', 'participants', 'text', 'ts'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.toUid in request.resource.data.participants
+        && validText()
+        && request.resource.data.ts == request.time;
+      allow update, delete: if false;
+    }
+
+    // Allt annat stängt.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
