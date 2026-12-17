@@ -69,12 +69,12 @@
 </header>
 <div id="favNotice" class="fav-notice" hidden></div>
 <main id="grid"></main>
-<script src="assets/app.js?v=20261217sticky"></script>
+<script src="assets/app.js?v=20261217session"></script>
 <script src="assets/scroll-arrows.js?v=20261217scroll"></script>
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261217sticky").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261217session").catch(() => {});
 </script>
 </body>
 </html>

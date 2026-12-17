@@ -496,6 +496,18 @@ def match_by_number(title, cm, db):
     return match
 
 
+def https_url(url):
+    """Tradera-API:t ger http://-länkar. Normalisera till https så
+    annonsen öppnas direkt på https-domänen där inloggningscookien
+    ligger, utan http->https-redirect i PWA:ns in-app-vy."""
+    if not url:
+        return None
+    u = urllib.parse.urlparse(str(url))
+    if u.scheme == "http" and u.hostname and u.hostname.endswith("tradera.com"):
+        return urllib.parse.urlunparse(u._replace(scheme="https"))
+    return str(url)
+
+
 def pricecharting_url(title, db=None):
     r = resolve_card(title, db) if db else None
     if r and r["set"]["id"] == "ecard2" and lid_key(r["localId"]) == "40":
@@ -938,7 +950,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "cardImage": img, "cardImageFallback": img_fallback,
             "cardImageStandard": img_standard,
             "variantNote": variant_note(title),
-            "url": it.get("itemUrl") or f"https://www.tradera.com/item/{it.get('id')}",
+            "url": https_url(it.get("itemUrl")) or f"https://www.tradera.com/item/{it.get('id')}",
             "currentPriceSek": current, "bidCount": it.get("bidCount"),
             "buyItNowSek": it.get("buyItNowPrice"),
             "endDate": it.get("endDate"), "kind": kind, "grade": grade,

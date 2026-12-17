@@ -101,7 +101,7 @@
     const hits=fresh.filter(isFavorite); if(!hits.length) return;
     const box=$("favNotice"); box.hidden=false;
     box.innerHTML=`★ <strong>${hits.length} ny${hits.length>1?"a":""} favoritannons${hits.length>1?"er":""} på Vinted:</strong> `+
-      hits.map(c=>`<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>`).join(" · ")+
+      hits.map(c=>`<a href="${esc(c.url)}">${esc(c.title)}</a>`).join(" · ")+
       ` <button type="button" id="favNoticeClose">Stäng</button>`;
     $("favNoticeClose").addEventListener("click",()=>{box.hidden=true;});
     if(window.Notification&&Notification.permission==="granted")
@@ -144,7 +144,7 @@
     if(img.dataset.seller&&!img.dataset.triedSeller){img.dataset.triedSeller="1";
       img.classList.add("sellerimg"); img.src=img.dataset.seller;
       const credit=img.closest(".card")?.querySelector(".imgcredit");
-      if(credit) credit.innerHTML=`Säljarens foto på Vinted · <a href="${esc(img.dataset.url||"#")}" target="_blank" rel="noopener">öppna annonsen ↗</a>`;
+      if(credit) credit.innerHTML=`Säljarens foto på Vinted · <a href="${esc(img.dataset.url||"#")}">öppna annonsen ↗</a>`;
       return;}
     img.outerHTML=`<div class="noimg">🃏</div>`;
   };
@@ -340,11 +340,11 @@
         sellerImg=sellerImageUrl(c.sellerImage);
       return `<article class="card${mark?" marked-"+mark:""}">
         <div class="imgwrap">${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-seller="${esc(sellerImg||"")}" data-url="${esc(c.url)}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:sellerImg?`<img loading="lazy" class="cardimg sellerimg" src="${esc(sellerImg)}" data-seller="" onerror="imgFallbackVinted(this)" alt="${esc(c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
-        ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Vinted ↗</a></div>`:sellerImg?`<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(c.url)}" target="_blank" rel="noopener">öppna annonsen ↗</a></div>`:""}
+        ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}">säljarens foto på Vinted ↗</a></div>`:sellerImg?`<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(c.url)}">öppna annonsen ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
         <div class="body">
           <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
-          <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
+          <div class="title"><a href="${esc(c.url)}">${esc(c.title)}</a></div>
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickLine}
           ${cmLine}${sellerLine}
@@ -359,7 +359,7 @@
             <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
             <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
           </div>
-          <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Vinted ↗</a>
+          <div class="links"><a href="${esc(c.url)}">Vinted ↗</a>
           <a href="${esc(c.priceChartingUrl||"#")}" target="_blank" rel="noopener">PriceCharting ↗</a>${cm?.cardmarketUrl?`<a href="${esc(cm.cardmarketUrl)}" target="_blank" rel="noopener">Cardmarket ↗</a>`:""}</div>
         </div></article>`;
     }).join("")+(total>list.length

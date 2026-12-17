@@ -28,6 +28,15 @@ let markedCards = {};
 try { marks = JSON.parse(localStorage.getItem(MARKS_KEY)) || {}; } catch { marks = {}; }
 try { markedCards = JSON.parse(localStorage.getItem(MARKED_CARDS_KEY)) || {}; } catch { markedCards = {}; }
 function cardKey(c){ return String(c.id ?? c.url ?? c.title); }
+// Annonslänk: https (API:t ger http) och samma fönster. I iOS-PWA:n
+// öppnar länkar utanför scope i in-app Safari-vyn (Safari View
+// Controller) med Done-knapp och Safaris cookies — target=_blank
+// gav i stället en ny vy där Tradera-sessionen inte låg kvar.
+// Inloggning i Tradera-appen delas aldrig med webben; logga in på
+// tradera.com i Safari/in-app-vyn med "håll mig inloggad".
+function listingUrl(c){
+  return String(c.url || "").replace(/^http:\/\/(www\.)?tradera\.com\//, "https://www.tradera.com/");
+}
 function markOf(c){ return marks[cardKey(c)] || ""; }
 function saveMarks(){
   try { localStorage.setItem(MARKS_KEY, JSON.stringify(marks)); } catch {}
@@ -128,7 +137,7 @@ function checkFavoriteNotifications(){
   const box = $("favNotice");
   box.hidden = false;
   box.innerHTML = `★ <strong>${hits.length} ny${hits.length > 1 ? "a" : ""} favoritannons${hits.length > 1 ? "er" : ""}:</strong> ` +
-    hits.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>`).join(" · ") +
+    hits.map(c => `<a href="${esc(listingUrl(c))}">${esc(c.title)}</a>`).join(" · ") +
     ` <button type="button" id="favNoticeClose">Stäng</button>`;
   $("favNoticeClose").addEventListener("click", () => { box.hidden = true; });
   if (window.Notification && Notification.permission === "granted")
@@ -346,7 +355,7 @@ function checkEndingSoonNotifications(){
     if (left > 0 && left <= 5 * 60 * 1000)
       notifyOnce("soon:" + cardKey(c), "⏳ 5 minuter kvar",
         `${c.title} — ${timeLeft(c.endDate)}, bud ${kr(c.currentPriceSek)}`,
-        c.url);
+        listingUrl(c));
   }
 }
 // iOS pausar timers i bakgrunden: kontrollera direkt när appen
@@ -917,12 +926,12 @@ function render(){
         </div>`;
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}"${watch?' data-watch="1"':""}>
       <div class="imgwrap">${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
-      ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Tradera ↗</a></div>`:""}
+      ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(listingUrl(c))}">säljarens foto på Tradera ↗</a></div>`:""}
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
       <div class="body">
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
         <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
-        <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
+        <div class="title"><a href="${esc(listingUrl(c))}">${esc(c.title)}</a></div>
         ${quickLine}
         ${mark === "interested" ? bidHistoryLine(c) : ""}
         ${cmLine}
@@ -930,7 +939,7 @@ function render(){
         ${shipLine}
         ${condSelect}
         ${markBtns}
-        <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Tradera ↗</a>
+        <div class="links"><a href="${esc(listingUrl(c))}">Tradera ↗</a>
         <a href="${esc(c.priceChartingUrl)}" target="_blank" rel="noopener">PriceCharting ↗</a></div>
       </div></article>`;
   }).join("") + (total > list.length

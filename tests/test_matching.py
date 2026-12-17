@@ -135,6 +135,11 @@ check("no substring set match",
       fetch.resolve_card("Dragonite EX XY157 promo", DB) is None)
 
 # 12. Frakt: billigaste alternativet, avhämtning != gratis, okänd gissas ej.
+check("tradera url https", fetch.https_url(
+    "http://www.tradera.com/item/1/2/x") == "https://www.tradera.com/item/1/2/x")
+check("tradera url https kept", fetch.https_url(
+    "https://www.tradera.com/item/1") == "https://www.tradera.com/item/1")
+check("other http kept", fetch.https_url("http://example.com/x") == "http://example.com/x")
 check("shipping cheapest", fetch.parse_shipping({"shippingOptions": [
     {"shippingProviderId": 8, "cost": 0},
     {"shippingProviderId": 12, "cost": 59},

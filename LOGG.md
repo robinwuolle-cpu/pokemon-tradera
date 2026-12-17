@@ -91,3 +91,8 @@
 ## 2026-12-17 – Muse: sticky Tradera/Vinted-meny + metatext borttagen
 - Robin önskade att Tradera/Vinted-knapparna blir en meny som alltid visas överst oavsett scroll: menyn är nu sticky toppmeny (med safe-area och blur) på både index.html och vinted.html; scroll-upp-pilen flyttad ned under menyn så de inte överlappar.
 - Metatexten ("… auktioner slutar … · uppdaterad … · källa: Tradera API v4 · 1 € = … kr (ECB …)") borttagen på Tradera-sidan, och motsvarande metarad på Vinted-sidan; fel-/statusmeddelanden visas fortfarande. Service worker-cache bumpad till v10.
+
+## 2026-12-17 – Muse: Tradera-sessionen i PWA:n
+- Robin loggas ut från Tradera inne i PokéTradera-appen och vill förbli inloggad där (inte extern öppning). Orsaker utanför vår kontroll: manifestets scope är vår egen sida, så Tradera-länkar är utanför scope och iOS öppnar dem i in-app Safari-vyn (Safari View Controller) med Safaris cookies — inloggningen i Tradera-appen delas aldrig med webben, och PWA:n har egen lagring skild från Safari. Service workern kan inte röra tradera.com-cookies (den styr bara vår origin).
+- Fixat från vår sida: Tradera-API:ts http://-annonslänkar normaliseras till https (fetch.py + klienten för befintlig data/kopior), Tradera-/Vinted-annonslänkar öppnas i samma fönster i stället för target=_blank (ny vy tappade sessionen), service workern bypassar uttryckligen all cross-origin-trafik. Cache v11.
+- Kvar hos Robin/iOS/Tradera: logga in på tradera.com i Safari eller in-app-vyn med "håll mig inloggad" ikryssad — den sessionen delas med in-app-vyn. Löper Tradera-cookien ut eller iOS rensar webbdata loggas man ut igen; det styr inte vår kod.
