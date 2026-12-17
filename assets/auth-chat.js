@@ -4,9 +4,15 @@
 //
 // Login-sidan (#authGate) ligger statiskt först i index.html och
 // vinted.html med html.auth-pending, så inget innehåll syns före
-// Google-inloggning; klassen tas bort först när inloggningen
-// bekräftats. Utan config i assets/firebase-config.js tas grinden
-// bort direkt och sidan fungerar som förut.
+// Google-inloggning. Undantag: har användaren loggat in förut
+// (lokal flagga, se AUTH_HINT_KEY) tas auth-pending bort redan
+// före första målningen av ett inline-script i HTML:en, så
+// login-skärmen inte blinkar till som laddningsskärm vid byte
+// mellan Tradera och Vinted. Flaggan är bara en visningshint:
+// Firebase bekräftar sessionen som vanligt, och är den borta
+// visas login-sidan igen och flaggan rensas. Utan config i
+// assets/firebase-config.js tas grinden bort direkt och sidan
+// fungerar som förut.
 //
 // Firestore:
 //   users/{uid}        {name, photo, lastSeen}
@@ -33,6 +39,26 @@ let whisperTo = null;           // {uid, name}
 let usersCache = [];
 let unsubs = [];
 let gateMessage = "";
+
+// Lokal hint om att en session fanns senast (sätts vid bekräftad
+// inloggning, rensas vid utloggning). Inline-scriptet i HTML:en
+// läser samma nyckel före första målningen.
+const AUTH_HINT_KEY = "poketradera-auth-known";
+function hasAuthHint() {
+  try {
+    if (localStorage.getItem(AUTH_HINT_KEY) === "1") return true;
+    for (let i = 0; i < localStorage.length; i++)
+      if ((localStorage.key(i) || "").startsWith("firebase:authUser:"))
+        return true;
+  } catch {}
+  return false;
+}
+function rememberAuthHint(on) {
+  try {
+    if (on) localStorage.setItem(AUTH_HINT_KEY, "1");
+    else localStorage.removeItem(AUTH_HINT_KEY);
+  } catch {}
+}
 
 // ---------- UI-skal (byggs alltid, även avstängt) ----------
 const nav = document.querySelector(".market-tabs-inner");
@@ -109,8 +135,10 @@ function renderChatState() {
   }
   whoEl.innerHTML = `Inloggad som <strong>${esc(user.displayName || user.email || "")}</strong>
     <button type="button" id="chatSignOut" class="chat-signout">Logga ut</button>`;
-  whoEl.querySelector("#chatSignOut").addEventListener("click", () =>
-    fb.signOut(auth).catch(() => {}));
+  whoEl.querySelector("#chatSignOut").addEventListener("click", () => {
+    rememberAuthHint(false);
+    fb.signOut(auth).catch(() => {});
+  });
   inputEl.disabled = chatTab === "whisper" && !whisperTo;
   inputEl.placeholder = chatTab === "whisper"
     ? (whisperTo ? `Viska till ${whisperTo.name}…` : "Välj vem du vill viska till…")
@@ -332,7 +360,12 @@ if (!cfg) {
   // Ingen Firebase-config: ingen grind, sidan fungerar som förut.
   hideGate();
 } else {
-  showGate("Laddar inloggning…");
+  // Inloggad förut: visa innehållet direkt (inline-scriptet har
+  // redan tagit bort auth-pending) och låt Firebase bekräfta
+  // sessionen i bakgrunden — ingen login-skärm som blinkar till
+  // vid sidbyte. Första besöket/utloggad: login-sidan som förut,
+  // utan dubblerad "Laddar inloggning…"-text under knappen.
+  if (hasAuthHint()) hideGate(); else showGate("");
   (async () => {
     try {
       const [appMod, authMod, fsMod] = await Promise.all([
@@ -354,6 +387,7 @@ if (!cfg) {
       authMod.onAuthStateChanged(auth, async u => {
         user = u;
         if (u) {
+          rememberAuthHint(true);
           hideGate();
           // Presence/användarpost för viska-listan.
           try {
@@ -364,6 +398,7 @@ if (!cfg) {
             }, {merge: true});
           } catch {}
         } else {
+          rememberAuthHint(false);
           clearSubs();
           showGate(gateMessage);
         }

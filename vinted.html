@@ -14,6 +14,22 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PokéTradera">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+/* Inloggad förut? Visa innehållet direkt vid sidbyte i stället för
+   login-skärmen ("Laddar inloggning…") som blinkade till mellan
+   Tradera och Vinted. Flaggan sätts av auth-chat.js när Firebase
+   bekräftat sessionen och rensas vid utloggning; Firebase egen
+   authUser-nyckel räknas också som hint för redan inloggade.
+   Detta är bara en visningshint — Firebase bekräftar fortfarande
+   sessionen, och visar sig den vara borta kommer login-sidan
+   tillbaka och flaggan rensas. */
+try {
+  var k, hint = localStorage.getItem("poketradera-auth-known") === "1";
+  for (k = 0; !hint && k < localStorage.length; k++)
+    hint = (localStorage.key(k) || "").indexOf("firebase:authUser:") === 0;
+  if (hint) document.documentElement.classList.remove("auth-pending");
+} catch (e) {}
+</script>
 <style>
 /* Login-sidan först: inget innehåll syns före Google-inloggning.
    Kritisk CSS inline så det gäller redan vid första målningen,
@@ -23,8 +39,9 @@ html.auth-pending body>*:not(#authGate){display:none!important}
 html.auth-pending body{overflow:hidden}
 #authGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#14161c;color:#eef0f6;padding:20px;font:16px/1.45 system-ui,sans-serif}
 #authGate[hidden]{display:none}
+html:not(.auth-pending) #authGate{display:none}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261217loginfix">
+<link rel="stylesheet" href="assets/style.css?v=20261217noblink">
 </head>
 <body>
 <div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
@@ -79,7 +96,11 @@ html.auth-pending body{overflow:hidden}
 <main id="grid" aria-live="polite"></main>
 <script src="assets/vinted.js?v=20261217session"></script>
 <script src="assets/scroll-arrows.js?v=20261217scroll"></script>
+<script>
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("sw.js?v=20261217noblink").catch(() => {});
+</script>
 <script src="assets/firebase-config.js?v=20261217loginfix"></script>
-<script type="module" src="assets/auth-chat.js?v=20261217chatfix2"></script>
+<script type="module" src="assets/auth-chat.js?v=20261217noblink"></script>
 </body>
 </html>
