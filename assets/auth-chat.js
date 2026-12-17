@@ -164,7 +164,7 @@ function subscribeMessages() {
     unsubs.push(onSnapshot(
       query(collection(db, "chatMessages"), orderBy("ts", "desc"), limit(100)),
       snap => renderMessages(snap.docs.map(d => d.data()).reverse()),
-      err => renderMessages([])));
+      err => { msgsEl.innerHTML = `<p class="chat-note">Kunde inte läsa chatten: ${esc(err.message || err)}</p>`; }));
   } else if (whisperTo) {
     // Bara viskningar där jag är deltagare; paret filtreras klient-side.
     unsubs.push(onSnapshot(
@@ -175,7 +175,7 @@ function subscribeMessages() {
         .filter(m => (m.fromUid === user.uid && m.toUid === whisperTo.uid) ||
                      (m.fromUid === whisperTo.uid && m.toUid === user.uid))
         .reverse()),
-      () => renderMessages([])));
+      err => { msgsEl.innerHTML = `<p class="chat-note">Kunde inte läsa viskningar: ${esc(err.message || err)}</p>`; }));
   } else {
     renderMessages([]);
   }
