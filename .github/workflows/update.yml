@@ -30,6 +30,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/today.json data/manual_index.json
+          python3 scripts/make_icons.py
+          git add data/today.json data/manual_index.json  apple-touch-icon.png  assets/apple-touch-icon.png  assets/icon-192.png  assets/icon-512.png  assets/icon-maskable-512.png
           git diff --cached --quiet || git commit -m "Data: auktioner som slutar idag"
           git push
