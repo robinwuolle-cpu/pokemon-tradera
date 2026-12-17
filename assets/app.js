@@ -440,7 +440,14 @@ function setCondition(c, value){
 function setMark(c, mark){
   const k = cardKey(c);
   if (marks[k] === mark) { delete marks[k]; delete markedCards[k]; } // klick igen = ångra märkning
-  else { marks[k] = mark; markedCards[k] = c; }
+  else {
+    marks[k] = mark; markedCards[k] = c;
+    // Diskret tillståndsflöde utan egen knapp: be om notistillstånd
+    // när en annons markeras intressant (5-minutersnotisen).
+    if (mark === "interested" && window.Notification &&
+        Notification.permission === "default")
+      Notification.requestPermission().catch(() => {});
+  }
   saveMarks(); shown = PAGE; render();
 }
 function updateMarkCounts(){

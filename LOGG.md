@@ -75,3 +75,6 @@
 - 5-minutersnotisen för ⭐ intressanta fanns redan (medan appen är öppen), men gick inte att verifiera på mobilen: 🔔 Notiser skickar nu en testnotis direkt vid godkänt tillstånd, och saknas Notification-API (iPhone i Safari-flik) förklaras att sidan måste öppnas via hemskärmsikonen.
 - Buggfix: notisnyckeln brändes även utan notistillstånd, så mobilnotisen kunde aldrig skickas om tillstånd gavs senare inom fönstret. Nu sparas sidvisning och mobilnotis separat; PNG-ikon + tag/renotify på notisen, tryck på notisen öppnar Tradera-annonsen, och kontroll körs direkt när appen återkommer i förgrunden (iOS pausar timers i bakgrunden).
 - Ärligt kvar: push med helt stängd app kräver push-server (GitHub Pages har ingen) — notisen gäller medan appen är öppen/i bakgrunden.
+
+## 2026-12-17 – Muse: testnotis-knappen borttagen
+- Robin bekräftade att testnotisen fungerar, så 🔔 Notiser-knappen och testnotisen är borttagna. Notislogiken för intressanta med 5 min kvar, favoritträff och prislarm under maxbud är kvar; notistillstånd begärs diskret när en annons markeras ⭐ intressant eller läggs som favorit. Service worker-cache bumpad till v6.
