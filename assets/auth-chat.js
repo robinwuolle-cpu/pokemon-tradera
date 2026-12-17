@@ -61,6 +61,7 @@ panel.innerHTML = `
   <div id="chatWho" class="chat-who"></div>
   <div id="chatUsers" class="chat-users" hidden></div>
   <div id="chatMsgs" class="chat-msgs" aria-live="polite"></div>
+  <p id="chatErr" class="chat-note" role="alert" hidden></p>
   <form id="chatForm" class="chat-form">
     <input id="chatInput" type="text" maxlength="500" autocomplete="off"
       placeholder="Skriv ett meddelande…" aria-label="Meddelande">
@@ -188,20 +189,36 @@ panel.querySelector("#chatForm").addEventListener("submit", async e => {
   inputEl.value = "";
   const {collection, addDoc, serverTimestamp} = fb;
   const name = user.displayName || user.email || "Okänd";
+  const errEl = panel.querySelector("#chatErr");
+  const send = () => chatTab === "all"
+    ? addDoc(collection(db, "chatMessages"),
+        {uid: user.uid, name, text, ts: serverTimestamp()})
+    : whisperTo
+      ? addDoc(collection(db, "whispers"), {
+          fromUid: user.uid, fromName: name,
+          toUid: whisperTo.uid, toName: whisperTo.name,
+          participants: [user.uid, whisperTo.uid],
+          text, ts: serverTimestamp(),
+        })
+      : Promise.resolve();
   try {
-    if (chatTab === "all") {
-      await addDoc(collection(db, "chatMessages"),
-        {uid: user.uid, name, text, ts: serverTimestamp()});
-    } else if (whisperTo) {
-      await addDoc(collection(db, "whispers"), {
-        fromUid: user.uid, fromName: name,
-        toUid: whisperTo.uid, toName: whisperTo.name,
-        participants: [user.uid, whisperTo.uid],
-        text, ts: serverTimestamp(),
-      });
-    }
+    await send();
+    errEl.hidden = true;
   } catch (err) {
-    msgsEl.innerHTML += `<p class="chat-note">Kunde inte skicka: ${esc(err.message || err)}</p>`;
+    // Permission-denied kan vara en gammal/utgången ID-token i PWA:n:
+    // tvinga fram en ny token och försök en gång till.
+    try {
+      await user.getIdToken(true);
+      await send();
+      errEl.hidden = true;
+    } catch (err2) {
+      // Persistent felrad (snapshot-omritning får inte sudda den) med
+      // felkod + projekt, så en skärmbild räcker för felsökning.
+      errEl.textContent = "Kunde inte skicka (" + (err2.code || "okänd kod") +
+        ", projekt " + (cfg && cfg.projectId) + "): " + (err2.message || err2);
+      errEl.hidden = false;
+      inputEl.value = text;
+    }
   }
 });
 
