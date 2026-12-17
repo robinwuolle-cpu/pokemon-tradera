@@ -32,6 +32,7 @@ let chatTab = "all";            // "all" | "whisper"
 let whisperTo = null;           // {uid, name}
 let usersCache = [];
 let unsubs = [];
+let gateMessage = "";
 
 // ---------- UI-skal (byggs alltid, även avstängt) ----------
 const nav = document.querySelector(".market-tabs-inner");
@@ -244,18 +245,68 @@ function hideGate() {
   document.body.classList.remove("auth-locked");
 }
 
+// Inloggningsflöde: signInWithRedirect fungerar INTE här. Appen ligger
+// på robinwuolle-cpu.github.io men authDomain är *.firebaseapp.com, och
+// redirect-flödet läser sitt state via en cross-origin-iframe mot
+// authDomain — Safari/Chrome blockerar den lagringen (storage
+// partitioning), så användaren kommer tillbaka till login-sidan utan
+// session (Firebase: "redirect best practices", alternativ 2 och 5).
+// I iOS-PWA:n (standalone) lämnar redirect dessutom appen helt.
+//
+// Lösning, i ordning:
+// 1. Google Identity Services direkt på sidan + signInWithCredential
+//    när cfg.googleClientId finns — inget popup, ingen redirect, state
+//    stannar i appens egen origin. Kräver att OAuth-webbklienten har
+//    https://robinwuolle-cpu.github.io som auktoriserad JS-origin.
+// 2. Annars signInWithPopup (Firebase alternativ 2).
+let gisReady = null;
+function loadGis() {
+  if (!gisReady) gisReady = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("Google Identity Services laddades inte"));
+    document.head.appendChild(s);
+  });
+  return gisReady;
+}
+
+async function signInWithGis(clientId) {
+  await loadGis();
+  const idToken = await new Promise((resolve, reject) => {
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: resp => resp && resp.credential
+        ? resolve(resp.credential)
+        : reject(new Error("Google gav ingen inloggningstoken")),
+    });
+    // One Tap-prompten; om den inte visas (t.ex. avfärdad förut)
+    // faller vi tillbaka på popup nedan.
+    window.google.accounts.id.prompt(n => {
+      if (n.isNotDisplayed() || n.isSkippedMoment())
+        reject(new Error("gis-not-displayed"));
+    });
+  });
+  const cred = fb.GoogleAuthProvider.credential(idToken);
+  await fb.signInWithCredential(auth, cred);
+}
+
 async function signIn() {
   if (!fb || !auth) return;
-  const provider = new fb.GoogleAuthProvider();
-  // iOS/PWA: popup blockeras ofta — redirect är säkrast där.
-  const standalone = window.matchMedia("(display-mode: standalone)").matches ||
-    window.navigator.standalone === true;
-  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const btn = document.querySelector("#authGoogle");
+  if (btn) { btn.disabled = true; btn.textContent = "Loggar in…"; }
   try {
-    if (standalone || iOS) await fb.signInWithRedirect(auth, provider);
-    else await fb.signInWithPopup(auth, provider);
+    if (cfg && cfg.googleClientId) {
+      try { await signInWithGis(cfg.googleClientId); return; }
+      catch (e) { if (!/gis-not-displayed/.test(e.message || "")) throw e; }
+    }
+    await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
+    // onAuthStateChanged döljer grinden när sessionen bekräftats.
   } catch (err) {
-    showGate("Inloggningen misslyckades: " + (err.message || err));
+    const code = err && err.code ? ` (${err.code})` : "";
+    showGate("Inloggningen misslyckades" + code + ": " + (err.message || err) +
+      " Försök igen, eller öppna sidan i Safari och logga in där en gång.");
   }
 }
 
@@ -276,7 +327,13 @@ if (!cfg) {
       const app = appMod.initializeApp(cfg);
       auth = authMod.getAuth(app);
       db = fsMod.getFirestore(app);
-      await authMod.getRedirectResult(auth).catch(() => null);
+      // Äldre redirect-försök: visa felet i stället för att svälja det
+      // (tyst null var precis så här felet såg ut för Robin).
+      const redirectErr = await authMod.getRedirectResult(auth)
+        .then(() => null, e => e);
+      if (redirectErr) gateMessage = "Förra inloggningsförsöket kom inte vidare (" +
+        (redirectErr.code || redirectErr.message || redirectErr) +
+        "). Tryck på Logga in med Google igen.";
       authMod.onAuthStateChanged(auth, async u => {
         user = u;
         if (u) {
@@ -291,7 +348,7 @@ if (!cfg) {
           } catch {}
         } else {
           clearSubs();
-          showGate();
+          showGate(gateMessage);
         }
         renderChatState();
       });

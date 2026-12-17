@@ -103,3 +103,8 @@
 
 ## 2026-12-17 – Muse: login-sida först
 - Robin: först ska en login-sida dyka upp, sen kommer man in till PokéTradera. Grinden är nu en ren login-sida statiskt först i index.html och vinted.html med kritisk inline-CSS (`html.auth-pending` döljer allt innehåll redan vid första målningen, innan style.css/auth-chat.js laddats); innehållet visas först när Google-inloggning bekräftats via onAuthStateChanged. Utloggning visar login-sidan igen. Utan Firebase-config tas grinden bort direkt som förut. Inloggningsknappen är inaktiverad ("Laddar inloggning…") tills Firebase laddats. Service worker-cache v13.
+
+## 2026-12-17 – Muse: inloggningen skickade inte vidare (redirect trasig)
+- Robin (iPhone-PWA): Google-inloggningen skickade honom inte vidare, tillbaka till login-sidan. Rotorsak: `signInWithRedirect` med appen på robinwuolle-cpu.github.io och authDomain på *.firebaseapp.com — redirect-flödet läser sitt state via cross-origin-iframe mot authDomain och Safari/Chrome blockerar den lagringen (storage partitioning); i standalone-PWA lämnar redirect dessutom appen. Felet svaldes dessutom tyst av `getRedirectResult(...).catch(() => null)`.
+- Fix enligt Firebase "redirect best practices" alternativ 5+2: Google Identity Services direkt på sidan + `signInWithCredential` när `googleClientId` finns i firebase-config.js (state i appens egen origin, varken popup eller redirect), annars `signInWithPopup`. Redirect-fel visas nu på login-sidan i stället för att sväljas. Service worker-cache v14.
+- Återstår för full GIS-väg: OAuth-webbklientens client ID i `assets/firebase-config.js` (`googleClientId`) + https://robinwuolle-cpu.github.io som auktoriserad JavaScript-origin på klienten i Google Cloud Console. Tills dess används popup-flödet.
