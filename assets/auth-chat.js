@@ -2,11 +2,11 @@
 // Eget Firebase-projekt, samma mönster som Mörkervalv (Firebase Auth +
 // Firestore) men helt separat projekt/data.
 //
-// AVSTÄNGD tills assets/firebase-config.js innehåller en config:
-// då visas ingen inloggningsgrind och sidan fungerar som förut;
-// chattknappen i menyraden förklarar att Firebase-setup återstår
-// (FIREBASE-SETUP.md). Med config krävs Google-inloggning för att
-// se sidorna, och chatten aktiveras.
+// Login-sidan (#authGate) ligger statiskt först i index.html och
+// vinted.html med html.auth-pending, så inget innehåll syns före
+// Google-inloggning; klassen tas bort först när inloggningen
+// bekräftats. Utan config i assets/firebase-config.js tas grinden
+// bort direkt och sidan fungerar som förut.
 //
 // Firestore:
 //   users/{uid}        {name, photo, lastSeen}
@@ -206,6 +206,8 @@ panel.querySelector("#chatForm").addEventListener("submit", async e => {
 
 // ---------- Inloggningsgrind ----------
 function showGate(message) {
+  // Login-sidan finns statiskt i HTML:en (första det som syns);
+  // skapa den bara som reserv om markupen saknas.
   let gate = document.getElementById("authGate");
   if (!gate) {
     gate = document.createElement("div");
@@ -215,20 +217,30 @@ function showGate(message) {
       <div class="auth-card">
         <div class="auth-ball" aria-hidden="true"></div>
         <h2>PokéTradera</h2>
-        <p>Logga in med Google för att komma åt sidorna.</p>
-        <button type="button" id="authGoogle">Logga in med Google</button>
+        <p>Logga in med Google för att komma in.</p>
+        <button type="button" id="authGoogle" disabled>Laddar inloggning…</button>
         <p id="authMsg" class="chat-note" role="status"></p>
       </div>`;
-    document.body.appendChild(gate);
-    gate.querySelector("#authGoogle").addEventListener("click", signIn);
+    document.body.prepend(gate);
   }
+  const btn = gate.querySelector("#authGoogle");
+  if (!btn.dataset.bound) {
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", signIn);
+  }
+  // Knappen aktiveras först när Firebase laddats och ingen är inloggad.
+  const ready = !!(fb && auth) && !user;
+  btn.disabled = !ready;
+  btn.textContent = ready ? "Logga in med Google" : "Laddar inloggning…";
   gate.hidden = false;
+  document.documentElement.classList.add("auth-pending");
   document.body.classList.add("auth-locked");
-  if (message) gate.querySelector("#authMsg").textContent = message;
+  gate.querySelector("#authMsg").textContent = message || "";
 }
 function hideGate() {
   const gate = document.getElementById("authGate");
   if (gate) gate.hidden = true;
+  document.documentElement.classList.remove("auth-pending");
   document.body.classList.remove("auth-locked");
 }
 
@@ -247,8 +259,11 @@ async function signIn() {
   }
 }
 
-// ---------- Start (bara med config) ----------
-if (cfg) {
+// ---------- Start ----------
+if (!cfg) {
+  // Ingen Firebase-config: ingen grind, sidan fungerar som förut.
+  hideGate();
+} else {
   showGate("Laddar inloggning…");
   (async () => {
     try {
@@ -281,8 +296,9 @@ if (cfg) {
         renderChatState();
       });
     } catch (err) {
-      showGate("Kunde inte ladda Firebase: " + (err.message || err) +
-        " Kontrollera configen i assets/firebase-config.js.");
+      fb = null; auth = null;
+      showGate("Kunde inte ladda inloggningen: " + (err.message || err) +
+        " Ladda om sidan för att försöka igen.");
     }
   })();
 }

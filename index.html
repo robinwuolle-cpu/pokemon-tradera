@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sv">
+<html lang="sv" class="auth-pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,9 +14,28 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PokéTradera">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="assets/style.css?v=20261217authchat">
+<style>
+/* Login-sidan först: inget innehåll syns före Google-inloggning.
+   Kritisk CSS inline så det gäller redan vid första målningen,
+   innan style.css/auth-chat.js hunnit laddas. */
+html.auth-pending{background:#14161c}
+html.auth-pending body>*:not(#authGate){display:none!important}
+html.auth-pending body{overflow:hidden}
+#authGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#14161c;color:#eef0f6;padding:20px;font:16px/1.45 system-ui,sans-serif}
+#authGate[hidden]{display:none}
+</style>
+<link rel="stylesheet" href="assets/style.css?v=20261217loginpage">
 </head>
 <body>
+<div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
+  <div class="auth-card">
+    <div class="auth-ball" aria-hidden="true"></div>
+    <h2>PokéTradera</h2>
+    <p>Logga in med Google för att komma in.</p>
+    <button type="button" id="authGoogle" disabled>Laddar inloggning…</button>
+    <p id="authMsg" class="chat-note" role="status"></p>
+  </div>
+</div>
 <nav class="market-tabs" aria-label="Marknadsplats">
   <div class="market-tabs-inner">
     <a href="index.html" aria-current="page">Tradera</a><a href="vinted.html">Vinted</a>
@@ -74,9 +93,9 @@
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261217session").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261217loginpage").catch(() => {});
 </script>
-<script src="assets/firebase-config.js?v=20261217authchat"></script>
-<script type="module" src="assets/auth-chat.js?v=20261217authchat"></script>
+<script src="assets/firebase-config.js?v=20261217loginpage"></script>
+<script type="module" src="assets/auth-chat.js?v=20261217loginpage"></script>
 </body>
 </html>
