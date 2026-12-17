@@ -81,3 +81,6 @@
 
 ## 2026-12-17 – Muse: scroll-pilar
 - Robin önskade pil i mitten av nedre kanten när man scrollar neråt (scrollar ända ner) och pil i mitten av övre kanten vid scroll uppåt (scrollar ända upp). Ny delad modul `assets/scroll-arrows.js` + CSS i `assets/style.css`, inlagd på både Tradera- (index.html) och Vinted-sidan (vinted.html). Pilen visas bara åt det håll man scrollar och döljs vid kanten den pekar mot; klick scrollar mjukt (direkt vid prefers-reduced-motion), eget scrollande avbryter hoppet. Service worker-cache bumpad till v7.
+
+## 2026-12-17 – Muse: lång sidfotstext borttagen
+- Robin bad ta bort den långa förklaringstexten i sidfoten. Hela footer-blocket borttaget på både Tradera- (index.html) och Vinted-sidan (vinted.html), ingen ersättningstext. Service worker-cache bumpad till v8.
