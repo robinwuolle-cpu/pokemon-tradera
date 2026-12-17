@@ -283,4 +283,14 @@ check("wizards pikachu 27 exact product", exact and prod["idProduct"] == 275446,
 check("compact lvx", fetch.compact("Dialga LV.X") == "dialga"
       and fetch.compact("Pikachu Lv.15") == "pikachu")
 
+# 21. Budhistorik: punkt vid ändring, ingen dubblett vid stillastående.
+hist_cards = [{"id": 9, "currentPriceSek": 120, "bidCount": 4}]
+prev_hist = {9: [{"t": (now - timedelta(minutes=30)).isoformat(),
+                  "priceSek": 100, "bidCount": 3}]}
+fetch.attach_bid_history(hist_cards, prev_hist, now)
+check("bid history appends change", len(hist_cards[0]["bidHistory"]) == 2
+      and hist_cards[0]["bidHistory"][-1]["priceSek"] == 120, hist_cards)
+fetch.attach_bid_history(hist_cards, {9: hist_cards[0]["bidHistory"]}, now)
+check("bid history no duplicate", len(hist_cards[0]["bidHistory"]) == 2, hist_cards)
+
 print("Alla tester gröna.")

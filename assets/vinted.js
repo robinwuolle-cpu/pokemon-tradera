@@ -311,18 +311,23 @@
         ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser">${esc(c.seller)}</button>`+
           (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+`</div>`:"";
       const profit=mp?Math.round(eff-mp):null;
-      const maxLine=mp?`<div class="maxbid">💡 Maxpris: <strong>${kr(mp)}</strong> · Potentiell vinst: <strong>${kr(profit)}</strong> <strong>EXKLUSIVE FRAKT</strong>`+
-          (tot!=null&&tot>mp?` <span class="diff bad">priset redan över</span>`:"")+
-          `<div class="small">35% profit: ${cond?"skickpris":"standardpris"}/1,35 utan fraktavdrag — frakten är okänd, dra av den själv. Maxpriset gäller total inkl. Vinted-avgift, före ev. försäljningsavgifter.</div></div>`:"";
+      const nowPrice=tot??c.currentPriceSek;
+      const underMax=mp&&nowPrice!=null&&nowPrice<=mp;
+      const quickLine=`<div class="quick">`+
+        `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
+        (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`+
+        `<div><span>Värde${cond?" (skickpris)":""}</span><strong>${show?kr(eff):"–"}</strong>`+
+        (cond&&show?`<small>standard ${kr(c.normalPriceSek)}</small>`:"")+
+        (diff?`<small>${diff} mot värde</small>`:"")+`</div>`+
+        `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${mp?kr(mp):"–"}</strong>`+
+        (mp?`<small>${underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
+        `<div><span>Potentiell vinst</span><strong>${mp?kr(profit):"–"}</strong><small>före frakt</small></div></div>`+
+        (mp?`<div class="small">Maxpris = ${cond?"skickpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
+           :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
       const markBadge=mark==="interested"?'<span class="badge interested">⭐ intressant</span>'
         :mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
       const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
-      const priceBlock=cond&&show
-        ?`<div class="small">Standardpris (Cardmarket)</div><div class="standard-price">${kr(c.normalPriceSek)}</div>
-          <div class="small">Skickpris (${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris)</div>
-          <div class="condition-price"><strong>${kr(eff)}</strong> ${diff}</div>`
-        :`<div class="small">Standardpris (Cardmarket)</div><div>${show?kr(eff):"–"} ${diff}</div>`;
       const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts);
       return `<article class="card${mark?" marked-"+mark:""}">
         <div class="imgwrap">${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
@@ -332,16 +337,10 @@
           <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
           <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
+          ${quickLine}
           ${cmLine}${sellerLine}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
-          ${maxLine}
-          <div class="prices">
-            <div><div class="small">${tot!=null?"Vinted inkl. avgift":"Annonspris (avgift okänd)"}</div>
-            <div class="now">${format(tot??c.currentPriceSek)}</div>
-            ${c.currency==="EUR"?`<div class="small">${format(tot!=null?c.catalogTotal:c.price,"EUR")}</div>`:""}</div>
-            <div class="normal">${priceBlock}</div>
-          </div>
           <label class="condition-picker">Skick:
             <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
               <option value="">Ej bedömt</option>

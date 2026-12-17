@@ -1,0 +1,24 @@
+{
+  "background_color": "#14161c",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "lang": "sv",
+  "name": "Pokémon Tradera — maxbud & bevakning",
+  "scope": ".",
+  "short_name": "PokéTradera",
+  "start_url": "index.html",
+  "theme_color": "#14161c"
+}

@@ -1130,6 +1130,42 @@ def previous_final_prices():
     return prev.get("finalPrices") or {}, parse_dt(prev.get("generatedAt"))
 
 
+def previous_bid_history():
+    """Budhistorik per annons-id ur förra data/today.json."""
+    try:
+        prev = json.loads((ROOT / "data/today.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    out = {}
+    for c in prev.get("cards") or []:
+        if c.get("id") is not None and c.get("bidHistory"):
+            out[c["id"]] = c["bidHistory"]
+    return out
+
+
+def attach_bid_history(cards, prev_history, now=None):
+    """Lägg till en punkt per körning när bud/pris ändrats (eller
+    minst varannan timme), så intressanta kort visar om budet rör
+    sig eller står still. Max 48 punkter per annons."""
+    now = now or datetime.now(TZ)
+    stamp = now.isoformat(timespec="seconds")
+    for c in cards:
+        hist = list(prev_history.get(c.get("id")) or [])
+        point = {"t": stamp, "priceSek": c.get("currentPriceSek"),
+                 "bidCount": c.get("bidCount")}
+        last = hist[-1] if hist else None
+        changed = not last or last.get("priceSek") != point["priceSek"] \
+            or last.get("bidCount") != point["bidCount"]
+        stale = False
+        if last and not changed:
+            last_t = parse_dt(last.get("t"))
+            stale = last_t is None or (now - last_t).total_seconds() >= 2 * 3600
+        if changed or stale:
+            hist.append(point)
+        c["bidHistory"] = hist[-48:]
+    return cards
+
+
 def fetch_final_prices(app_id, app_key):
     """Slutpriser för sålda Pokémon-auktioner via pricing/sold-items.
 
@@ -1233,6 +1269,7 @@ def main():
                 and os.environ.get("SKIP_PRICING") != "1") else None
     cards = build(items, cm, rate, db, pricing,
                   shipping_map=previous_shipping())
+    attach_bid_history(cards, {} if mock else previous_bid_history())
     if app_id and app_key and not mock \
             and os.environ.get("SKIP_SHIPPING") != "1":
         fetched = enrich_shipping(cards, app_id, app_key)

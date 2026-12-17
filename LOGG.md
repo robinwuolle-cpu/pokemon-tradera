@@ -49,3 +49,17 @@
 
 ## 2026-12-16 – Muse: alla alternativ numrerade vid manuell matchning
 - Manuell matchning listar nu alla kandidater numrerade (upp till 20 visade, med totalantal om fler), inte bara de namnmatchade: samma nummer/setstorlek ger max 15 alternativ i setdb (t.ex. 1/30), setnamn + kortnamn listar alla med namnet i setet, och saknas nummer listas alla kort med exakt samma namn (Pikachu 150 st, 20 visas + "skriv kortnummer/set för att smalna av"). Mest relevanta först. Gäller Tradera- och Vinted-fliken; bara siffran räcker som val.
+
+## 2026-12-16 – Muse: synk, notiser, budhistorik, samfrakt, statistik, prislarm + snabb-läsning
+- Snabb-läsning på varje kort (Tradera + Vinted): nuvarande bud/pris, värde, maxbud/maxpris 35% och potentiell vinst som fyra stora siffror direkt under titeln, grönt/rött mot maxbudet; osäker/graderat/förseglat/lot visar "–" med orsak, aldrig gissat pris.
+- 1 Synk mellan enheter utan konto: 🔄 Synka enheter ger kod/länk (#sync=...) med märkningar, skick, favoriter och manuella matchningar; import slår ihop. Koden innehåller användarens data — delas bara med sig själv.
+- 2+6 Notiser/prislarm: PWA (manifest + service worker + ikon), 🔔 Notiser-knapp, data uppdateras var 5:e minut medan sidan/appen är öppen; notis vid ny favoritträff, favorit under maxbud och intressanta med ≤5 min kvar (en gång per annons). Riktig push med stängd app kräver push-server som GitHub Pages saknar — ärligt kvar.
+- 3 Budhistorik: fetch.py sparar bud/pris per körning i today.json (bidHistory, max 48 punkter); intressanta visar sparkline + rörelse/stillastående.
+- 4 Säljarsamfrakt: panel för vald säljare och för intressanta hos samma säljare — totalt bud/värde/maxbud/vinst med EN frakt = högsta enskilda (antagande visas, säljarvillkor måste kontrolleras).
+- 5 Statistik i Avslutade: antal med slutpris+maxbud, andel slutpris under maxbud, snitt slutpris vs värde/maxbud.
+- Testat headless med syntetiska kort: snabb-block, prislarm + slutar-snart-notiser staplade, samfrakt + budhistorik i Intresserade, synk-roundtrip, Avslutade-statistik; matchningstesterna gröna inkl. nya budhistoriktester.
+
+## 2026-12-17 – Muse: pokeboll-ikon
+- Ny pokeboll som favicon (`assets/favicon.svg`), PWA-ikon (`assets/icon.svg`, purpose any) och maskable hemskärmsikon (`assets/icon-maskable.svg`, fullbleed med bollen i säker zon) i manifestet; `apple-touch-icon` + iOS-webapp-meta i index/vinted, service worker-cache bumpad till v2 med ikonerna i skalet.
+- Pushas ihop med väntande synk/notiser/budhistorik/samfrakt/statistik/prislarm + snabb-läsning (godkännandekorten löpte ut två gånger 2026-12-16).
+- Ärligt kvar: connectorn pushar bara UTF-8, så PNG-ikoner (192/512, apple-touch 180) kan inte pushas den vägen — SVG används; iOS kan i värsta fall falla tillbaka på skärmbild vid "Lägg till på hemskärmen".

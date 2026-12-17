@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Pokeboll">
+<title>Pokeboll</title>
+<defs>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ff5a4e"/><stop offset=".55" stop-color="#e3350d"/><stop offset="1" stop-color="#b91c1c"/>
+</linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d7dae2"/>
+</linearGradient>
+<clipPath id="ball"><circle cx="256" cy="256" r="185"/></clipPath>
+</defs>
+<rect width="512" height="512" rx="112" fill="#14161c"/>
+<circle cx="256" cy="266" r="185" fill="#000" opacity=".35"/>
+<g clip-path="url(#ball)">
+<rect x="71" y="71" width="370" height="185" fill="url(#red)"/>
+<rect x="71" y="256" width="370" height="185" fill="url(#white)"/>
+<ellipse cx="186" cy="154" rx="78" ry="37" fill="#fff" opacity=".35" transform="rotate(-24 186 154)"/>
+<rect x="71" y="236" width="370" height="40" fill="#14161c"/>
+</g>
+<circle cx="256" cy="256" r="185" fill="none" stroke="#14161c" stroke-width="13"/>
+<circle cx="256" cy="256" r="63" fill="#14161c"/>
+<circle cx="256" cy="256" r="41" fill="#f5f5f5" stroke="#9aa0ae" stroke-width="4"/>
+<circle cx="243" cy="242" r="11" fill="#fff"/>
+</svg>

@@ -198,6 +198,220 @@ function maxBidFor(c){
   if (conditionOf(c)) mb = Math.floor(eff / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
   return mb > 0 ? {mb, exclShip: !!exclShip} : null;
 }
+// --- Synk mellan enheter (kontolös kod/länk) ---------------------------
+// Märkningar, skick, favoriter och manuella matchningar packas i en
+// kod (komprimerad base64url) som kan klistras in på andra enheten
+// eller öppnas som länk (#sync=...). Ingen server: koden ÄR datan,
+// så dela den bara med dig själv. Import slår ihop (union), importerat
+// vinner vid konflikt på samma annons.
+const SYNC_KEYS = {marks:MARKS_KEY, markedCards:MARKED_CARDS_KEY,
+  conditions:CONDITIONS_KEY, favorites:FAV_KEY, manual:MANUAL_KEY};
+function syncPayload(){
+  return {v:1, at:Date.now(), marks, markedCards, conditions,
+    favorites, manual:manualMatches};
+}
+async function bytesToB64url(bytes){
+  let s = ""; for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function b64urlToBytes(s){
+  s = s.replace(/-/g,"+").replace(/_/g,"/");
+  while (s.length % 4) s += "=";
+  return Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+}
+async function makeSyncCode(){
+  const json = new TextEncoder().encode(JSON.stringify(syncPayload()));
+  if (window.CompressionStream) {
+    const stream = new Blob([json]).stream()
+      .pipeThrough(new CompressionStream("deflate-raw"));
+    const buf = new Uint8Array(await new Response(stream).arrayBuffer());
+    return "PT1Z." + await bytesToB64url(buf);
+  }
+  return "PT1." + await bytesToB64url(json);
+}
+async function parseSyncCode(code){
+  code = (code || "").trim();
+  const hashAt = code.indexOf("#sync=");
+  if (hashAt >= 0) code = decodeURIComponent(code.slice(hashAt + 6));
+  let json;
+  if (code.startsWith("PT1Z.")) {
+    const stream = new Blob([b64urlToBytes(code.slice(5))]).stream()
+      .pipeThrough(new DecompressionStream("deflate-raw"));
+    json = await new Response(stream).text();
+  } else if (code.startsWith("PT1.")) {
+    json = new TextDecoder().decode(b64urlToBytes(code.slice(4)));
+  } else throw new Error("okänd kod");
+  const data = JSON.parse(json);
+  if (!data || data.v !== 1) throw new Error("okänd kodversion");
+  return data;
+}
+async function importSyncCode(code){
+  const d = await parseSyncCode(code);
+  marks = {...marks, ...(d.marks || {})};
+  markedCards = {...markedCards, ...(d.markedCards || {})};
+  conditions = {...conditions, ...(d.conditions || {})};
+  manualMatches = {...manualMatches, ...(d.manual || {})};
+  const seenKw = new Set(favorites.map(f => normText(f.keyword)));
+  for (const f of d.favorites || [])
+    if (f && f.keyword && !seenKw.has(normText(f.keyword))) favorites.push(f);
+  saveMarks(); saveConditions(); saveFavorites(); saveManual();
+  applyAllManual(); render();
+  return Object.keys(d.marks || {}).length;
+}
+async function syncDialog(){
+  let code = "";
+  try { code = await makeSyncCode(); } catch {}
+  const link = location.origin + location.pathname + "#sync=" +
+    encodeURIComponent(code);
+  const answer = prompt(
+    "Synka mellan enheter (utan konto):\n" +
+    "• Öppna länken nedan på andra enheten, ELLER kopiera koden och " +
+    "klistra in den här på andra enheten.\n" +
+    "• Import slår ihop märkningar/skick/favoriter/manuella matchningar.\n" +
+    "• Koden innehåller din data — dela den bara med dig själv.\n\n" +
+    "Länk (kopiera hela raden):\n" + link + "\n\n" +
+    "…eller klistra in en kod/länk från andra enheten här och tryck OK:",
+    code);
+  if (answer == null || answer.trim() === code) return;
+  try {
+    const n = await importSyncCode(answer);
+    alert(`Synkat! ${n} märkningar importerade/sammanslagna.`);
+  } catch (e) { alert("Kunde inte läsa synkkoden (" + e.message + ")."); }
+}
+// --- Notiser + prislarm -------------------------------------------------
+// Webbläsarnotis via service worker (PWA) när sidan/appen är öppen;
+// riktig push när appen är stängd kräver en push-server, som en ren
+// GitHub Pages-sida inte har — det sägs ärligt i sidfoten.
+const NOTIFIED_KEY = "pokemon-tradera-notified-v1";
+let notified = {};
+try { notified = JSON.parse(localStorage.getItem(NOTIFIED_KEY)) || {}; } catch {}
+function notifyOnce(key, title, body){
+  if (notified[key]) return;
+  notified[key] = Date.now();
+  const keys = Object.keys(notified);
+  if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500))
+    delete notified[k];
+  try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified)); } catch {}
+  showNotice(title, body);
+  if (window.Notification && Notification.permission === "granted") {
+    if (navigator.serviceWorker && navigator.serviceWorker.ready)
+      navigator.serviceWorker.ready.then(reg =>
+        reg.showNotification(title, {body, icon:"assets/icon.svg"})).catch(() => {});
+    else try { new Notification(title, {body}); } catch {}
+  }
+}
+function showNotice(title, body){
+  const box = $("favNotice");
+  box.hidden = false;
+  const row = document.createElement("div");
+  row.innerHTML = `<strong>${esc(title)}</strong> ${esc(body)}`;
+  box.prepend(row);
+  if (!$("favNoticeClose")) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.id = "favNoticeClose"; btn.textContent = "Stäng";
+    btn.addEventListener("click", () => { box.hidden = true; box.innerHTML = ""; });
+    box.appendChild(btn);
+  }
+}
+// Prislarm: favoritannons vars nuvarande bud ligger under maxbudet
+// för 35% profit. Kollas vid laddning och varje datauppdatering.
+function checkPriceAlarms(){
+  if (!favorites.length) return;
+  for (const c of cards) {
+    if (new Date(c.endDate) <= Date.now() || !isFavorite(c)) continue;
+    const mb = maxBidFor(c);
+    if (mb && c.currentPriceSek != null && c.currentPriceSek <= mb.mb)
+      notifyOnce("alarm:" + cardKey(c), "🔔 Prislarm under maxbud",
+        `${c.title} — bud ${kr(c.currentPriceSek)}, maxbud ${kr(mb.mb)}` +
+        (mb.exclShip ? " EXKLUSIVE FRAKT" : ""));
+  }
+}
+// Intresserade med ≤5 min kvar: notis en gång per annons.
+function checkEndingSoonNotifications(){
+  const now = Date.now();
+  for (const c of visibleCards()) {
+    if (markOf(c) !== "interested") continue;
+    const left = new Date(c.endDate) - now;
+    if (left > 0 && left <= 5 * 60 * 1000)
+      notifyOnce("soon:" + cardKey(c), "⏳ Slutar snart",
+        `${c.title} — ${timeLeft(c.endDate)}, bud ${kr(c.currentPriceSek)}`);
+  }
+}
+// Budhistorik-rad för intressanta: rör sig budet eller står det still?
+function bidHistoryLine(c){
+  const hist = (c.bidHistory || []).filter(p => p && p.priceSek != null);
+  if (hist.length < 2) return "";
+  const first = hist[0], last = hist[hist.length - 1];
+  const prices = hist.map(p => p.priceSek);
+  const max = Math.max(...prices), min = Math.min(...prices);
+  const blocks = "▁▂▃▄▅▆▇█";
+  const spark = prices.map(p => blocks[max === min ? 0
+    : Math.round((p - min) / (max - min) * 7)]).join("");
+  const hours = Math.max(0, Math.round(
+    (new Date(last.t) - new Date(first.t)) / 360000) / 10);
+  const moved = last.priceSek !== first.priceSek ||
+    (last.bidCount ?? 0) !== (first.bidCount ?? 0);
+  return `<div class="small bidhist">📈 Budhistorik ${spark} ` +
+    `${kr(first.priceSek)} → ${kr(last.priceSek)}` +
+    (first.bidCount != null && last.bidCount != null
+      ? ` · ${first.bidCount} → ${last.bidCount} bud` : "") +
+    (hours ? ` · senaste ${hours} h` : "") +
+    (moved ? "" : " · står still") + `</div>`;
+}
+// Säljarsamfrakt: flera kort hos samma säljare med EN frakt.
+// Antagnade som visas öppet: en frakt = högsta enskilda frakten
+// (kontrollera säljarens villkor — samfrakt är inte garanterad).
+function combinedShippingPanel(list, title){
+  const exact = list.filter(c => verifiedComparison(c) &&
+    effectivePriceSek(c) && new Date(c.endDate) > Date.now());
+  if (exact.length < 2) return "";
+  const value = exact.reduce((s,c) => s + effectivePriceSek(c), 0);
+  const bids = exact.reduce((s,c) => s + (c.currentPriceSek || 0), 0);
+  const ships = exact.map(c => c.shippingSek).filter(v => v != null);
+  const oneShip = ships.length ? Math.max(...ships) : null;
+  const totalMax = Math.floor(value / 1.35 - (oneShip || 0));
+  const profit = Math.round(value - totalMax - (oneShip || 0));
+  const separate = exact.reduce((s,c) => {
+    const mb = maxBidFor(c); return s + (mb ? mb.mb : 0); }, 0);
+  return `<div class="panel"><strong>📦 Samfrakt — ${esc(title)}</strong>` +
+    `<div class="quick">` +
+    `<div><span>Nuvarande bud totalt</span><strong>${kr(bids)}</strong></div>` +
+    `<div><span>Värde totalt</span><strong>${kr(value)}</strong></div>` +
+    `<div><span>Maxbud totalt (35%)</span><strong>${kr(totalMax)}</strong></div>` +
+    `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong></div></div>` +
+    `<div class="small">${exact.length} exakt matchade kort · räknar EN frakt` +
+    (oneShip != null ? ` (${kr(oneShip)}, högsta enskilda)` : " (okänd — EXKLUSIVE FRAKT)") +
+    ` i stället för ${exact.length} separata` +
+    (separate && totalMax > separate
+      ? ` — samfrakt höjer maxbudet med ${kr(totalMax - separate)}` : "") +
+    `. Kontrollera säljarens samfraktvillkor; okänd frakt är inte gissad.</div></div>`;
+}
+// Statistik i Avslutade: hur ofta hamnade slutpriset under maxbudet?
+function endedStatsPanel(list){
+  const rows = [];
+  for (const c of list) {
+    const final = c.finalPriceSek ??
+      finalPrices[String(c.id)]?.soldPriceSek ?? null;
+    const mb = maxBidFor(c);
+    if (final != null && mb && effectivePriceSek(c))
+      rows.push({final, mb:mb.mb, value:effectivePriceSek(c)});
+  }
+  if (!rows.length) return `<div class="panel"><strong>📊 Träffsäkerhet</strong>` +
+    `<div class="small">Inga avslutade med både slutpris och maxbud än — ` +
+    `statistik visas när slutpriser hämtats för märkta avslutade.</div></div>`;
+  const hits = rows.filter(r => r.final <= r.mb).length;
+  const avgVsValue = Math.round(rows.reduce((s,r) =>
+    s + (r.final / r.value - 1) * 100, 0) / rows.length);
+  const avgVsMax = Math.round(rows.reduce((s,r) =>
+    s + (r.final / r.mb - 1) * 100, 0) / rows.length);
+  return `<div class="panel"><strong>📊 Träffsäkerhet</strong>` +
+    `<div class="quick">` +
+    `<div><span>Med slutpris + maxbud</span><strong>${rows.length} st</strong></div>` +
+    `<div><span>Slutpris under maxbud</span><strong>${hits} st (${Math.round(hits/rows.length*100)}%)</strong></div>` +
+    `<div><span>Snitt slutpris vs värde</span><strong>${avgVsValue>0?"+":""}${avgVsValue}%</strong></div>` +
+    `<div><span>Snitt slutpris vs maxbud</span><strong>${avgVsMax>0?"+":""}${avgVsMax}%</strong></div></div>` +
+    `<div class="small">Bara exakt matchade märkta avslutade med hämtat slutpris räknas.</div></div>`;
+}
 function saveConditions(){
   try { localStorage.setItem(CONDITIONS_KEY, JSON.stringify(conditions)); } catch {}
 }
@@ -293,8 +507,11 @@ function fillSellers(){
   // rader); enstaka säljare nås via säljarnamnet på kortet/sökningen.
   const opts = [...counts.entries()].filter(([,e]) => e.n >= 2)
     .sort((a,b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name, "sv"));
+  const prevSeller = $("seller").value;
   $("seller").innerHTML = `<option value="">Alla säljare (${counts.size})</option>` +
     opts.map(([k,e]) => `<option value="${esc(k)}">${esc(e.name)} (${e.n} st)</option>`).join("");
+  if (prevSeller && [...$("seller").options].some(o => o.value === prevSeller))
+    $("seller").value = prevSeller;
 }
 function filterSeller(key){
   const sel = $("seller");
@@ -549,6 +766,25 @@ function render(){
     : view === "ended" ? (a,b)=>new Date(b.endDate)-new Date(a.endDate)
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
   const total = list.length;
+  // Paneler ovanför listan: samfrakt (vald säljare / intressanta hos
+  // samma säljare) och träffsäkerhet i Avslutade.
+  let panels = "";
+  if (view === "ended") panels += endedStatsPanel(list);
+  if (seller && list.length)
+    panels += combinedShippingPanel(list,
+      list.find(c => c.seller)?.seller || "vald säljare");
+  else if (view === "interested") {
+    const bySeller = new Map();
+    for (const c of list) {
+      const k = sellerKey(c); if (!k) continue;
+      if (!bySeller.has(k)) bySeller.set(k, []);
+      bySeller.get(k).push(c);
+    }
+    for (const group of bySeller.values())
+      if (group.length >= 2)
+        panels += combinedShippingPanel(group,
+          group.find(c => c.seller)?.seller || "säljare");
+  }
   list = list.slice(0, shown);
   const favChips = view === "favorites"
     ? `<div class="fav-chips"><strong>Favoritsökord:</strong> ` +
@@ -556,7 +792,7 @@ function render(){
         `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
         : "inga än — tryck på stjärnan på en annonsbild") + `</div>`
     : "";
-  $("grid").innerHTML = favChips + (total ? list.map(c => {
+  $("grid").innerHTML = panels + favChips + (total ? list.map(c => {
     const cm = c.cardmarket;
     // Jämförelsepris/% bara vid exakt matchning, ograderat och ej flaggat.
     // Osäker/flaggad/förseglad/graderad: inget pris som ser exakt ut.
@@ -595,23 +831,41 @@ function render(){
     const profit = mb ? Math.round(effPrice != null
       ? effPrice - mb - (exclShip ? 0 : (c.shippingSek || 0))
       : 0.35 * (mb + (exclShip ? 0 : (c.shippingSek || 0)))) : null;
-    const maxBidLine = mb ? `<div class="maxbid">💡 ${isEnded ? "Maxbud hade varit" : "Maxbud"}: ` +
-        `<strong>${kr(mb)}</strong> · Potentiell vinst${isEnded ? " hade varit" : ""}: ` +
-        `<strong>${kr(profit)}</strong>` +
-        (exclShip ? ` <strong>EXKLUSIVE FRAKT</strong>` : "") +
-        (!isEnded && c.currentPriceSek != null && c.currentPriceSek > mb
-          ? ` <span class="diff bad">budet redan över</span>` : "") +
-        (isEnded && final != null
-          ? ` <span class="diff ${final <= mb ? "good" : "bad"}">slutpris ${final <= mb ? "under" : "över"} maxbudet</span>` : "") +
-        `<div class="small">35% profit: ${cond ? "skickpris" : "standardpris"}/1,35 ${exclShip
-          ? "utan fraktavdrag — frakten är okänd, dra av den själv"
-          : "minus frakt"}, före ev. försäljningsavgifter</div></div>`
-      : (showPrice && c.shippingSek != null
-        ? `<div class="small">💡 Inget maxbud${isEnded ? " hade funnits" : ""}: frakten äter 35% marginal</div>`
-        : isEnded
-        ? `<div class="small">💡 Maxbud 35%: – (${c.kind === "graded" ? "graderat, jämförs ej mot löst pris"
-            : c.kind === "sealed" ? "förseglat, jämförs ej mot löst pris"
-            : c.suspect ? "misstänkt felmatchning" : "osäker matchning"})</div>` : "");
+    // Snabb-läsning: fyra stora siffror direkt under titeln —
+    // nuvarande bud/slutpris, värde, maxbud, potentiell vinst.
+    // Grönt = budet under maxbudet, rött = redan över.
+    const nowPrice = isEnded && final != null ? final : c.currentPriceSek;
+    const nowBids = isEnded && final != null ? finalBids : c.bidCount;
+    const underMax = mb && nowPrice != null && nowPrice <= mb;
+    const noMaxReason = showPrice && c.shippingSek != null
+      ? "frakten äter 35% marginal"
+      : c.kind === "graded" ? "graderat — jämförs ej mot löst pris"
+      : c.kind === "sealed" ? "förseglat — jämförs ej mot löst pris"
+      : c.kind === "lot" ? "lot — inget exakt jämförelsepris"
+      : c.suspect ? "misstänkt felmatchning — tryck ⚠️ för att rätta"
+      : "osäker matchning — tryck ⚠️ för att rätta";
+    const quickLine = `<div class="quick">` +
+      `<div class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isEnded
+          ? (final != null ? "Slutpris" : "Sista bud") : "Nuvarande bud"}` +
+        `${nowBids != null ? ` (${nowBids} bud)` : ""}</span>` +
+        `<strong>${kr(nowPrice)}</strong></div>` +
+      `<div><span>Värde${cond ? " (skickpris)" : ""}</span>` +
+        `<strong>${showPrice ? kr(effPrice) : "–"}</strong>` +
+        (cond && showPrice ? `<small>standard ${kr(c.normalPriceSek)}</small>` : "") +
+        (diff ? `<small>${diff} mot värde</small>` : "") + `</div>` +
+      `<div class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>Maxbud 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
+        `<strong>${mb ? kr(mb) : "–"}</strong>` +
+        (mb && !isEnded ? `<small>${underMax ? "budet under maxbudet ✓" : "budet redan över ✕"}</small>`
+          : mb && isEnded && final != null
+            ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>` : "") +
+        `</div>` +
+      `<div><span>Potentiell vinst</span><strong>${mb ? kr(profit) : "–"}</strong>` +
+        (exclShip && mb ? `<small>före frakt</small>` : "") + `</div></div>` +
+      (mb
+        ? `<div class="small">Maxbud = ${cond ? "skickpris" : "standardpris"}/1,35 ` +
+          `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
+          ` · 35% profit före ev. försäljningsavgifter</div>`
+        : `<div class="small">💡 Inget maxbud: ${noMaxReason}</div>`);
     const sellerLine = c.seller
       ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens auktioner">${esc(c.seller)}</button>` +
         (c.sellerCount > 1 ? ` · ${c.sellerCount} auktioner idag` : ` · 1 auktion idag`) + `</div>`
@@ -627,17 +881,6 @@ function render(){
     const markBadge = mark === "interested" ? '<span class="badge interested">⭐ intressant</span>'
       : mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
     const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>` : "";
-    // Två priser sida vid sida när skickbetyg satt: standardpriset
-    // (Cardmarket, ojusterat) och skickpriset (standard x skickfaktor).
-    // Diff samt maxbud/vinst räknas på skickpriset. Utan betyg visas
-    // bara standardpriset.
-    const priceBlock = cond && showPrice
-      ? `<div class="small">Standardpris (Cardmarket)</div>
-          <div class="standard-price">${kr(c.normalPriceSek)}</div>
-          <div class="small">Skickpris (${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris)</div>
-          <div class="condition-price"><strong>${kr(effPrice)}</strong> ${diff}</div>`
-      : `<div class="small">Standardpris (Cardmarket)</div>
-          <div>${showPrice ? kr(effPrice) : "–"} ${diff}</div>`;
     const condSelect = `<label class="condition-picker">Skick:
           <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
             <option value="">Ej bedömt</option>
@@ -656,18 +899,11 @@ function render(){
         <div><span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
         <span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
         <div class="title"><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a></div>
+        ${quickLine}
+        ${mark === "interested" ? bidHistoryLine(c) : ""}
         ${cmLine}
         ${sellerLine}
         ${shipLine}
-        ${maxBidLine}
-        <div class="prices">
-          <div><div class="small">${msLeft<=0
-            ? (final != null ? "Slutpris på Tradera" : "Sista hämtade bud före avslut")
-            : "Nuvarande bud"}${(msLeft<=0 && final != null ? finalBids : c.bidCount)!=null
-            ? ` (${msLeft<=0 && final != null ? finalBids : c.bidCount} bud)` : ""}</div>
-          <div class="now">${kr(msLeft<=0 && final != null ? final : c.currentPriceSek)}</div></div>
-          <div class="normal">${priceBlock}</div>
-        </div>
         ${condSelect}
         ${markBtns}
         <div class="links"><a href="${esc(c.url)}" target="_blank" rel="noopener">Tradera ↗</a>
@@ -725,12 +961,16 @@ document.querySelectorAll("[data-view]").forEach(b =>
     render();
   }));
 
-fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
+let tickerStarted = false;
+function loadData(){
+return fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
   cards = d.cards || [];
   finalPrices = d.finalPrices || {};
   eurSek = Number(d.eurSek) || eurSek;
   applyAllManual();
   checkFavoriteNotifications();
+  checkPriceAlarms();
+  checkEndingSoonNotifications();
   // Spara slutpriset i den märkta kopian, så det finns kvar även
   // efter att serverns slutpriscache (14 dagar) rensats.
   for (const [k, c] of Object.entries(markedCards)) {
@@ -763,9 +1003,13 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
     `${d.count} auktioner slutar ${d.date} · uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}` +
     ` · källa: ${d.source} · 1 € = ${Number(d.eurSek).toFixed(2)} kr (${d.eurSekSource})`;
   render();
+  if (tickerStarted) return;
+  tickerStarted = true;
   // Uppdatera bara tidsbadgarna varje sekund — full omritning laddade om
   // alla bilder och frös mobilen med 2000+ kort.
+  let tick = 0;
   setInterval(() => {
+   if (++tick % 30 === 0) checkEndingSoonNotifications();
    for (const el of document.querySelectorAll("[data-end]")) {
     const left = new Date(el.dataset.end) - Date.now();
     // Ett kort som passerar sluttid medan sidan är öppen försvinner
@@ -786,5 +1030,21 @@ fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error
    }
   }, 1000);
 }).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
+}
+// Synklänk (#sync=...): importera direkt och rensa hash så koden
+// inte ligger kvar i adressfältet/historiken.
+(async () => {
+  if (location.hash.startsWith("#sync=")) {
+    const code = decodeURIComponent(location.hash.slice(6));
+    history.replaceState(null, "", location.pathname + location.search);
+    try { await importSyncCode(code);
+      showNotice("🔄 Synkat", "Märkningar/skick/favoriter importerade från länken.");
+    } catch (e) { showNotice("Synk misslyckades", e.message); }
+  }
+  loadData();
+  // Färsk data var 5:e minut medan sidan/appen är öppen: nya
+  // favoritträffar, prislarm och bud uppdateras utan omladdning.
+  setInterval(loadData, 5 * 60 * 1000);
+})();
 for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","seller","condition"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });

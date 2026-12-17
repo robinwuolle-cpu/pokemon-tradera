@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémonkort som går ut idag — Tradera vs Cardmarket</title>
-<link rel="stylesheet" href="assets/style.css?v=20261216manual2">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14161c">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PokéTradera">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="assets/style.css?v=20261216quick1">
 </head>
 <body>
 <header>
@@ -53,6 +61,8 @@
     </select>
     <label><input type="checkbox" id="onlyMatched"> Bara med prisjämförelse</label>
     <label><input type="checkbox" id="hideOverMaxbid"> Dölj annonser som äter upp Maxbudet</label>
+    <button type="button" id="syncBtn" class="toolbtn">🔄 Synka enheter</button>
+    <button type="button" id="notifyBtn" class="toolbtn">🔔 Notiser</button>
   </div>
 </header>
 <div id="favNotice" class="fav-notice" hidden></div>
@@ -65,8 +75,24 @@
   Säljare visas per kort med antal auktioner idag — filtrera på en säljare eller sortera "Samma säljare" för att samla kort som kan samfraktas.
   Betygsätt kortets skick (Poor–Mint) på varje kort och filtrera på skick — betygen sparas i din webbläsare (localStorage per annons). Cardmarkets prisguide har ingen skickuppdelning, så satt betyg ger ett skickpris bredvid standardpriset på kortet — standardpriset (Cardmarket) visas alltid, och skickpriset är standardpriset x skickfaktor (Poor 25%, Played 40%, Light Played 55%, Good 70%, Excellent 85%, Near Mint 95%, Mint 100%). Diff samt maxbud/vinst räknas på skickpriset. Märk kort som ⭐ intressant eller 🚫 ointressant — märkningarna sparas i din webbläsare (localStorage per annons). Intresserade listas separat i sluttidsordning; ointressanta döljs ur huvudlistan men kan visas och ångras under sin flik. Märkta auktioner som avslutas flyttas till Avslutade och sparas i webbläsaren även efter att de lämnat dagens data, tills du avmarkerar dem där; där visas slutpriset från Tradera när det gått att hämta (annars sista hämtade bud före avslut), marknadspriset (standardpris/skickpris) och vad maxbudet för 35% profit hade varit.
   Misstänkta felmatchningar samlas under fliken Felmatchade — tryck på flaggan på kortet och skriv in kortnummer/set själv (t.ex. 4/102 eller Base Set 4) så matchas kortet om mot Cardmarket och pris/maxbud räknas om; manuella matchningar sparas i din webbläsare och ligger kvar i Felmatchade även efter korrigering.
-  Frakt hämtas per annons från Tradera (billigaste alternativet); okänd frakt markeras som okänd. Maxbud för 35% profit visas bara vid exakt matchning: marknadspris/1,35 minus frakt — är frakten okänd visas maxbudet EXKLUSIVE FRAKT, utan fraktavdrag — före ev. försäljningsavgifter och skatt — ett förslag, ingen garanti.</p>
+  Frakt hämtas per annons från Tradera (billigaste alternativet); okänd frakt markeras som okänd. Maxbud för 35% profit visas bara vid exakt matchning: marknadspris/1,35 minus frakt — är frakten okänd visas maxbudet EXKLUSIVE FRAKT, utan fraktavdrag — före ev. försäljningsavgifter och skatt — ett förslag, ingen garanti.
+  Snabb-läsning på varje kort: nuvarande bud, värde, maxbud och potentiell vinst som stora siffror (grönt = budet under maxbudet).
+  🔄 Synka enheter ger en kod/länk som flyttar märkningar, skick, favoriter och manuella matchningar mellan enheter utan konto — koden innehåller din data, dela den bara med dig själv.
+  🔔 Notiser (favoritträff, prislarm under maxbud, intressanta med 5 min kvar) fungerar medan sidan/appen är öppen och datan uppdateras var 5:e minut; riktig push med stängd app kräver en push-server som GitHub Pages inte har.
+  Intresserade visar budhistorik (hämtas var 30:e minut), samfrakt räknas för vald säljare/intressanta hos samma säljare med en frakt = högsta enskilda (kontrollera säljarvillkor), och Avslutade visar träffsäkerhet mot maxbudet.</p>
 </footer>
-<script src="assets/app.js?v=20261216allaalt"></script>
+<script src="assets/app.js?v=20261216quick1"></script>
+<script>
+document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
+document.getElementById("notifyBtn").addEventListener("click", async () => {
+  if (!window.Notification) { alert("Webbläsaren stöder inte notiser."); return; }
+  const perm = await Notification.requestPermission();
+  alert(perm === "granted"
+    ? "Notiser på: favoritträffar, prislarm under maxbud och intressanta med 5 min kvar — medan sidan/appen är öppen. Lägg till på hemskärmen för app-läge. Push med stängd app kräver en server, som GitHub Pages inte har."
+    : "Notiser nekades i webbläsaren — tillåt dem i webbläsarens inställningar för sidan.");
+});
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
 </body>
 </html>
