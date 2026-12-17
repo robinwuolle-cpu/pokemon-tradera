@@ -67,3 +67,6 @@
 ## 2026-12-17 – Muse: PNG-ikoner för hemskärmen
 - iOS ignorerar SVG som apple-touch-icon (Robin fick skärmbild på hemskärmen). `scripts/make_icons.py` (ren Python, inga beroenden) genererar pokeboll-PNG: `apple-touch-icon.png` + `assets/apple-touch-icon.png` (180), `assets/icon-192.png`, `assets/icon-512.png`, `assets/icon-maskable-512.png`. Index/vinted pekar apple-touch-icon på PNG, manifestet listar PNG-ikonerna först, service worker-cache v3.
 - Connectorn pushar bara UTF-8, så PNG:erna committas av GitHub Actions: workflowen kör `python3 scripts/make_icons.py` och `git add` på PNG-filerna i commit-steget.
+
+## 2026-12-17 – Muse: pokeboll-ikon cache-bust
+- Live-PNG verifierad som pokeboll (180x180) i både rot och assets, men Robin fick ändå iOS P-platshallare — gammal index/ikon-cache eller genväg skapad före PNG-deployen. Alla ikon-URL:er (apple-touch, precomposed, PNG-favicon, manifestikoner) cache-bustade med ?v=20261217pokeball2, PNG lagd före SVG-favicon, service worker-cache bumpad till v4 och skalet hämtas med cache reload.
