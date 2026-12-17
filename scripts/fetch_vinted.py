@@ -52,6 +52,49 @@ def listing_id(url):
     return re.match(r".*/items/(\d+)", url).group(1)
 
 
+def seller_image(value):
+    """Säljarens annonsbild från katalogen (JSON-LD eller grid-img).
+
+    Bara https på Vinteds bildvärdar (*.vinted.net); annars None så
+    sidan faller tillbaka på kortbild/platshållare i stället för en
+    främmande URL ur HTML:en.
+    """
+    if isinstance(value, list):
+        for v in value:
+            img = seller_image(v)
+            if img:
+                return img
+        return None
+    if isinstance(value, dict):
+        value = value.get("url") or value.get("contentUrl")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    u = urllib.parse.urlsplit(urllib.parse.urljoin(BASE, value.strip()))
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or not (host == "vinted.net" or host.endswith(".vinted.net")):
+        return None
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, u.query, ""))
+
+
+def img_src(attrs):
+    """Bästa bild-URL ur en img-tagg: srcset (störst), src, data-src."""
+    srcset = attrs.get("srcset") or attrs.get("data-srcset") or ""
+    best, best_w = None, -1
+    for part in srcset.split(","):
+        bits = part.strip().split()
+        if not bits:
+            continue
+        w = 0
+        if len(bits) > 1 and bits[1].endswith("w"):
+            try:
+                w = int(bits[1][:-1])
+            except ValueError:
+                w = 0
+        if w >= best_w:
+            best, best_w = bits[0], w
+    return seller_image(best) or seller_image(attrs.get("src")) or seller_image(attrs.get("data-src"))
+
+
 def money(value, currency=None):
     """Enbart belopp med tydlig valuta; aldrig anta kronor eller gissa avgifter."""
     if isinstance(value, str):
@@ -202,7 +245,7 @@ def extract_listings(html):
     doc.feed(html)
     results = {}
 
-    def add(url, title, amount, explicit_total=None):
+    def add(url, title, amount, explicit_total=None, image=None):
         url = vinted_url(url)
         if not url or not amount:
             return
@@ -213,7 +256,8 @@ def extract_listings(html):
         if title and len(title) <= 250:
             key = listing_id(url)
             item = {"id": key, "title": title, "url": url,
-                    "price": amount[0], "currency": amount[1]}
+                    "price": amount[0], "currency": amount[1],
+                    "sellerImage": seller_image(image)}
             if from_url:
                 item["titleSource"] = "url"
             label_total = total_from_label(title, amount)
@@ -226,8 +270,12 @@ def extract_listings(html):
                                  "buyerTotalSource": "catalog" if explicit_total else "catalog-label"})
             previous = results.get(key)
             if previous is None or (previous.get("titleSource") == "url" and not from_url):
+                if previous is not None and not item.get("sellerImage"):
+                    item["sellerImage"] = previous.get("sellerImage")
                 results[key] = item
             elif (previous["price"], previous["currency"]) == amount:
+                if not previous.get("sellerImage") and item.get("sellerImage"):
+                    previous["sellerImage"] = item["sellerImage"]
                 if item.get("buyerTotalSource") == "conflict":
                     previous["buyerTotalSource"] = "conflict"
                 elif previous.get("buyerTotalSource") != "conflict" and item.get("catalogTotal") is not None:
@@ -258,7 +306,8 @@ def extract_listings(html):
                     if any(s in availability for s in ("outofstock", "soldout", "discontinued")):
                         continue
                     add(product.get("url") or offer.get("url"), product.get("name"),
-                        money(offer.get("price"), offer.get("priceCurrency")))
+                        money(offer.get("price"), offer.get("priceCurrency")),
+                        image=product.get("image"))
                     break
 
     for node in doc.root.walk():
@@ -291,7 +340,9 @@ def extract_listings(html):
                     totals.append(total)
         if len(set(prices)) == 1:
             total = totals[0] if len(set(totals)) == 1 else None
-            add(url, title, prices[0], total)
+            image = next((img_src(n.attrs) for n in descendants
+                          if n.tag == "img" and img_src(n.attrs)), None)
+            add(url, title, prices[0], total, image=image)
     return list(results.values())[:LIMIT]
 
 
@@ -504,7 +555,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")

@@ -84,3 +84,6 @@
 
 ## 2026-12-17 – Muse: lång sidfotstext borttagen
 - Robin bad ta bort den långa förklaringstexten i sidfoten. Hela footer-blocket borttaget på både Tradera- (index.html) och Vinted-sidan (vinted.html), ingen ersättningstext. Service worker-cache bumpad till v8.
+
+## 2026-12-17 – Muse: Vinted säljarbild som bildfallback
+- Robin: om ingen bild visas på Vinted ska Vinteds annonsbild användas. `fetch_vinted.py` hämtar nu säljarbilden ur katalogen (JSON-LD `image` eller grid-img srcset/src, bara https på *.vinted.net) som `sellerImage`, bevaras vid prisomräkning. Vinted-sidan visar säljarbilden när kortbild saknas och faller tillbaka på den när kortbild/reserv fallerar, märkt "Säljarens foto på Vinted". Service worker-cache v9. Säljarbilder syns i datan från nästa Vinted-körning.

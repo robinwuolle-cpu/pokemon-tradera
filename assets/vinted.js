@@ -19,6 +19,9 @@
   };
   const vintedHosts=["www.vinted.se","vinted.se"];
   const imageHosts=["assets.tcgdex.net","images.pokemontcg.io","cardcorpus.com","www.cardcorpus.com","assets.cardcorpus.com","cdn.cardcorpus.com","img.cardcorpus.com","raw.githubusercontent.com"];
+  const sellerImageUrl=value=>{ try{const u=new URL(value);
+      return u.protocol==="https:"&&(u.hostname==="vinted.net"||u.hostname.endsWith(".vinted.net"))&&!u.username&&!u.password?u.href:null;
+    }catch{return null;} };
   const PAGE=60; let shown=PAGE, cards=[], view="all", eurSek=11;
   const store=(k,f)=>{ try{return JSON.parse(localStorage.getItem(k))||f;}catch{return f;} };
   const save=(k,v)=>{ try{localStorage.setItem(k,JSON.stringify(v));}catch{} };
@@ -138,6 +141,11 @@
     if(img.dataset.fallback&&!img.dataset.triedFallback){img.dataset.triedFallback="1";img.src=img.dataset.fallback;return;}
     if(!img.dataset.triedAlt&&!img.dataset.standard){img.dataset.triedAlt="1";
       const alt=altCardImage(img.dataset.card||img.src); if(alt){img.src=alt;return;}}
+    if(img.dataset.seller&&!img.dataset.triedSeller){img.dataset.triedSeller="1";
+      img.classList.add("sellerimg"); img.src=img.dataset.seller;
+      const credit=img.closest(".card")?.querySelector(".imgcredit");
+      if(credit) credit.innerHTML=`Säljarens foto på Vinted · <a href="${esc(img.dataset.url||"#")}" target="_blank" rel="noopener">öppna annonsen ↗</a>`;
+      return;}
     img.outerHTML=`<div class="noimg">🃏</div>`;
   };
   let setdbCache=null,manualIndexCache=null;
@@ -328,10 +336,11 @@
       const markBadge=mark==="interested"?'<span class="badge interested">⭐ intressant</span>'
         :mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
       const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
-      const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts);
+      const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts),
+        sellerImg=sellerImageUrl(c.sellerImage);
       return `<article class="card${mark?" marked-"+mark:""}">
-        <div class="imgwrap">${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
-        ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Vinted ↗</a></div>`:""}
+        <div class="imgwrap">${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-seller="${esc(sellerImg||"")}" data-url="${esc(c.url)}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:sellerImg?`<img loading="lazy" class="cardimg sellerimg" src="${esc(sellerImg)}" data-seller="" onerror="imgFallbackVinted(this)" alt="${esc(c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
+        ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}" target="_blank" rel="noopener">säljarens foto på Vinted ↗</a></div>`:sellerImg?`<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(c.url)}" target="_blank" rel="noopener">öppna annonsen ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
         <div class="body">
           <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
