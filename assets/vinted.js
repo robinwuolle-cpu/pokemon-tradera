@@ -409,8 +409,6 @@
       if(pruned)save(CONDITIONS_KEY,conditions);
     }
     fillSellers();
-    const updated=d.generatedAt?new Date(d.generatedAt).toLocaleString("sv-SE"):"inte hämtad ännu";
-    $("meta").textContent=cards.length+" annonser"+(d.pagesFetched?" · "+d.pagesFetched+" sidor":"")+" · senast hämtad: "+updated;
     if(d.status==="disabled")$("status").textContent="Automatisk Vinted-hämtning är ännu inte aktiverad. Vinted-tillstånd krävs; du kan fortfarande söka direkt på Vinted.";
     else if(d.status==="paused")$("status").textContent="Automatisk hämtning pausad. "+(d.message||"")+(d.pauseUntil?" Tidigaste nästa försök: "+new Date(d.pauseUntil).toLocaleString("sv-SE"):" Kräver kontroll innan återstart.")+(cards.length?" Visar tidigare hämtade annonser.":"");
     else if(d.status==="partial")$("status").textContent=(d.message||"Hämtningen avslutades före sidgränsen.")+(d.cardmarketAvailable===false?" Cardmarket kunde inte hämtas.":"");
@@ -422,6 +420,5 @@
     if(d.status==="partial"&&d.generatedAt&&Date.now()-new Date(d.generatedAt).getTime()>2*60*60*1000)
       $("status").textContent+=" Annonserna är äldre än två timmar.";
     render();
-  }).catch(()=>{$("meta").textContent="Vinted-data kunde inte laddas.";
-    $("status").textContent="Försök ladda om sidan eller öppna Vinted direkt.";render();});
+  }).catch(()=>{$("status").textContent="Vinted-data kunde inte laddas. Försök ladda om sidan eller öppna Vinted direkt.";render();});
 })();

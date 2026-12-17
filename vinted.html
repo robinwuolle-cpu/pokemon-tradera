@@ -14,15 +14,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PokéTradera">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="assets/style.css?v=20261217scroll">
+<link rel="stylesheet" href="assets/style.css?v=20261217sticky">
 </head>
 <body>
-<header>
-  <nav class="market-tabs" aria-label="Marknadsplats">
+<nav class="market-tabs" aria-label="Marknadsplats">
+  <div class="market-tabs-inner">
     <a href="index.html">Tradera</a><a href="vinted.html" aria-current="page">Vinted</a>
-  </nav>
+  </div>
+</nav>
+<header>
   <h1>🃏 Pokémonkort på Vinted</h1>
-  <p id="meta" aria-live="polite">Laddar…</p>
   <div class="controls">
     <div class="tabs" role="tablist" aria-label="Märkta kort">
       <button type="button" role="tab" data-view="all" class="active">Alla</button>
@@ -57,7 +58,7 @@
 <div id="favNotice" class="fav-notice" hidden></div>
 <div id="status" class="vinted-status" role="status"></div>
 <main id="grid" aria-live="polite"></main>
-<script src="assets/vinted.js?v=20261217sellerimg"></script>
+<script src="assets/vinted.js?v=20261217sticky"></script>
 <script src="assets/scroll-arrows.js?v=20261217scroll"></script>
 </body>
 </html>

@@ -87,3 +87,7 @@
 
 ## 2026-12-17 – Muse: Vinted säljarbild som bildfallback
 - Robin: om ingen bild visas på Vinted ska Vinteds annonsbild användas. `fetch_vinted.py` hämtar nu säljarbilden ur katalogen (JSON-LD `image` eller grid-img srcset/src, bara https på *.vinted.net) som `sellerImage`, bevaras vid prisomräkning. Vinted-sidan visar säljarbilden när kortbild saknas och faller tillbaka på den när kortbild/reserv fallerar, märkt "Säljarens foto på Vinted". Service worker-cache v9. Säljarbilder syns i datan från nästa Vinted-körning.
+
+## 2026-12-17 – Muse: sticky Tradera/Vinted-meny + metatext borttagen
+- Robin önskade att Tradera/Vinted-knapparna blir en meny som alltid visas överst oavsett scroll: menyn är nu sticky toppmeny (med safe-area och blur) på både index.html och vinted.html; scroll-upp-pilen flyttad ned under menyn så de inte överlappar.
+- Metatexten ("… auktioner slutar … · uppdaterad … · källa: Tradera API v4 · 1 € = … kr (ECB …)") borttagen på Tradera-sidan, och motsvarande metarad på Vinted-sidan; fel-/statusmeddelanden visas fortfarande. Service worker-cache bumpad till v10.

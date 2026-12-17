@@ -14,15 +14,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PokéTradera">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="assets/style.css?v=20261217scroll">
+<link rel="stylesheet" href="assets/style.css?v=20261217sticky">
 </head>
 <body>
-<header>
-  <nav class="market-tabs" aria-label="Marknadsplats">
+<nav class="market-tabs" aria-label="Marknadsplats">
+  <div class="market-tabs-inner">
     <a href="index.html" aria-current="page">Tradera</a><a href="vinted.html">Vinted</a>
-  </nav>
+  </div>
+</nav>
+<header>
   <h1>🃏 Pokémonkort som går ut idag</h1>
-  <p id="meta">Laddar…</p>
   <div class="controls">
     <div class="tabs" role="tablist" aria-label="Märkta kort">
       <button type="button" role="tab" data-view="all" class="active">Alla</button>
@@ -68,12 +69,12 @@
 </header>
 <div id="favNotice" class="fav-notice" hidden></div>
 <main id="grid"></main>
-<script src="assets/app.js?v=20261217notis6"></script>
+<script src="assets/app.js?v=20261217sticky"></script>
 <script src="assets/scroll-arrows.js?v=20261217scroll"></script>
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261217sellerimg").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261217sticky").catch(() => {});
 </script>
 </body>
 </html>

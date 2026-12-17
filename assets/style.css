@@ -1,7 +1,6 @@
 :root{color-scheme:dark;--bg:#14161c;--card:#1e212b;--line:#30364a;--txt:#eef0f6;--dim:#9aa3b8;--good:#3ddc84;--bad:#ff7a7a;--gold:#ffcb05}
 *{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--txt)}
-header{padding:20px;max-width:1200px;margin:auto}h1{margin:0 0 4px;font-size:26px}
-#meta{color:var(--dim);margin:0 0 14px}
+header{padding:20px;max-width:1200px;margin:auto}h1{margin:0 0 14px;font-size:26px}
 .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .controls input[type=search],.controls select{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;padding:0 20px 24px;max-width:1200px;margin:auto}
@@ -53,7 +52,9 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .badge.uninterested{color:var(--bad);border-color:var(--bad)}
 .card.marked-interested{border-color:var(--gold)}
 .card.marked-uninterested{opacity:.65}
-.market-tabs{display:flex;gap:8px;align-items:center;margin-bottom:16px}
+/* Tradera/Vinted-menyn ligger alltid överst, även vid scroll. */
+.market-tabs{position:sticky;top:0;z-index:60;background:rgba(20,22,28,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 20px 10px}
+.market-tabs-inner{display:flex;gap:8px;align-items:center;max-width:1200px;margin:auto}
 .market-tabs a{color:var(--dim);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:8px 18px;font-weight:600;background:var(--card)}
 .market-tabs a[aria-current=page]{border-color:var(--gold);color:var(--gold)}
 .market-tabs a[href="vinted.html"][aria-current=page]{border-color:#63d5cf;color:#63d5cf}
@@ -112,7 +113,7 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
   opacity:0;visibility:hidden;pointer-events:none;
   transition:opacity .2s ease,transform .2s ease,visibility .2s}
 .scroll-arrow-down{bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,10px)}
-.scroll-arrow-up{top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-10px)}
+.scroll-arrow-up{top:calc(76px + env(safe-area-inset-top));transform:translate(-50%,-10px)}
 .scroll-arrow.visible{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0)}
 .scroll-arrow:hover{filter:brightness(1.25)}
 .scroll-arrow:focus-visible{outline:2px solid #8ab8ff;outline-offset:3px}

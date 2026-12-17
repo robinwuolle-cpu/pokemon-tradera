@@ -1023,9 +1023,6 @@ return fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw ne
     if (prunedCond) saveConditions();
   }
   fillSellers();
-  $("meta").textContent =
-    `${d.count} auktioner slutar ${d.date} · uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}` +
-    ` · källa: ${d.source} · 1 € = ${Number(d.eurSek).toFixed(2)} kr (${d.eurSekSource})`;
   render();
   if (tickerStarted) return;
   tickerStarted = true;
@@ -1053,7 +1050,7 @@ return fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw ne
     if (badge) badge.hidden = !soon;
    }
   }, 1000);
-}).catch(e=>{ $("meta").textContent = "Kunde inte ladda data/today.json (" + e.message + ") — ladda om sidan."; });
+}).catch(e=>{ $("grid").innerHTML = `<div class="empty">Kunde inte ladda data/today.json (${esc(e.message)}) — ladda om sidan.</div>`; });
 }
 // Synklänk (#sync=...): importera direkt och rensa hash så koden
 // inte ligger kvar i adressfältet/historiken.
