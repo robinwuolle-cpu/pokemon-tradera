@@ -101,3 +101,19 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .toolbtn{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font:inherit;cursor:pointer}
 .toolbtn:hover{border-color:var(--gold)}
 .bidhist{font-variant-numeric:tabular-nums}
+
+/* Scroll-pilar: pil i mitten av nedre kanten vid scroll neråt
+   (scrollar ända ner), pil i mitten av övre kanten vid scroll uppåt
+   (scrollar ända upp). Logik i assets/scroll-arrows.js. */
+.scroll-arrow{position:fixed;left:50%;z-index:50;width:48px;height:48px;border-radius:50%;
+  display:grid;place-items:center;cursor:pointer;color:var(--gold);
+  background:rgba(20,22,28,.78);border:1px solid var(--gold);
+  box-shadow:0 4px 16px rgba(0,0,0,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .2s ease,transform .2s ease,visibility .2s}
+.scroll-arrow-down{bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,10px)}
+.scroll-arrow-up{top:calc(10px + env(safe-area-inset-top));transform:translate(-50%,-10px)}
+.scroll-arrow.visible{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0)}
+.scroll-arrow:hover{filter:brightness(1.25)}
+.scroll-arrow:focus-visible{outline:2px solid #8ab8ff;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.scroll-arrow{transition:none}}

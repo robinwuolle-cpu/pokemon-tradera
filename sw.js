@@ -2,9 +2,9 @@
 // alltid färskt från nätet — cacha aldrig priser/bud.
 // OBS: riktig push med stängd app kräver en push-server; den här
 // workern visar notiser som sidan själv triggar medan den är öppen.
-const CACHE = "pokemon-tradera-v6";
+const CACHE = "pokemon-tradera-v7";
 const SHELL = ["index.html", "vinted.html", "assets/style.css",
-  "assets/app.js", "assets/vinted.js", "assets/icon.svg?v=20261217pokeball2",
+  "assets/app.js", "assets/vinted.js", "assets/scroll-arrows.js", "assets/icon.svg?v=20261217pokeball2",
   "assets/icon-maskable.svg?v=20261217pokeball2", "assets/favicon.svg?v=20261217pokeball2",
   "assets/apple-touch-icon.png?v=20261217pokeball2", "assets/icon-192.png?v=20261217pokeball2",
   "assets/icon-512.png?v=20261217pokeball2", "assets/icon-maskable-512.png?v=20261217pokeball2",

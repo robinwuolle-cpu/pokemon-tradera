@@ -78,3 +78,6 @@
 
 ## 2026-12-17 – Muse: testnotis-knappen borttagen
 - Robin bekräftade att testnotisen fungerar, så 🔔 Notiser-knappen och testnotisen är borttagna. Notislogiken för intressanta med 5 min kvar, favoritträff och prislarm under maxbud är kvar; notistillstånd begärs diskret när en annons markeras ⭐ intressant eller läggs som favorit. Service worker-cache bumpad till v6.
+
+## 2026-12-17 – Muse: scroll-pilar
+- Robin önskade pil i mitten av nedre kanten när man scrollar neråt (scrollar ända ner) och pil i mitten av övre kanten vid scroll uppåt (scrollar ända upp). Ny delad modul `assets/scroll-arrows.js` + CSS i `assets/style.css`, inlagd på både Tradera- (index.html) och Vinted-sidan (vinted.html). Pilen visas bara åt det håll man scrollar och döljs vid kanten den pekar mot; klick scrollar mjukt (direkt vid prefers-reduced-motion), eget scrollande avbryter hoppet. Service worker-cache bumpad till v7.
