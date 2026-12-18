@@ -3,7 +3,7 @@ name: Uppdatera dagens auktioner
 on:
   schedule:
     # Var 30:e minut. GitHub cron är UTC och kan försenas några minuter.
-    - cron: "*/30 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:
