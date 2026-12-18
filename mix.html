@@ -41,7 +41,7 @@ html.auth-pending body{overflow:hidden}
 #authGate[hidden]{display:none}
 html:not(.auth-pending) #authGate{display:none}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261218searchmenu">
+<link rel="stylesheet" href="assets/style.css?v=20261218searchnav">
 </head>
 <body data-source="mix">
 <div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
@@ -109,7 +109,7 @@ html:not(.auth-pending) #authGate{display:none}
 <div id="status" class="vinted-status" role="status"></div>
 <main id="grid"></main>
 <script src="assets/pricecharting.js?v=20261218cmenglish"></script>
-<script src="assets/pokemon-search.js?v=20261218searchmenu"></script>
+<script src="assets/pokemon-search.js?v=20261218searchnav"></script>
 <script src="assets/app.js?v=20261218pm"></script>
 <script src="assets/scroll-arrows.js?v=20261218marksfix"></script>
 <script>
@@ -117,7 +117,7 @@ document.getElementById("syncBtn").addEventListener("click", () => syncDialog())
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js?v=20261218menuicon").catch(() => {});
 </script>
-<script src="assets/menu-panel.js?v=20261218searchmenu"></script>
+<script src="assets/menu-panel.js?v=20261218searchnav"></script>
 <script src="assets/stale-refresh.js?v=20261218stalehide2"></script>
 <script src="assets/firebase-config.js?v=20261217loginfix"></script>
 <script type="module" src="assets/auth-chat.js?v=20261218pm"></script>

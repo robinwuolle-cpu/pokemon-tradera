@@ -31,15 +31,22 @@
   const box = document.createElement("section");
   box.className = "poke-search";
   box.innerHTML = `
-    <form id="pokeSearchForm" class="poke-search-form">
+    <div id="pokeSearchResults" class="poke-search-results" hidden></div>`;
+  header.after(box);
+  // Sökfältet underst i menyraden på startsidan, under knapparna
+  // Tradera/Vinted/Mix/💬/☰ (Robin 2026-12-18) — inte i
+  // menypanelen. Resultatet visas under rubriken som förut.
+  const form = document.createElement("form");
+  form.id = "pokeSearchForm";
+  form.className = "poke-search-form";
+  form.innerHTML = `
       <input id="pokeSearchInput" type="search" autocomplete="off"
         placeholder="🔍 Sök Pokémon i alla källor, t.ex. Pikachu 6/12"
         aria-label="Sök Pokémon i Tradera, Vinted, Cardmarket och PriceCharting">
-      <button type="submit">Sök</button>
-    </form>
-    <div id="pokeSearchResults" class="poke-search-results" hidden></div>`;
-  header.after(box);
-  const input = box.querySelector("#pokeSearchInput");
+      <button type="submit">Sök</button>`;
+  const navBar = document.querySelector(".market-tabs");
+  if (navBar) navBar.appendChild(form); else box.prepend(form);
+  const input = form.querySelector("#pokeSearchInput");
   const resultsEl = box.querySelector("#pokeSearchResults");
 
   let cache = null;   // {today, vinted, index, eurSek}
@@ -368,19 +375,10 @@
       }));
   }
 
-  box.querySelector("#pokeSearchForm").addEventListener("submit", async e => {
+  form.addEventListener("submit", async e => {
     e.preventDefault();
     const raw = input.value.trim();
     if (!raw) return;
-    // Sökfältet bor underst i menyn (menu-panel.js flyttar det) —
-    // stäng menyn så resultatet syns på huvudsidan.
-    const panel = document.getElementById("menuPanel");
-    if (panel && !panel.hidden) {
-      panel.hidden = true;
-      document.body.classList.remove("menu-open");
-      const btn = document.querySelector(".menu-btn");
-      if (btn) btn.setAttribute("aria-expanded", "false");
-    }
     resultsEl.hidden = false;
     resultsEl.innerHTML = `<p class="chat-note">Söker i Tradera, Vinted,
       Cardmarket och PriceCharting…</p>`;
