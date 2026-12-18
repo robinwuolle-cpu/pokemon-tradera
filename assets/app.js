@@ -55,6 +55,20 @@ function manualOf(c){ return manualMatches[cardKey(c)] || null; }
 function saveManual(){
   try { localStorage.setItem(MANUAL_KEY, JSON.stringify(manualMatches)); } catch {}
 }
+// Avvikelsekontroll trend/30-dagars (speglar price_basis_eur i
+// fetch.py): nära-noll (<0,10 €) mot rimligt andra värde = trasigt,
+// ignoreras. Två rimliga värden >10x isär = osäkert pris, ingen bas.
+function priceBasisEur(trend, avg30){
+  const vals = [trend, avg30].filter(v => typeof v === "number" && v > 0);
+  if (!vals.length) return {eur:null, uncertain:false};
+  if (vals.length === 2){
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    if (lo < 0.10 && hi >= 0.10) return {eur:hi, uncertain:false};
+    if (hi / lo > 10) return {eur:null, uncertain:true};
+  }
+  return {eur:(typeof avg30 === "number" && avg30 > 0) ? avg30 : trend,
+          uncertain:false};
+}
 function applyManual(c){
   const m = manualOf(c);
   if (!m) return c;
@@ -65,8 +79,10 @@ function applyManual(c){
     cardNumber:m.label, method:"manual", candidates:1,
     confidence:"exact", productMatch:"manual", idProduct:m.idProduct,
     trendEur:trend, avg30Eur:avg30};
-  const eur = avg30 || trend;
-  c.normalPriceSek = eur ? Math.round(eur * eurSek) : null;
+  const basis = priceBasisEur(trend, avg30);
+  c.priceUncertain = basis.uncertain;
+  if (basis.uncertain) c.cardmarket.priceUncertain = true;
+  c.normalPriceSek = basis.eur ? Math.round(basis.eur * eurSek) : null;
   c.diffPct = (c.currentPriceSek != null && c.normalPriceSek)
     ? Math.round((c.currentPriceSek / c.normalPriceSek - 1) * 100) : null;
   c.suspect = null;
@@ -82,6 +98,16 @@ function applyManual(c){
 function applyAllManual(){
   for (const c of cards) applyManual(c);
   for (const c of Object.values(markedCards)) if (c) applyManual(c);
+  // Befintlig data: osäkert pris (trend/30d >10x isär) ska inte visa
+  // diff/maxbud ens innan nästa datahämtning med nya fetch.py.
+  for (const c of [...cards, ...Object.values(markedCards)]){
+    if (!c || manualOf(c)) continue;
+    const cm = c.cardmarket;
+    if (cm && priceBasisEur(cm.trendEur, cm.avg30Eur).uncertain){
+      c.priceUncertain = true; cm.priceUncertain = true;
+      c.normalPriceSek = null; c.diffPct = null; c.maxBidSek = null;
+    }
+  }
 }
 // Favoriter: stjärnan på bilden lägger kortet som sökord. Vid ny
 // datahämtning/laddning jämförs nya annonser (id som inte setts förut)
@@ -576,7 +602,7 @@ function filterSeller(key){
 function verifiedComparison(c) {
   const cm=c.cardmarket;
   return !!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
-    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !c.suspect;
+    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !c.suspect && !c.priceUncertain && !cm.priceUncertain;
 }
 // --- Manuell ommatchning -------------------------------------------------
 // Inmatning: "4/102", "Base Set 4", "Charizard 4/102", "SVP 85",
@@ -883,8 +909,9 @@ function render(keepKey){
     const reason = cm && cm.method ? ` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}` : "";
     const cmLine = cm ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
       (cm.setName?` · ${esc(cm.setName)}`:"") + reason +
-      (showPrice && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
-      (showPrice && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
+      ((showPrice||c.priceUncertain) && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
+      ((showPrice||c.priceUncertain) && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
+      (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxbud`:"") +
       (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"") +
       (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
       (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +

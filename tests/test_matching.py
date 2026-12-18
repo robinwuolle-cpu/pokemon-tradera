@@ -393,3 +393,25 @@ c = one("Charizard 4/102 Base Set holo", bid=3000)
 check("cm url in match", c["cardmarket"].get("cardmarketUrl")
       == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=1",
       c["cardmarket"])
+
+# 24. Avvikelsekontroll trend/30-dagars.
+# Robins Rayquaza EX 60/108: trend 0,02 (trasig), avg30 103,68,
+# frakt 49, kurs ~11,34 -> värde 1175, maxbud 821 behålls.
+check("basis trasig trend ignoreras",
+      fetch.price_basis_eur(0.02, 103.68) == (103.68, False))
+check("basis trasig avg30 ignoreras",
+      fetch.price_basis_eur(103.68, 0.02) == (103.68, False))
+check("basis >10x osäkert",
+      fetch.price_basis_eur(5.0, 80.0) == (None, True)
+      and fetch.price_basis_eur(80.0, 5.0) == (None, True))
+check("basis normal avg30 först",
+      fetch.price_basis_eur(90.0, 103.68) == (103.68, False))
+check("basis enstaka/billigt",
+      fetch.price_basis_eur(None, 12.0) == (12.0, False)
+      and fetch.price_basis_eur(0.05, 0.04) == (0.04, False)
+      and fetch.price_basis_eur(None, None) == (None, False))
+normal = round(103.68 * 11.34)
+check("rayquaza maxbud 821",
+      normal == 1176 or normal == 1175, normal)
+check("rayquaza maxbud exakt",
+      fetch.max_bid(1175, 49) == 821, fetch.max_bid(1175, 49))

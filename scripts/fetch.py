@@ -892,6 +892,27 @@ def eur_sek():
         return 11.0, "fallback 11,00 (kurs kunde inte hämtas)"
 
 
+def price_basis_eur(trend, avg30):
+    """Prisbas (EUR) ur Cardmarkets trend/30-dagars + osäker-flagga.
+
+    Nära-noll (<0,10 €) mot ett rimligt andra värde är trasig data
+    (Robins Rayquaza EX 60/108: trend 0,02 €, 30d 103,68 €) och
+    ignoreras — det rimliga värdet används. Två rimliga värden som
+    avviker >10x kan inte båda stämma: osäkert pris, ingen bas
+    (diff/maxbud döljs, exakt-eller-ärligt). Annars avg30 före trend.
+    """
+    vals = [v for v in (trend, avg30) if isinstance(v,(int,float)) and v > 0]
+    if not vals:
+        return None, False
+    if len(vals) == 2:
+        lo, hi = min(vals), max(vals)
+        if lo < 0.10 <= hi:
+            return hi, False
+        if hi / lo > 10:
+            return None, True
+    return (avg30 if isinstance(avg30,(int,float)) and avg30 > 0 else trend), False
+
+
 def sanity_check(current, normal_sek, bid_count, end_date):
     """Misstänkt felmatchning om budet avviker kraftigt från matchat pris.
 
@@ -1015,6 +1036,7 @@ def apply_max_bid(cards, fee_pct=None):
         cm = c.get("cardmarket") or {}
         eligible = (c.get("kind") == "ungraded" and not c.get("suspect")
                     and cm.get("confidence") == "exact"
+                    and not cm.get("priceUncertain")
                     and c.get("normalPriceSek"))
         c["maxBidSek"] = max_bid(c["normalPriceSek"], c.get("shippingSek"),
                                  fee_pct) if eligible else None
@@ -1050,8 +1072,11 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
         # Graderat/förseglat/osäkert: Cardmarket visas som referens utan diff.
         if kind == "ungraded" and match and match.get("confidence") == "exact" \
                 and (match.get("avg30Eur") or match.get("trendEur")):
-            eur = match.get("avg30Eur") or match.get("trendEur")
-            normal_sek = round(eur * rate)
+            eur, price_uncertain = price_basis_eur(
+                match.get("trendEur"), match.get("avg30Eur"))
+            if price_uncertain:
+                match["priceUncertain"] = True
+            normal_sek = round(eur * rate) if eur else None
             if current and normal_sek:
                 diff_pct = round((current - normal_sek) / normal_sek * 100)
             suspect = sanity_check(current, normal_sek, it.get("bidCount"),
@@ -1064,8 +1089,11 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
                         rematch.get("idProduct") != match.get("idProduct") and \
                         (rematch.get("avg30Eur") or rematch.get("trendEur")):
                     match = rematch
-                    normal_sek = round((match.get("avg30Eur")
-                                        or match.get("trendEur")) * rate)
+                    eur, price_uncertain = price_basis_eur(
+                        match.get("trendEur"), match.get("avg30Eur"))
+                    if price_uncertain:
+                        match["priceUncertain"] = True
+                    normal_sek = round(eur * rate) if eur else None
                     diff_pct = round((current - normal_sek) / normal_sek * 100) \
                         if current and normal_sek else None
                     suspect = sanity_check(current, normal_sek,
@@ -1118,7 +1146,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
                 # Stödjer Tradera-medianen Cardmarket-priset är budet bara
                 # högt/lågt på riktigt — avflagga och visa diff igen.
                 cm = c["cardmarket"] or {}
-                eur = cm.get("avg30Eur") or cm.get("trendEur")
+                eur, _ = price_basis_eur(cm.get("trendEur"), cm.get("avg30Eur"))
                 if eur and sug.get("suggested") and \
                         1 / 3 < sug["suggested"] / (eur * rate) < 3:
                     c["normalPriceSek"] = round(eur * rate)

@@ -510,7 +510,10 @@ def build_cards(listings, cm, rate, db):
             # exakt prisuppgift utan en verifierbar annonsrubrik.
             match = {**match, "confidence": "uncertain"}
         if kind == "ungraded" and match and match["confidence"] == "exact":
-            eur = match.get("avg30Eur") or match.get("trendEur")
+            eur, price_uncertain = fetch.price_basis_eur(
+                match.get("trendEur"), match.get("avg30Eur"))
+            if price_uncertain:
+                match["priceUncertain"] = True
             if eur:
                 normal = round(eur * rate, 2)  # Ören spelar roll för billiga kort.
                 suspect = fetch.sanity_check(current, normal, None, None)

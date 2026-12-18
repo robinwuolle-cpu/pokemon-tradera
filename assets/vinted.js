@@ -45,7 +45,7 @@
   const isMatched=c=>{const cm=c.cardmarket;
     return !!cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&
       (cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual")&&
-      c.kind==="ungraded"&&!c.suspect&&Number.isFinite(c.normalPriceSek);};
+      c.kind==="ungraded"&&!c.suspect&&!c.priceUncertain&&!cm.priceUncertain&&Number.isFinite(c.normalPriceSek);};
   // Maxpris för 35 % profit: (skick)pris/1,35 EXKLUSIVE FRAKT (frakt
   // okänd på Vinted); jämförs mot total inkl. köparskydd.
   const maxPriceSek=c=>{ if(!isMatched(c)) return null;
@@ -57,6 +57,14 @@
     return mp?Math.round(effectivePriceSek(c)-mp):null; };
   const effDiffPct=c=>{ const p=effectivePriceSek(c),t=totalSek(c);
     return p&&t!=null?Math.round((t/p-1)*100):null; };
+  // Avvikelsekontroll trend/30-dagars (speglar price_basis_eur).
+  const priceBasisEur=(trend,avg30)=>{
+    const vals=[trend,avg30].filter(v=>typeof v==="number"&&v>0);
+    if(!vals.length) return {eur:null,uncertain:false};
+    if(vals.length===2){const lo=Math.min(...vals),hi=Math.max(...vals);
+      if(lo<0.10&&hi>=0.10) return {eur:hi,uncertain:false};
+      if(hi/lo>10) return {eur:null,uncertain:true};}
+    return {eur:(typeof avg30==="number"&&avg30>0)?avg30:trend,uncertain:false};};
   function applyManual(c){
     const m=manualOf(c); if(!m) return c;
     const holo=/holo/i.test(c.title||"");
@@ -65,8 +73,10 @@
     c.cardmarket={name:m.name,setName:m.setName,setId:m.setId,cardNumber:m.label,
       method:"manual",candidates:1,confidence:"exact",productMatch:"manual",
       idProduct:m.idProduct,trendEur:trend,avg30Eur:avg30};
-    const eur=avg30||trend;
-    c.normalPriceSek=eur?Math.round(eur*eurSek):null;
+    const basis=priceBasisEur(trend,avg30);
+    c.priceUncertain=basis.uncertain;
+    if(basis.uncertain) c.cardmarket.priceUncertain=true;
+    c.normalPriceSek=basis.eur?Math.round(basis.eur*eurSek):null;
     c.suspect=null;
     if(m.cardImage){c.cardImage=m.cardImage;c.cardImageStandard=!!m.cardImageStandard;c.cardImageFallback=null;}
     return c;
@@ -338,8 +348,9 @@
       const reason=cm&&cm.method?` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}`:"";
       const cmLine=cm?`<div class="small">Cardmarket: ${esc(cm.name)}`+
         (cm.setName?` · ${esc(cm.setName)}`:"")+reason+
-        (show&&cm.trendEur!=null?` · trend ${cm.trendEur} €`:"")+
-        (show&&cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"")+
+        ((show||c.priceUncertain)&&cm.trendEur!=null?` · trend ${cm.trendEur} €`:"")+
+        ((show||c.priceUncertain)&&cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"")+
+        (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxpris`:"")+
         (cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
           ?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"")+
         (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"")+`</div>`:"";
@@ -427,6 +438,11 @@
     cards=Array.isArray(d.cards)?d.cards.filter(c=>c&&typeof c.title==="string"&&Number.isFinite(c.currentPriceSek)&&safeUrl(c.url,vintedHosts)):[];
     for(const c of cards)applyManual(c);
     for(const c of Object.values(markedCards))if(c)applyManual(c);
+    for(const c of [...cards,...Object.values(markedCards)]){
+      if(!c||manualOf(c))continue; const cm=c.cardmarket;
+      if(cm&&priceBasisEur(cm.trendEur,cm.avg30Eur).uncertain){
+        c.priceUncertain=true; cm.priceUncertain=true;
+        c.normalPriceSek=null; c.diffPct=null;}}
     checkFavoriteNotifications();
     if(cards.length){
       const alive=new Set(cards.map(cardKey));

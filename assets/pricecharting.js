@@ -48,7 +48,13 @@ function pcName(name) {
 const PC_VARIANT_RE = /\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|staff|prerelease|pre-release|gold\s*star|prism\s*star|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship)\b|[☆★✦✧⭐◇♢◆♦]/i;
 window.priceChartingUrl = function (c) {
   const stored = c && c.priceChartingUrl;
-  if (stored && stored.includes("/game/")) return stored;
+  const cm0 = c && c.cardmarket;
+  // Manuellt matchat kort: länken följer den manuella matchningen
+  // (namn + manuellt kortnummer), inte rubrikens nummer eller en
+  // lagrad direktlänk till det felmatchade kortet.
+  const manual = !!(cm0 && (cm0.method === "manual" ||
+    cm0.productMatch === "manual"));
+  if (!manual && stored && stored.includes("/game/")) return stored;
   const title = (c && c.title) || "";
   const extra = [];
   if (/\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo)\b/i.test(title))
@@ -62,7 +68,9 @@ window.priceChartingUrl = function (c) {
   const cm = c && c.cardmarket;
   const frac = title.match(/\b\d{1,3}\/\d{1,3}\b/);
   let base = null;
-  if (cm && cm.name && (frac || cm.cardNumber))
+  if (manual && cm.name && cm.cardNumber)
+    base = pcName(cm.name) + " " + cm.cardNumber;
+  else if (cm && cm.name && (frac || cm.cardNumber))
     base = pcName(cm.name) + " " + (frac ? frac[0] : cm.cardNumber);
   else {
     const m = title.match(/(.+?)\s+(\d{1,3}\/\d{1,3})\b/);
@@ -75,9 +83,9 @@ window.priceChartingUrl = function (c) {
   if (!base) return stored || "#";
   // Säger rubriken Gold Star/Prism Star (ord eller ☆/◇) fast
   // namnet saknar det ska varianten med; ingen dubblett annars.
-  if (/\bgold\s*star\b|[☆★✦✧⭐]/i.test(title) &&
+  if (!manual && /\bgold\s*star\b|[☆★✦✧⭐]/i.test(title) &&
       !/gold star/i.test(base)) extra.push("Gold Star");
-  if (/\bprism\s*star\b|[◇♢◆♦]/i.test(title) &&
+  if (!manual && /\bprism\s*star\b|[◇♢◆♦]/i.test(title) &&
       !/prism star/i.test(base)) extra.push("Prism Star");
   const q = [base].concat(extra).join(" ");
   return "https://www.pricecharting.com/search-products?q=" +
