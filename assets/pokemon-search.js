@@ -142,11 +142,9 @@
     const bids = c.bidCount != null ? ` · ${c.bidCount} bud` : "";
     const ship = c.shippingSek != null ? ` · frakt ${kr(c.shippingSek)}`
       : source === "vinted" ? " · frakt okänd" : "";
-    const max = c.maxBidSek || c.maxTotalPriceExclShippingSek;
     return `<li><a href="${esc(c.url)}">${esc(c.title)}</a>
       <span class="poke-search-meta">${source === "vinted" ? "pris" : "bud"}
       <strong>${kr(price)}</strong>${bids}${end}${ship}${
-      max ? ` · maxbud ${kr(max)}` : ""}${
       c.seller ? ` · ${esc(c.seller)}` : ""}</span></li>`;
   }
 
@@ -213,7 +211,7 @@
           <div>Cardmarket: ${basis.uncertain
             ? "⚠️ osäkert pris (trend/30d avviker >10×)"
             : valueSek != null
-              ? `värde <strong>${kr(valueSek)}</strong> · maxbud 35% EXKL. FRAKT <strong>${kr(Math.floor(valueSek / 1.35))}</strong>`
+              ? `värde <strong>${kr(valueSek)}</strong>`
               : "inget pris i prisguiden"}
             <span class="poke-search-meta">trend ${cand.trendEur ?? "–"} € ·
             30d ${cand.avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
