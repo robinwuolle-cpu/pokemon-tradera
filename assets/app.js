@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const kr = n => n == null ? "–" : n.toLocaleString("sv-SE") + " kr";
 const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:"Lot/samling", uncertain:"Osäkert"};
-const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", name:"namn", manual:"manuellt av dig"};
+const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", "name+number":"namn+nummer", name:"namn", manual:"manuellt av dig"};
 let cards = [];
 // Slutpriser per annons-id från Tradera pricing/sold-items
 // (data/today.json: finalPrices), för avslutade kort.

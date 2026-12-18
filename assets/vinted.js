@@ -7,7 +7,7 @@
   // localStorage-nycklar; favoritsökorden delas med Tradera-fliken.
   const $ = id => document.getElementById(id);
   const KIND = {ungraded:"Ograderat",graded:"Graderat",sealed:"Förseglat",lot:"Lot/samling"};
-  const METHOD = {"promo-code":"promo",number:"nummer/set",promo:"promo","set+number":"set+nummer","set+name":"set+namn",name:"namn",manual:"manuellt av dig"};
+  const METHOD = {"promo-code":"promo",number:"nummer/set",promo:"promo","set+number":"set+nummer","set+name":"set+namn", "name+number":"namn+nummer",name:"namn",manual:"manuellt av dig"};
   const kr = n => n == null || !Number.isFinite(n) ? "–" : Math.round(n).toLocaleString("sv-SE") + " kr";
   const format = (n, currency="SEK") => typeof n === "number" && Number.isFinite(n)
     ? new Intl.NumberFormat("sv-SE",{style:"currency",currency,maximumFractionDigits:2}).format(n) : "–";

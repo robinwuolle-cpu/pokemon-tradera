@@ -462,3 +462,70 @@ check("foreign tyska/franska",
 c = one("Charizard 4/102 Base Set german", bid=3000)
 check("foreign german osäker", c["cardmarket"]["confidence"] != "exact"
       or not c.get("normalPriceSek"), c["cardmarket"])
+
+# 26. Auto-matchning namn+nummer-dubbelkontroll (Robin 2026-12-18,
+# gäller Tradera + Vinted via samma fetch.match_by_number).
+# Manuella listan gav oftast två alternativ där bara ett matchade
+# namn+nummer. Nu auto när dubbelkontrollen är entydig, annars
+# fortfarande osäkert (variant/nytryck/utländskt/flera alternativ).
+r = fetch.resolve_card("Oricorio ex - 018/080", DB)
+check("auto namn+nummer fel nämnare", r and r["method"] == "name+number"
+      and r["set"]["name"] == "Phantasmal Flames", r)
+r = fetch.resolve_card("Pokémon Eevee #173 Promo", DB)
+check("auto namn+#nummer promo", r and r["method"] == "name+number"
+      and r["set"]["id"] == "svp", r)
+check("auto affix avvisas",
+      fetch.resolve_card("Mega Absol EX Pokémonkort 038/063", DB) is None
+      and fetch.resolve_card("Ice Rider Calyrex VMAX - 045/122", DB) is None
+      and fetch.resolve_card("Cynthia's Gabite 089/193", DB) is None)
+check("auto birthday pikachu avvisas",
+      fetch.resolve_card("Birthday Pikachu – Promo #24", DB) is None)
+r = fetch.resolve_card("Pikachu Gold Star 104/110 – 2006", DB)
+check("auto gold star namn", r and r["name"] == "Pikachu Star"
+      and r["set"]["name"] == "Holon Phantoms", r)
+check("foreign script/kod",
+      bool(fetch.FOREIGN_RE.search("Pikachu 皮卡丘 034/103"))
+      and bool(fetch.FOREIGN_RE.search("Kyogre m1S KO 016/063"))
+      and bool(fetch.FOREIGN_RE.search("Heracross M6 JP 001/076")))
+# Sekvensjustering: Aquapolis-blocket pekar entydigt trots
+# totalratio <90 % (H-kort/Crystal-dubbletter), promo-set med
+# låg ratio förblir overifierade.
+aq = DB["by_id"]["ecard2"]
+aq_cm = ({}, {}, None, {1537: [
+    {"idProduct": 1000 + i, "name": n, "idExpansion": 1537}
+    for i, (_lid, n) in enumerate(aq["cards"])]})
+# Bygg expansion i setordning med H-dubbletter insprängda i början
+# så totalration sjunker men blocket runt kort 1 förblir långt.
+prods = ([{"idProduct": 9000 + i, "name": n, "idExpansion": 1537}
+          for i, (_lid, n) in enumerate(aq["cards"][:20])]
+         + [{"idProduct": 1000 + i, "name": n, "idExpansion": 1537}
+            for i, (_lid, n) in enumerate(aq["cards"])])
+aq_cm = ({}, {}, None, {1537: prods})
+fetch._ALIGN_CACHE.clear()
+prod, exact, _ = fetch.product_for_card(aq, "1", "Ampharos", aq_cm)
+check("auto alignment långt block", exact and prod is not None, prod)
+# Nytrycksord som bekräftar setet vs pekar på annat set.
+def fake_30th():
+    prods = [{"idProduct": 907619, "name": "Victini [x]",
+              "idExpansion": 6601},
+             {"idProduct": 279624, "name": "Gengar [x]",
+              "idExpansion": 1569}] + [
+             {"idProduct": i, "name": "Pikachu ex [x]", "idExpansion": 6601}
+             for i in (907660, 907661, 907756, 907757)]
+    price = {907619: {"trend": 1.05, "avg30": 1.11},
+             279624: {"trend": 368.78, "avg30": 387.37}}
+    by_name = {}
+    for p in prods:
+        by_name.setdefault(fetch.norm(p["name"].split("[")[0]), []).append(p)
+    by_exp = collections.defaultdict(list)
+    for p in prods:
+        by_exp[p["idExpansion"]].append(p)
+    return by_name, price, None, by_exp
+
+m = fetch.match_by_number("Victini 013/128, 30th", fake_30th(), DB)
+check("auto 30th bekräftar set", m and m["confidence"] == "exact"
+      and m["avg30Eur"] == 1.11, m)
+m = fetch.match_by_number("Gengar 94/102 Holo 30th Classic Collection",
+                          fake_30th(), DB)
+check("classic collection förblir osäker",
+      m and m["confidence"] == "uncertain" and m["avg30Eur"] is None, m)

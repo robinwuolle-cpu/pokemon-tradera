@@ -95,7 +95,9 @@ FOREIGN_RE = re.compile(r"\b(japanese|japansk\w*|chinese|kinesisk\w*|"
                         r"korean|koreansk\w*|german|tysk\w*|deutsch|"
                         r"french|fransk\w*|fran[cç]ais|spanish|spansk\w*|"
                         r"italian|italiensk\w*|portuguese|portugisisk\w*|"
-                        r"dutch|nederl[äa]ndsk\w*)\b", re.I)
+                        r"dutch|nederl[äa]ndsk\w*)\b"
+                        r"|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:JP|KR|KO|CN)\b"
+                        r"|[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", re.I)
 
 
 def load_setdb():
@@ -150,8 +152,87 @@ def _promo_candidate(title, db):
     return None, None
 
 
+def _star_norm(s):
+    """Gold Star/Prism Star i ord = ☆/◇ i setdb-namnet ("Pikachu
+    Star" i Holon Phantoms, rubriken säger "Pikachu Gold Star")."""
+    s = re.sub(r"\b(gold|prism) star\b", "star", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def _name_in_title(card_name, title_norm, title_compact):
-    return norm(card_name) in title_norm or compact(card_name) in title_compact
+    return (_star_norm(norm(card_name)) in _star_norm(title_norm)
+            or compact(card_name) in title_compact)
+
+
+# Suffix/prefix som gör kortet till ett annat kort än basnamnet:
+# "Mega Absol EX" är inte Absol, "Ice Rider Calyrex VMAX" är inte
+# Ice Rider Calyrex V, "Cynthia's Gabite" är inte Gabite.
+_NAME_AFFIX = {"mega", "m", "ex", "gx", "v", "vmax", "vstar", "break",
+               "lv", "prime", "tag", "team"}
+_NON_CARD_RE = re.compile(r"\b(topps|funko|figur|plush|gosedjur|"
+                          r"pyjamas|t[ -]?shirt)\b", re.I)
+
+
+def _strict_name_lid(title, db, t):
+    """Auto-dubbelkontroll namn+nummer (Robin 2026-12-18): rubrikens
+    nummer (fraktion eller #nummer) + exakt ett kort i hela setdb
+    med det numret vars namn står ordagrant i rubriken, utan
+    Mega/EX/VMAX-affix som gör det till ett annat kort. Täcker
+    felaktig nämnare (Oricorio ex 018/080, Alolan Dugtrio 208/181)
+    och #nummer+promo (Eevee #173 Promo). Flera alternativ eller
+    affix = fortfarande osäkert, aldrig gissat."""
+    if _NON_CARD_RE.search(title):
+        return None
+    m = NUM_RE.search(title)
+    hm = re.findall(r"#\s?([A-Za-z]{0,4}\d{1,3})\b", title)
+    if m:
+        lid = m.group(1)
+    elif len(hm) == 1:
+        lid = hm[0]
+    else:
+        return None
+    tokens = t.split()
+    hits = []
+    for s, card_lid, name in db["by_lid"].get(lid_key(lid), []):
+        name_tokens = _star_norm(norm(name)).split()
+        if len(" ".join(name_tokens)) < 4 or not name_tokens:
+            continue
+        for i in range(len(tokens) - len(name_tokens) + 1):
+            if tokens[i:i + len(name_tokens)] != name_tokens:
+                continue
+            before = tokens[i - 1] if i else ""
+            after = (tokens[i + len(name_tokens)]
+                     if i + len(name_tokens) < len(tokens) else "")
+            if before in _NAME_AFFIX or before == "s":
+                # Mega/EX-affix eller possessiv ägare (Cynthia's
+                # Gabite, normerat "cynthia s gabite") = annat kort.
+                continue
+            if after in _NAME_AFFIX:
+                continue
+            if not m:
+                # #nummer-formen: namnet ska stå intill numret
+                # ("Eevee #173", "#150 Mewtwo"), annars är det ofta
+                # Pokédex-nummer eller annan produkt (Birthday
+                # Pikachu Promo #24 är inte Pikachu 024).
+                name_pat = re.escape(name)
+                if not re.search(name_pat + r"\s*#\s?" + re.escape(lid)
+                                 + r"\b|#\s?" + re.escape(lid)
+                                 + r"\s+" + name_pat + r"\b",
+                                 title, re.I):
+                    continue
+            hits.append((s, card_lid, name))
+            break
+    # Samma kort kan finnas i flera set (nytryck): setnamn i rubriken
+    # avgör, annars osäkert.
+    setnamed = [h for h in hits if f" {h[0]['_name_norm']} " in f" {t} "]
+    chosen = setnamed or hits
+    if len(chosen) != 1:
+        return None
+    s, card_lid, name = chosen[0]
+    label = (f"{card_lid}/{s['official']}" if s.get("official")
+             else str(card_lid))
+    return {"set": s, "localId": card_lid, "name": name, "label": label,
+            "method": "name+number", "setname_matched": bool(setnamed)}
 
 
 def resolve_card(title, db):
@@ -205,7 +286,9 @@ def resolve_card(title, db):
                 cand, method, label = named, "set+name", named[0][1]
             break
     if not cand:
-        return None
+        # Namn+nummer-dubbelkontroll: exakt ett alternativ i hela
+        # setdb matchar både namn och nummer -> auto (Robin).
+        return _strict_name_lid(title, db, t)
     setnamed = [c for c in cand if f" {c[0]['_name_norm']} " in f" {t} "]
     chosen = setnamed or cand
     if len(chosen) != 1:
@@ -341,7 +424,24 @@ def _aligned_product(s, local_id, cm):
             matched += size
             for i in range(size):
                 amap[s["cards"][a + i][0]] = prods[b + i]
-        _ALIGN_CACHE[key] = amap if seq and matched / len(seq) >= 0.9 else {}
+        # Stark justering: >=90 % av setet, eller >=80 % med kortet
+        # i ett långt sammanhängande block (>=10) — Aquapolis/
+        # Skyridge har H-kort + Crystal-dubbletter som sänker
+        # totalen till ~80-85 % fast blocket runt kortet (t.ex.
+        # Ampharos 1/147, block 154) pekar entydigt på produkten.
+        # Validerat mot verifierade/promo-mappade/unika produkter:
+        # block>=10 + ratio>=0,8 gav inga felträffar utanför
+        # promo-set (ratio<0,8, uteslutna). Namn+nummer-dubbel-
+        # kontrollen Robin bad om, på produktnivå.
+        ratio = matched / len(seq) if seq else 0
+        if ratio < 0.9:
+            strong = {}
+            for a, b, size in sm.get_matching_blocks():
+                if ratio >= 0.8 and size >= 10:
+                    for i in range(size):
+                        strong[s["cards"][a + i][0]] = prods[b + i]
+            amap = strong
+        _ALIGN_CACHE[key] = amap
     return _ALIGN_CACHE[key].get(local_id)
 
 
@@ -469,9 +569,28 @@ def match_by_number(title, cm, db):
         return match
     if VARIANT_RE.search(title):
         exact = False  # shadowless/1st edition/stamped har eget pris
-    if r["method"] == "set+name":
-        exact = False  # variant/nummer okänt
-    if not r["setname_matched"] and REPRINT_RE.search(title):
+    _frac = NUM_RE.search(title)
+    if r["method"] == "set+name" and not (
+            (REVERSE_RE.search(title) or NON_HOLO_RE.search(title)
+             or re.search(r"\bholo(?:foil)?\b", title, re.I))
+            and not (_frac and lid_key(_frac.group(1))
+                     != lid_key(r["localId"]))):
+        # Enda kortet med namnet i setet + finish angiven i rubriken
+        # (reverse/holo) = namn+set+finish dubbelkollat, auto.
+        # Utan finish är prisfältet okänt -> osäkert.
+        exact = False
+    # Nytrycksord som bekräftar det identifierade setet är ingen
+    # osäkerhet: "Lycanroc 138/128, 30th" ÄR 30th Celebration.
+    # Bara när ordet pekar på ett annat set än det identifierade
+    # (Gengar 94/102 "30th Classic Collection" -> Triumphant)
+    # förblir det osäkert.
+    reprint_confirmed = (
+        (s["id"] == "30th" and re.search(r"\b30th\b", title, re.I))
+        or (s["id"] == "cel25" and re.search(r"\bcelebrations\b", title, re.I))
+        or (s["id"] in {"30th-c", "cel25cc"}
+            and re.search(r"\bclassic collection\b", title, re.I)))
+    if not r["setname_matched"] and not reprint_confirmed \
+            and REPRINT_RE.search(title):
         exact = False  # t.ex. Classic Collection-nytryck av originalkort
     if FOREIGN_RE.search(title):
         exact = False  # Cardmarket-priset gäller västerländskt tryck
