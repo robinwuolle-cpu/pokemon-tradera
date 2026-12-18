@@ -37,6 +37,12 @@
   head.append(title, close);
   panel.appendChild(head);
   panel.appendChild(controls);
+  // Kortsöken (Tradera/Vinted/Cardmarket/PriceCharting) underst i
+  // menyn (Robin 2026-12-18) i stället för överst på huvudsidan.
+  // Bara formuläret flyttas — resultatet visas på huvudsidan och
+  // menyn stängs vid sökning (pokemon-search.js).
+  const pokeForm = document.querySelector(".poke-search-form");
+  if (pokeForm) panel.appendChild(pokeForm);
   document.body.appendChild(panel);
 
   function place() {

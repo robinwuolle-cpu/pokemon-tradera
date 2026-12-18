@@ -58,17 +58,43 @@
   }
 
   // ---------- Tolka sökfrågan ----------
+  // En hel annonsrubrik ska fungera: "Greninja ex 214/167 Holo
+  // Twilight Masquerade Pokemon" filtreras till namn+nummer, och
+  // varianten (holo/reverse holo/non-holo/1st edition/shadowless)
+  // plockas ut för bättre träffar (annonsfilter, holo-pris,
+  // PriceCharting-variant). Kvarvarande ord (t.ex. setnamnet)
+  // används som dubbelkoll i candidates().
+  const VARIANTS = [
+    [/reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo/i,
+      "reverse holo", "Reverse Holo"],
+    [/non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo/i,
+      "non-holo", "Non-Holo"],
+    [/1st edition|first edition|1:a upplagan|första upplagan/i,
+      "1st edition", "1st Edition"],
+    [/shadowless/i, "shadowless", "Shadowless"],
+    [/stamped/i, "stamped", "Stamped"],
+    [/\bholo(?:foil)?\b/i, "holo", "Holo"]];
   function parseQuery(q) {
     const frac = q.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/);
     const promo = !frac && q.match(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|SV|ME)\s*-?\s*(\d{1,3})\b/i);
+    let variant = null, variantLabel = null;
+    for (const [re, v, label] of VARIANTS)
+      if (re.test(q)) { variant = v; variantLabel = label; break; }
     let name = q
       .replace(/\b\d{1,3}\s*\/\s*\d{1,3}\b/, " ")
-      .replace(/\b(pokemon|pokémon|card|kort|tcg|holo|reverse|non-holo)\b/gi, " ");
+      .replace(/reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|\bholo(?:foil)?\b/gi, " ")
+      .replace(/\b(pokemon|pokémon|card|kort|tcg|trading|rare|ultra|secret|illustration|full art|alt art|near mint|mint|nm|english|engelsk\w*|japanese|japansk\w*)\b/gi, " ");
     if (promo) name = name.replace(promo[0], " ");
     name = name.replace(/\s+/g, " ").trim();
+    // Ren söksträng för externa sök-länkar: namn + nummer + variant
+    // i stället för hela rubriken.
+    const clean = [name,
+      frac ? `${frac[1]}/${frac[2]}` : promo ? promo[0].toUpperCase() : null,
+      variant].filter(Boolean).join(" ");
     return {name, num: frac ? frac[1] : promo ? promo[2] : null,
       denom: frac ? frac[2] : null,
-      promo: promo ? promo[1].toUpperCase() : null, raw: q.trim()};
+      promo: promo ? promo[1].toUpperCase() : null,
+      variant, variantLabel, clean, raw: q.trim()};
   }
 
   // Kandidater ur Cardmarket-indexet: namn + nummer (och nämnare
@@ -88,17 +114,27 @@
       const nn = norm(name);
       let score = 0;
       if (qn) {
+        // Hela rubriker innehåller mer än namnet (setnamn m.m.):
+        // kortnamnet som fras i frågan räknas också, och står
+        // setnamnet med är det en dubbelkoll som avgör valet.
+        const padded = " " + qn + " ";
         if (nn === qn) score = 3;
-        else if (nn.startsWith(qn + " ") || nn.endsWith(" " + qn)) score = 2;
-        else if (nn.includes(qn)) score = 1;
+        else if (padded.includes(" " + nn + " ")) score = 2;
+        else if (nn.startsWith(qn + " ") || nn.endsWith(" " + qn)) score = 1;
+        else if (nn.includes(qn)) score = 0.5;
         else continue;
       }
+      const sn = norm(setName);
+      const setMatch = sn && (" " + qn + " ").includes(" " + sn + " ") ? 1 : 0;
       out.push({key, setId: key.split("|")[0], name, setName, label,
         idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
-        cardImage, cardImageStandard: !!e[9], score});
+        cardImage, cardImageStandard: !!e[9], score, setMatch});
     }
-    return out.sort((a, b) => b.score - a.score ||
-      (b.avg30Eur || 0) - (a.avg30Eur || 0)).slice(0, 12);
+    // Angav rubriken setet behålls bara kandidater ur det setet.
+    const inSet = out.filter(c => c.setMatch);
+    return (inSet.length ? inSet : out)
+      .sort((a, b) => b.setMatch - a.setMatch || b.score - a.score ||
+        (b.avg30Eur || 0) - (a.avg30Eur || 0)).slice(0, 12);
   }
 
   // Samma prisbas som korten: avg30 före trend, nära-noll trasigt,
@@ -122,7 +158,7 @@
       ? new RegExp("\\b0*" + parseInt(parsed.num, 10) + "\\s*/\\s*0*" +
           parseInt(parsed.denom, 10) + "\\b") : null;
     const qn = norm(cand ? cand.name : parsed.name);
-    return (cards || []).filter(c => {
+    const hits = (cards || []).filter(c => {
       const cm = c.cardmarket || {};
       if (cand && cm.idProduct === cand.idProduct &&
           cm.confidence === "exact") return true;
@@ -130,7 +166,26 @@
       if (qn && !t.includes(qn)) return false;
       if (frac) return frac.test(c.title || "");
       return !!qn;
-    }).slice(0, 20);
+    });
+    // Variant angiven i sökningen (holo/reverse/1st edition …):
+    // annonser som säger samma variant är bättre träffar — finns
+    // sådana visas bara de, annars alla (varianten kan vara
+    // underförstådd i rubriken, t.ex. holo på en secret rare).
+    if (parsed.variant) {
+      const vre = {
+        "reverse holo": /reverse|omvänd/i,
+        "non-holo": /non[\s-]*holo|icke[\s-]*holo|utan[\s-]*holo/i,
+        "1st edition": /1st edition|first edition|1:a upplagan/i,
+        "shadowless": /shadowless/i,
+        "stamped": /stamped/i,
+        "holo": /\bholo/i}[parsed.variant];
+      const vh = hits.filter(c => vre.test(c.title || "") &&
+        // "holo" ska inte räkna reverse/non-holo-annonser som holo.
+        (parsed.variant !== "holo" ||
+          !/reverse|non[\s-]*holo/i.test(c.title || "")));
+      if (vh.length) return vh.slice(0, 20);
+    }
+    return hits.slice(0, 20);
   }
 
   // Kortbild med reservkedja: TCGdex saknar bild för vissa set
@@ -188,13 +243,21 @@
   // server-side i workflowen. Saknas det (setet inte roterat in
   // ännu eller promo utan konsol) sägs det ärligt — ordet
   // PriceCharting är länken till produkten/sökningen.
-  function pcLine(cand) {
+  function pcLine(cand, parsed) {
     const pc = cache.pc;
     const p = pc && pc.prices ? pc.prices[cand.key] : null;
     if (!p || p[0] == null)
       return `inget hämtat pris ännu för det här kortet ` +
         `<span class="poke-search-meta">(seten hämtas i rotation ` +
         `i workflowen)</span>`;
+    // Hämtade priser är basproduktens; reverse/non-holo/1st
+    // edition är egna produkter hos PriceCharting — säg det
+    // ärligt i stället för att visa baspriset som variantens.
+    if (parsed && parsed.variant && parsed.variant !== "holo")
+      return `inget hämtat ${esc(parsed.variantLabel)}-pris ` +
+        `<span class="poke-search-meta">(basprodukt ograderad ` +
+        `$${p[0].toLocaleString("en-US",
+          {minimumFractionDigits: 2, maximumFractionDigits: 2})})</span>`;
     const usd = n => n == null ? null
       : "$" + n.toLocaleString("en-US",
           {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -216,7 +279,12 @@
     const vintedCards = cache.vinted ? cache.vinted.cards : [];
     const tHits = listingHits(todayCards, cand, parsed);
     const vHits = listingHits(vintedCards, cand, parsed);
-    const q = encodeURIComponent(parsed.raw);
+    // Externa sök-länkar: identifierat kort ger exakt
+    // namn+nummer+variant (t.ex. "Greninja ex 214/167 holo"),
+    // annars den rensade söksträngen.
+    const q = encodeURIComponent(cand
+      ? `${cand.name} ${cand.label}${parsed.variant ? " " + parsed.variant : ""}`
+      : parsed.clean || parsed.raw);
     let html = `<div class="poke-search-head">
       <strong>🔍 ${esc(parsed.raw)}</strong>
       <button type="button" id="pokeSearchClose" aria-label="Stäng sökresultatet">✕</button></div>`;
@@ -226,9 +294,17 @@
           i === chosen ? " active" : ""}" data-cand="${i}">${esc(c.name)}
           ${esc(c.label)} · ${esc(c.setName)}</button>`).join("") + `</div>`;
     if (cand) {
-      const basis = priceBasisEur(cand.trendEur, cand.avg30Eur);
+      // Holo/reverse i sökningen: Cardmarkets holo-pris när det
+      // finns (samma regel som manuella matchningar i listorna).
+      const useHolo = (parsed.variant === "holo" ||
+        parsed.variant === "reverse holo") &&
+        (cand.trendHoloEur || cand.avg30HoloEur);
+      const trendEur = useHolo ? cand.trendHoloEur : cand.trendEur;
+      const avg30Eur = useHolo ? cand.avg30HoloEur : cand.avg30Eur;
+      const basis = priceBasisEur(trendEur, avg30Eur);
       const valueSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
-      const cmCard = {title: `${cand.name} ${cand.label}`,
+      const cmCard = {title: `${cand.name} ${cand.label}` +
+          (parsed.variantLabel ? ` ${parsed.variantLabel}` : ""),
         cardmarket: {name: cand.name, setName: cand.setName,
           setId: cand.setId, cardNumber: cand.label,
           confidence: "exact", candidates: 1,
@@ -242,15 +318,16 @@
         ${cardImgHtml(cand, [...tHits, ...vHits])}
         <div>
           <div class="poke-search-title">${esc(cand.name)} ${esc(cand.label)}
-            <span class="poke-search-meta">${esc(cand.setName)}</span></div>
+            <span class="poke-search-meta">${esc(cand.setName)}${
+            parsed.variantLabel ? ` · ${esc(parsed.variantLabel)}` : ""}</span></div>
           <div><a class="poke-search-source" href="${esc(cmUrl)}">Cardmarket ↗</a>: ${basis.uncertain
             ? "⚠️ osäkert pris (trend/30d avviker >10×)"
             : valueSek != null
-              ? `värde <strong>${kr(valueSek)}</strong>`
+              ? `värde <strong>${kr(valueSek)}</strong>${useHolo ? " (holo-pris)" : ""}`
               : "inget pris i prisguiden"}
-            <span class="poke-search-meta">trend ${cand.trendEur ?? "–"} € ·
-            30d ${cand.avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
-          <div><a class="poke-search-source" href="${esc(pcUrl)}">PriceCharting ↗</a>: ${pcLine(cand)}</div>
+            <span class="poke-search-meta">trend ${trendEur ?? "–"} € ·
+            30d ${avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
+          <div><a class="poke-search-source" href="${esc(pcUrl)}">PriceCharting ↗</a>: ${pcLine(cand, parsed)}</div>
         </div></div>`;
     } else {
       html += `<p class="chat-note">Inget kort i Cardmarket-indexet matchade
@@ -295,6 +372,15 @@
     e.preventDefault();
     const raw = input.value.trim();
     if (!raw) return;
+    // Sökfältet bor underst i menyn (menu-panel.js flyttar det) —
+    // stäng menyn så resultatet syns på huvudsidan.
+    const panel = document.getElementById("menuPanel");
+    if (panel && !panel.hidden) {
+      panel.hidden = true;
+      document.body.classList.remove("menu-open");
+      const btn = document.querySelector(".menu-btn");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    }
     resultsEl.hidden = false;
     resultsEl.innerHTML = `<p class="chat-note">Söker i Tradera, Vinted,
       Cardmarket och PriceCharting…</p>`;

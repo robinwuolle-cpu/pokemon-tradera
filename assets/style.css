@@ -201,6 +201,8 @@ body.auth-locked{overflow:hidden}
 .menu-panel .controls label input{width:20px;height:20px;flex:none}
 .menu-panel .tabs{gap:8px}
 .menu-panel .toolbtn{align-self:flex-start}
+/* Kortsök-formuläret underst i menyn (resultatet på huvudsidan). */
+.menu-panel .poke-search-form{max-width:560px;margin:22px auto 0}
 body.menu-open{overflow:hidden}
 @media (max-width:560px){
 .market-tabs-inner{gap:4px}
