@@ -579,3 +579,32 @@ m = fetch.match_by_number("Gengar 94/102 Holo 30th Classic Collection",
                           fake_30th(), DB)
 check("classic collection förblir osäker",
       m and m["confidence"] == "uncertain" and m["avg30Eur"] is None, m)
+
+# Salamence LV.X 98/99 Arceus saknades i manual_index (Robin
+# 2026-12-18): live-indexet var genererat före auto-matchningen, och
+# syskonen Zapdos G/Porygon-Z G/Beedrill G tappades för att
+# Cardmarkets identitetsparentes [G] klipptes som attackparentes.
+check("cm_base_name G", fetch.compact(fetch.cm_base_name(
+    "Zapdos [G] Lv.60 [Charge Beam | Lightning Strike]")) == "zapdosg")
+check("cm_base_name E4", fetch.compact(fetch.cm_base_name(
+    "Bronzong [4] Lv.54 [Hand Refresh]")) == "bronzonge4")
+check("cm_base_name attacker bort", fetch.compact(fetch.cm_base_name(
+    "Salamence LV.X [Double Fall | Steam Blast]")) == "salamence")
+check("compact Nidoran kön", fetch.compact("Nidoran♂")
+      == fetch.compact(fetch.cm_base_name("Nidoran [M] [Horn Hazard]")))
+pl4 = DB["by_id"]["pl4"]
+def cm_name(name):
+    for suf in (" G", " GL", " FB", " C"):
+        if name.endswith(suf):
+            return f"{name[:-len(suf)]} [{suf.strip()}] Lv.60 [Attack]"
+    return f"{name} [Attack]"
+pl4_prods = [{"idProduct": 5000 + i, "name": cm_name(n), "idExpansion": 1565}
+             for i, (_lid, n) in enumerate(pl4["cards"])]
+pl4_price = {p["idProduct"]: {"trend": 33.53, "avg30": 44.68}
+             for p in pl4_prods}
+pl4_cm = ({}, pl4_price, None, {1565: pl4_prods})
+fetch._ALIGN_CACHE.clear()
+idx = fetch.build_manual_index(pl4_cm, {"sets": [pl4]})["cards"]
+check("manual_index Salamence LV.X 98", "pl4|98" in idx, sorted(idx)[:5])
+check("manual_index Zapdos G 12", "pl4|12" in idx)
+check("manual_index Beedrill G 53", "pl4|53" in idx)

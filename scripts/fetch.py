@@ -44,10 +44,29 @@ def compact(s):
     """Namn för jämförelse mot setdb/Cardmarket (se build_setdb.py)."""
     s = unicodedata.normalize("NFKD", s or "")
     s = "".join(c for c in s if not unicodedata.combining(c))
-    s = s.lower().replace("δ", "delta")
+    s = s.lower().replace("δ", "delta").replace("♂", "m").replace("♀", "f")
     s = re.sub(r"\blv\.?\s*(x|\d+)?\b", "", s)
     s = re.sub(r"\b(delta species|gold star)\b", "", s)
     return re.sub(r"[^a-z0-9]+", "", s)
+
+
+# Cardmarket-namn: "Zapdos [G] Lv.60 [Charge Beam | ...]" — första
+# hakparentesen är identitet (SP/GL/FB/C/E4, Unown-bokstav, Nidoran
+# M/F), sista är attacker. Att klippa vid första "[" tappade G/GL/FB/
+# C-korten helt (Zapdos G 12/99 saknades i manual_index).
+_CM_IDENTITY = {"G", "GL", "FB", "C", "M", "F"}
+
+
+def cm_base_name(raw):
+    """Produktnamn utan attackparentes, identitetsparentes behållen."""
+    def repl(m):
+        tok = m.group(1).strip()
+        if tok in _CM_IDENTITY or re.fullmatch(r"[A-Z]", tok):
+            return " " + tok + " "
+        if tok == "4":  # Elite Four: setdb skriver "Bronzong E4"
+            return " E4 "
+        return " "
+    return re.sub(r"\[([^\]]+)\]", repl, raw or "").strip()
 
 
 def lid_key(lid):
@@ -394,7 +413,7 @@ def cm_expansion(s, cm):
     if not exp:
         return None
     found = {p["idProduct"] for p in cm[3].get(exp, [])
-             if compact(p.get("name", "").split(" [")[0]) == compact("Pikachu ex")}
+             if compact(cm_base_name(p.get("name", ""))) == compact("Pikachu ex")}
     return exp if ids <= found else None
 
 
@@ -417,7 +436,7 @@ def _aligned_product(s, local_id, cm):
         import difflib
         prods = cm[3].get(exp, [])
         seq = [compact(n) for _, n in s["cards"]]
-        names = [compact(p["name"].split(" [")[0]) for p in prods]
+        names = [compact(cm_base_name(p["name"])) for p in prods]
         sm = difflib.SequenceMatcher(a=seq, b=names, autojunk=False)
         amap, matched = {}, 0
         for a, b, size in sm.get_matching_blocks():
@@ -453,7 +472,7 @@ def product_for_card(s, local_id, name, cm):
     sekvensjustering, eller unikt namn i expansionen.
     """
     prods = [p for p in cm[3].get(cm_expansion(s, cm), [])
-             if compact(p["name"].split(" [")[0]) == compact(name)]
+             if compact(cm_base_name(p["name"])) == compact(name)]
     same = [lid for lid, n in s["cards"] if compact(n) == compact(name)]
     override = CM_VERIFIED.get((s["id"], lid_key(local_id)))
     if override:
@@ -466,7 +485,7 @@ def product_for_card(s, local_id, name, cm):
         if prod:
             return prod, True, len(prods) or 1
     aligned = _aligned_product(s, local_id, cm)
-    if aligned and compact(aligned["name"].split(" [")[0]) == compact(name):
+    if aligned and compact(cm_base_name(aligned["name"])) == compact(name):
         return aligned, True, len(prods) or 1
     if len(prods) == 1 and len(same) == 1:
         return prods[0], True, 1
@@ -534,7 +553,7 @@ def match_by_number(title, cm, db):
         return match
     match["idExpansion"] = expansion
     prods = [p for p in by_exp.get(expansion, [])
-             if compact(p["name"].split(" [")[0]) == compact(r["name"])]
+             if compact(cm_base_name(p["name"])) == compact(r["name"])]
     if not prods:
         return match
     same = [lid for lid, n in s["cards"] if compact(n) == compact(r["name"])]
@@ -1067,7 +1086,7 @@ def fetch_cardmarket():
         # Produktnamn ser ut som "Charizard [Energy Burn | Fire Spin]" —
         # indexera på basnamnet före hakparentesen.
         raw = p.get("name") or p.get("enName") or ""
-        name = norm(raw.split("[")[0])
+        name = norm(cm_base_name(raw))
         if len(name) >= 3:
             by_name.setdefault(name, []).append(p)
     by_exp = collections.defaultdict(list)

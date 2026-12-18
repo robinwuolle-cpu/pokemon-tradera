@@ -195,6 +195,10 @@
 - Sökfallback behålls vid osäkerhet: promo-set (SVP/SWSH m.fl. — produktnamnen följer inte mönstret), Classic Collection, McDonald's, trainer kits, stamped/staff/Poké Ball/cosmos m.fl. overifierade varianter, utländska tryck (egna konsoler), vintage non-holo (basprodukten), misstänkt felmatchning, förseglat/lot, nummer i rubriken som inte är matchningens. Non-holo direktlänkas bara i moderna set ([Non-Holo] egen produkt, t.ex. umbreon-non-holo-64 Plasma Freeze).
 - Tester: nya direkt-/fallback-fall i tests/test_matching.py (Gengar, reverse, 1st/shadowless/Gold Star, TG/SV-undantag, promo/stamped/japansk/vintage non-holo/Classic Collection = sökning), matchnings- + Vinted-tester gröna, node --check. Cache-bust ?v=20261218pcdirect, service worker-cache v31.
 
+## 2026-12-18 – Muse: Salamence LV.X saknade pris i manual_index
+- Robin: manuell matchning av Salamence LV.X 98/99 Arceus gav "hittades, men saknar Cardmarket-pris i indexet". Orsak: live manual_index.json var genererad 06:44, före auto-matchningen (77892f50) som gjorde sekvensjusteringen stark nog för dubbletter som Salamence/Salamence LV.X — och Tradera-schemat har inte kört sedan dess (senaste körning 06:42 CET trots cron 7,37), så indexet regenererades aldrig. Indexet regenererat och pushat direkt: 19 476 -> 20 017 kort, pl4|98 med trend 33,53/30d 44,68 €.
+- Syskonfix: Cardmarkets identitetsparenteser [G]/[GL]/[FB]/[C]/[4]=E4/Unown-bokstav/Nidoran [M]/[F] klipptes som attackparenteser, så Zapdos G 12/99, Porygon-Z G, Beedrill G och alla SP/GL/FB/C-kort (pl1–pl4) saknades i indexet och auto-matchningen. Ny cm_base_name i fetch.py behåller identiteten, compact() mappar ♂/♀ till m/f.
+- Tester: nya cm_base_name/manual_index-checkar (Salamence LV.X 98, Zapdos G 12, Beedrill G 53), matchnings- + Vinted-tester gröna.
 
 ## 2026-12-18 – Muse: notis om nya kort med lågt bud/högt värde
 - Robin: notis om nyligen upplagda kort med väldigt lågt startbud och högt värde. Gäller Tradera+Vinted+Mix medan appen är öppen/i bakgrunden (riktig push med stängd app kräver fortfarande push-server).
