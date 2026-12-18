@@ -238,3 +238,20 @@ body.menu-open{overflow:hidden}
 .poke-search-list li{display:flex;gap:10px;align-items:center}
 .poke-search-list a{color:var(--txt)}
 @media (max-width:640px){.poke-search{padding-left:10px;padding-right:10px}.poke-search-card img,.poke-search-noimg{width:84px}}
+
+/* Robins 10 uppdateringar */
+.badge.dup{color:#7dd3fc;border-color:#7dd3fc}
+.badge.alarm{color:#14161c;background:var(--good);border-color:var(--good);font-weight:700}
+.badge.owned{color:var(--gold);border-color:var(--gold)}
+.upgrade-actions button.active{color:#14161c;background:var(--gold);border-color:var(--gold);font-weight:700}
+.photo-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.photo-compare figure{margin:0}
+.photo-compare img{width:100%;aspect-ratio:245/342;object-fit:contain;background:#262b3a;border-radius:8px}
+.photo-compare figcaption{color:var(--dim);font-size:12px;text-align:center}
+.collection-panel{max-width:1200px;margin:0 auto 16px;position:relative}
+.collection-close{position:absolute;top:10px;right:10px}
+.collection-set{margin-top:12px}
+.collection-bar{height:8px;background:#262b3a;border-radius:99px;overflow:hidden;margin:4px 0}
+.collection-bar span{display:block;height:100%;background:var(--gold)}
+.collection-panel details{margin-top:4px}
+.trend-line{font-variant-numeric:tabular-nums}

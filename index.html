@@ -41,7 +41,7 @@ html.auth-pending body{overflow:hidden}
 #authGate[hidden]{display:none}
 html:not(.auth-pending) #authGate{display:none}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261218nofbtest">
+<link rel="stylesheet" href="assets/style.css?v=20261218upgrades10">
 </head>
 <body>
 <div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
@@ -101,6 +101,12 @@ html:not(.auth-pending) #authGate{display:none}
     <label><input type="checkbox" id="hideOverMaxbid"> Dölj annonser som äter upp Maxbudet</label>
     <label><input type="checkbox" id="profitFirst"> Högst potentiell vinst först</label>
     <label><input type="checkbox" id="newDealNotify" checked> 🔔 Notis: nya kort, lågt bud/högt värde</label>
+    <label><input type="checkbox" id="quickBuy"> ⚡ Snabbköp: under 50% av värdet</label>
+    <label><input type="checkbox" id="dupCheapest"> 🔁 Dubletter: bara billigaste</label>
+    <label><input type="checkbox" id="hideOwned"> 📚 Dölj kort jag äger</label>
+    <button type="button" id="alarmBtn" class="toolbtn">🔔 Prislarm för favoriter</button>
+    <button type="button" id="collectionBtn" class="toolbtn">📚 Min samling</button>
+    <button type="button" id="exportBtn" class="toolbtn">🔗 Exportera intressanta</button>
     <button type="button" id="syncBtn" class="toolbtn">🔄 Synka enheter</button>
   </div>
 </header>
@@ -109,12 +115,13 @@ html:not(.auth-pending) #authGate{display:none}
 <main id="grid"></main>
 <script src="assets/pricecharting.js?v=20261218secret30"></script>
 <script src="assets/pokemon-search.js?v=20261218secret30"></script>
-<script src="assets/app.js?v=20261218secret30"></script>
+<script src="assets/app.js?v=20261218upgrades10"></script>
+<script src="assets/upgrades10.js?v=20261218upgrades10"></script>
 <script src="assets/scroll-arrows.js?v=20261218scrollarrow"></script>
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261218secret30").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261218upgrades10").catch(() => {});
 </script>
 <script src="assets/menu-panel.js?v=20261218searchnav"></script>
 <script src="assets/stale-refresh.js?v=20261218stalehide2"></script>

@@ -337,3 +337,18 @@
 - Robin: Kommo-o 143/128 30th Celebration hittades men saknade Cardmarket-pris i indexet. Orsak: secret rares 143/151/152/154 saknas i Cardmarket-expansionens (6601, samma som ankarkorten) huvudsekvens 129–142/144–150/153/155–158 och lades till efteråt som eget block 908352–908355 efter classic-nytrycken, i ordningen Kommo-o/Mewtwo ex/Mew ex/Gengar ex. Sekvensjusteringen såg dem därför inte och namnen är inte unika i setet, så de tappades ur manual_index och matchades osäkert utan pris.
 - Fix: verifierade produkt-ID:n i CM_VERIFIED (`scripts/fetch.py`): 143 Kommo-o 908352 (avg30 1,09 €), 151 Mewtwo ex 908353 (37,24 €), 152 Mew ex 908354 (74,10 €), 154 Gengar ex 908355 (58,30 €), verifierade mot Cardmarkets produktlista + prisguide 2026-12-18. Indexet kompletterat direkt på färsk live-kopia (20 023 → 20 027 kort, PriceCharting-priser bevarade); workflowen regenererar med samma ID:n. Hela 30th-huvudsetet finns nu i indexet (161/161 inkl. B/G/R-Mew).
 - Cache-bust ?v=20261218secret30, service worker-cache v58.
+
+## 2026-12-18 – Muse: alla 10 förslagen (prislarm, samfrakt, budhistorik, skickfoto, statistik, snabbköp, samling, prisutveckling, dubletter, export)
+- Robin: kör alla 10. Mycket fanns redan (1–5 på Tradera/Mix) och är nu kompletterat/förbättrat på Tradera+Vinted+Mix. Kontrollerna ligger i ☰-menyn som övriga.
+- 1 Prislarm favoriter: fanns Tradera/Mix; nu även Vinted (favorit under maxpris, total inkl. avgift, samma notisnycklar som Mix) + 🔔-knapp för notistillstånd/status + grön badge "favorit under maxbud/maxpris" på kortet.
+- 2 Säljarsamfrakt: fanns Tradera/Mix (vald säljare + intressanta hos samma säljare, EN frakt = högsta enskilda); nu även Vinted-panel med totaler/maxpris/vinst EXKLUSIVE FRAKT (frakt okänd, fråga säljaren).
+- 3 Budhistorik: visas nu på alla Tradera-kort med historik (förut bara intressanta), med ⚠️ budkrig-varning vid ≥3 nya bud eller ≥20% prisuppgång i historiken.
+- 4 Skickfoto-jämförelse: 📷-knapp på kort med både kortbild och säljarfoto visar dem sida vid sida (Tradera thumbnail / Vinted sellerImage).
+- 5 Avslutade-statistik: befintlig träffsäkerhet utökad med median-slutpris och totalt slutpris/värde.
+- 6 Snabbköp: kryssruta "⚡ under 50% av värdet" filtrerar exakt matchade (Vinted: känd total inkl. avgift krävs) och sorterar lägst andel först.
+- 7 Set-samling: 📚 Äger-knapp per kort (localStorage, delas alla vyer), "Dölj kort jag äger", och 📚 Min samling-panel med set-progress (ägda/total + %) och vad som saknas per set ur manual_index.
+- 8 Prisutveckling: rad på exakt matchade kort, Cardmarket trend mot 30-dagars snitt med pil och %.
+- 9 Dubletter: 🔁-badge när samma exakt matchade produkt finns i flera annonser ("billigast här ✓" / billigast pris), kryssruta "bara billigaste" döljer dyrare dubbletter.
+- 10 Export intressanta: 🔗-knapp delar/kopierar lista (titel, pris, värde, länk) + #lista=-länk som visar delad lista i appen.
+- Ny delad modul assets/upgrades10.js (samling/export/fotojämförelse/prislarm-knapp). Cache-bust ?v=20261218upgrades10, service worker-cache v59.
+- Testat: node --check grön, hela testsuiten grön, headless mobilvy 390×780 syntetiska kort Tradera+Vinted: dubblet-/larm-/äger-badges, budhistorik+budkrig, prisutveckling +20%, fotojämförelse öppnas, samling Base Set 1/2 med saknas-lista, snabbköp 3→2 kort, dubletter-bara-billigaste 2→1, export till urklipp med #lista=-länk, Vinted samfrakt-panel, ingen horisontell scroll, inga JS-fel, skärmbild kontrollerad.

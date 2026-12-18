@@ -274,6 +274,53 @@
   })();
   // Säljare: katalogdatan har ännu inget säljarfält; stödet är klart
   // så filter/sortering tänds automatiskt om fältet dyker upp.
+
+  // --- Robins 10 uppdateringar -------------------------------------
+  // 1 Prislarm även på Vinted: favorit under maxpris (total inkl.
+  // avgift), samma notisnycklar som Mix så det inte dubbelnotiserar.
+  function checkPriceAlarms(){
+    if(!favorites.length)return;
+    for(const c of cards){
+      if(!isFavorite(c))continue;
+      const mp=maxPriceSek(c), tot=totalSek(c);
+      if(mp&&tot!=null&&tot<=mp)
+        notifyOnce("alarm:vinted:"+cardKey(c),"🔔 Prislarm under maxpris",
+          `${c.title} — pris ${kr(tot)}, maxpris ${kr(mp)} EXKLUSIVE FRAKT`,c.url);
+    }
+  }
+  // 2 Samfrakt-panel även på Vinted: flera kort hos samma säljare,
+  // totaler med EN frakt (okänd på Vinted, så EXKLUSIVE FRAKT).
+  function combinedPanel(list,title){
+    const exact=list.filter(c=>isMatched(c)&&effectivePriceSek(c));
+    if(exact.length<2)return "";
+    const value=exact.reduce((s,c)=>s+effectivePriceSek(c),0);
+    const prices=exact.reduce((s,c)=>s+(totalSek(c)??c.currentPriceSek??0),0);
+    const totalMax=Math.floor(value/1.35);
+    const separate=exact.reduce((s,c)=>s+(maxPriceSek(c)||0),0);
+    return `<div class="panel"><strong>📦 Samfrakt — ${esc(title)}</strong>`+
+      `<div class="quick"><div><span>Pris totalt inkl. avgift</span><strong>${kr(prices)}</strong></div>`+
+      `<div><span>Värde totalt</span><strong>${kr(value)}</strong></div>`+
+      `<div><span>Maxpris totalt 35% EXKL. FRAKT</span><strong>${kr(totalMax)}</strong></div>`+
+      `<div><span>Potentiell vinst före frakt</span><strong>${kr(value-totalMax)}</strong></div></div>`+
+      `<div class="small">${exact.length} exakt matchade kort hos samma säljare · `+
+      `räkna EN frakt för alla (fråga säljaren om samfrakt) i stället för ${exact.length} separata`+
+      (separate?` · separata maxpris summerar ${kr(separate)}`:"")+`.</div></div>`;
+  }
+  // 6/7/8/4 hjälpare (speglar app.js).
+  const ownedList=()=>store("pokemon-owned-v1",[]);
+  const ownedKey=c=>c.cardmarket?.idProduct?"p:"+c.cardmarket.idProduct:
+    [c.cardmarket?.name||c.title,c.cardmarket?.setName||"",c.cardmarket?.cardNumber||""].join("|");
+  const isOwned=c=>ownedList().some(o=>o.key===ownedKey(c));
+  const priceRatio=c=>{ if(!isMatched(c))return null; const v=effectivePriceSek(c),t=totalSek(c);
+    return v&&t!=null?t/v:null; };
+  const priceTrendLine=c=>{ const cm=c.cardmarket;
+    if(!isMatched(c)||!cm||!(cm.trendEur>0)||!(cm.avg30Eur>0))return "";
+    const pct=Math.round((cm.trendEur/cm.avg30Eur-1)*100);
+    return `<div class="small trend-line">${pct>2?"↗":pct<-2?"↘":"→"} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; };
+  const upgradeActions=c=>{ const cm=c.cardmarket,own=isOwned(c),sellerImg=sellerImageUrl(c.sellerImage);
+    const compare=c.cardImage&&sellerImg
+      ?`<button type="button" data-compare-card="${esc(c.cardImage)}" data-compare-seller="${esc(sellerImg)}" aria-expanded="false">📷 Jämför skickfoto</button>`:"";
+    return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button>${compare}</div>`; };
   const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
     c.seller?"name:"+c.seller.trim().toLowerCase():"";
   function fillSellers(){
@@ -483,7 +530,9 @@
     const q=$("q").value.toLowerCase(),kind=$("kind").value,only=$("onlyMatched").checked,
       sort=$("sort").value,hideOver=$("hideOverMaxbid").checked,
       profitFirst=$("profitFirst").checked,
-      seller=$("seller").value,condition=$("condition").value;
+      seller=$("seller").value,condition=$("condition").value,
+      quickBuy=$("quickBuy")?.checked,dupCheapest=$("dupCheapest")?.checked,
+      hideOwned=$("hideOwned")?.checked;
     updateCounts();
     let list=visibleCards().filter(c=>
       (view==="all"?markOf(c)!=="uninterested"
@@ -495,7 +544,9 @@
       (!kind||c.kind===kind)&&(!seller||sellerKey(c)===seller)&&
       (!condition||(condition==="unrated"?!conditionOf(c):conditionOf(c)===condition))&&
       (!only||isMatched(c))&&
-      (!hideOver||!(maxPriceSek(c)!=null&&totalSek(c)!=null&&totalSek(c)>maxPriceSek(c))));
+      (!hideOver||!(maxPriceSek(c)!=null&&totalSek(c)!=null&&totalSek(c)>maxPriceSek(c)))&&
+      (!quickBuy||(priceRatio(c)!=null&&priceRatio(c)<0.5))&&
+      (!hideOwned||!isOwned(c)));
     const by={
       deal:(a,b)=>(isMatched(a)?effDiffPct(a)??1e9:1e9)-(isMatched(b)?effDiffPct(b)??1e9:1e9),
       priceAsc:(a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12),
@@ -506,14 +557,30 @@
     // visar, högst först; kort utan vinst sist. Vinner över sortvalet.
     by.profit=(a,b)=>((potentialProfitSek(b)??-Infinity)-
       (potentialProfitSek(a)??-Infinity))||by.deal(a,b);
-    list.sort(profitFirst?by.profit:(by[sort]||by.deal));
+    const dupGroups=new Map();
+    for(const c of list){ if(!isMatched(c)||!c.cardmarket?.idProduct)continue;
+      const k=c.cardmarket.idProduct;
+      if(!dupGroups.has(k))dupGroups.set(k,[]); dupGroups.get(k).push(c); }
+    for(const g of dupGroups.values())
+      g.sort((a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12));
+    if(dupCheapest)list=list.filter(c=>!isMatched(c)||!c.cardmarket?.idProduct||
+      dupGroups.get(c.cardmarket.idProduct)[0]===c);
+    by.quick=(a,b)=>((priceRatio(a)??9)-(priceRatio(b)??9))||by.deal(a,b);
+    list.sort(quickBuy?by.quick:profitFirst?by.profit:(by[sort]||by.deal));
+    let panels="";
+    if(seller&&list.length)panels+=combinedPanel(list,list.find(c=>c.seller)?.seller||"vald säljare");
+    else if(view==="interested"){ const bySeller=new Map();
+      for(const c of list){ const k=sellerKey(c); if(!k)continue;
+        if(!bySeller.has(k))bySeller.set(k,[]); bySeller.get(k).push(c); }
+      for(const g of bySeller.values())if(g.length>=2)
+        panels+=combinedPanel(g,g.find(c=>c.seller)?.seller||"säljare"); }
     const total=list.length; list=list.slice(0,shown);
     const favChips=view==="favorites"
       ?`<div class="fav-chips"><strong>Favoritsökord:</strong> `+
         (favorites.length?favorites.map((f,i)=>
           `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
           :"inga än — tryck på stjärnan på en annonsbild")+`</div>`:"";
-    $("grid").innerHTML=favChips+(total?list.map(c=>{
+    $("grid").innerHTML=panels+favChips+(total?list.map(c=>{
       const cm=c.cardmarket,show=isMatched(c),cond=conditionOf(c),
         eff=effectivePriceSek(c),diffPct=effDiffPct(c),tot=totalSek(c),mp=maxPriceSek(c);
       const diff=(!show||diffPct==null)?"":
@@ -553,6 +620,10 @@
       const markBadge=mark==="interested"?'<span class="badge interested">⭐ intressant</span>'
         :mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
       const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
+      const dupGroup=show&&cm?.idProduct?dupGroups.get(cm.idProduct):null;
+      const dupBadge=dupGroup&&dupGroup.length>1?`<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0]===c?"billigast här ✓":"billigast "+kr(totalSek(dupGroup[0])??dupGroup[0].currentPriceSek)}</span>`:"";
+      const alarmBadge=isFavorite(c)&&mp&&underMax?`<span class="badge alarm">🔔 favorit under maxpris</span>`:"";
+      const ownedBadge=isOwned(c)?`<span class="badge owned">📚 äger</span>`:"";
       const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts),
         sellerImg=sellerImageUrl(c.sellerImage);
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
@@ -560,10 +631,11 @@
         ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}">säljarens foto på Vinted ↗</a></div>`:sellerImg?`<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(c.url)}">öppna annonsen ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
         <div class="body">
-          <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
+          <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
           <div class="title"><a href="${esc(c.url)}">${esc(c.title)}</a></div>
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickLine}
+          ${priceTrendLine(c)}
           ${cmLine}${sellerLine}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
@@ -576,6 +648,7 @@
             <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
             <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
           </div>
+          ${upgradeActions(c)}
           <div class="links"><a href="${esc(c.url)}">Vinted ↗</a>
           <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
           <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
@@ -612,7 +685,7 @@
     view=b.dataset.view;shown=PAGE;
     document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));
     render();}));
-  for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition"])
+  for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition","quickBuy","dupCheapest","hideOwned"])
     $(id).addEventListener("input",()=>{shown=PAGE;render();});
   // Extern ändring: ersätt minnet med lagringen (union skulle
   // återuppliva avmarkeringar från andra vyn). Lokala ändringar
@@ -642,6 +715,7 @@
         c.priceUncertain=true; cm.priceUncertain=true;
         c.normalPriceSek=null; c.diffPct=null;}}
     checkNewDealNotifications(checkFavoriteNotifications());
+    checkPriceAlarms();
     if(cards.length){
       for(const c of cards)if(markOf(c))markedCards[cardKey(c)]=c;
       // Rensa ALDRIG märkning/skick för att annonsen lämnat

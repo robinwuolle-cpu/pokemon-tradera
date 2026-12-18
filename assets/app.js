@@ -696,7 +696,35 @@ function checkEndingSoonNotifications(){
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) checkEndingSoonNotifications();
 });
-// Budhistorik-rad för intressanta: rör sig budet eller står det still?
+
+// --- Robins 10 uppdateringar: delade hjälpare -----------------------
+// 7 Samling: ägda kort per produkt (delas alla vyer via localStorage).
+function ownedList(){ try{return JSON.parse(localStorage.getItem("pokemon-owned-v1"))||[];}catch{return [];} }
+function ownedKey(c){ const cm=c.cardmarket;
+  return cm&&cm.idProduct?"p:"+cm.idProduct:
+    [cm?.name||c.title,cm?.setName||"",cm?.cardNumber||""].join("|"); }
+function isOwned(c){ const k=ownedKey(c); return ownedList().some(o=>o.key===k); }
+// 6 Snabbköp: pris/bud som andel av (skick)värdet, bara exakt matchning.
+// Vinted kräver känd total inkl. avgift, annars ingen andel.
+function priceRatio(c){ if(!verifiedComparison(c))return null;
+  if(isVinted(c)&&c.buyerTotalPriceSek==null)return null;
+  const v=effectivePriceSek(c);
+  return v&&c.currentPriceSek!=null?c.currentPriceSek/v:null; }
+// 8 Prisutveckling: Cardmarket trend mot 30-dagars snitt.
+function priceTrendLine(c){ const cm=c.cardmarket;
+  if(!verifiedComparison(c)||!cm||!(cm.trendEur>0)||!(cm.avg30Eur>0))return "";
+  const pct=Math.round((cm.trendEur/cm.avg30Eur-1)*100);
+  const arrow=pct>2?"↗":pct<-2?"↘":"→";
+  return `<div class="small trend-line">${arrow} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; }
+// 4+7 knappar under kortet; fotjämförelsen hanteras av upgrades10.js.
+function upgradeActions(c){ const cm=c.cardmarket, own=isOwned(c);
+  const sellerPhoto=c.thumbnail||c.sellerImage;
+  const compare=c.cardImage&&sellerPhoto&&sellerPhoto!==c.cardImage
+    ?`<button type="button" data-compare-card="${esc(c.cardImage)}" data-compare-seller="${esc(sellerPhoto)}" aria-expanded="false">📷 Jämför skickfoto</button>`:"";
+  return `<div class="marks upgrade-actions">`+
+    `<button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button>`+
+    compare+`</div>`; }
+// Budhistorik-rad (3): visas nu på alla kort med historik, inte bara intressanta. rör sig budet eller står det still?
 function bidHistoryLine(c){
   const hist = (c.bidHistory || []).filter(p => p && p.priceSek != null);
   if (hist.length < 2) return "";
@@ -715,7 +743,10 @@ function bidHistoryLine(c){
     (first.bidCount != null && last.bidCount != null
       ? ` · ${first.bidCount} → ${last.bidCount} bud` : "") +
     (hours ? ` · senaste ${hours} h` : "") +
-    (moved ? "" : " · står still") + `</div>`;
+    (moved ? "" : " · står still") +
+    (((last.bidCount ?? 0) - (first.bidCount ?? 0) >= 3 ||
+      (first.priceSek > 0 && last.priceSek >= first.priceSek * 1.2))
+      ? " · ⚠️ budkrig på gång" : "") + `</div>`;
 }
 // Säljarsamfrakt: flera kort hos samma säljare med EN frakt.
 // Antagnade som visas öppet: en frakt = högsta enskilda frakten
@@ -763,12 +794,18 @@ function endedStatsPanel(list){
     s + (r.final / r.value - 1) * 100, 0) / rows.length);
   const avgVsMax = Math.round(rows.reduce((s,r) =>
     s + (r.final / r.mb - 1) * 100, 0) / rows.length);
+  const sortedFinal = [...rows].sort((a,b) => a.final - b.final);
+  const median = sortedFinal[Math.floor(sortedFinal.length / 2)].final;
+  const totalValue = rows.reduce((s,r) => s + r.value, 0);
+  const totalFinal = rows.reduce((s,r) => s + r.final, 0);
   return `<div class="panel"><strong>📊 Träffsäkerhet</strong>` +
     `<div class="quick">` +
     `<div><span>Med slutpris + maxbud</span><strong>${rows.length} st</strong></div>` +
     `<div><span>Slutpris under maxbud</span><strong>${hits} st (${Math.round(hits/rows.length*100)}%)</strong></div>` +
     `<div><span>Snitt slutpris vs värde</span><strong>${avgVsValue>0?"+":""}${avgVsValue}%</strong></div>` +
-    `<div><span>Snitt slutpris vs maxbud</span><strong>${avgVsMax>0?"+":""}${avgVsMax}%</strong></div></div>` +
+    `<div><span>Snitt slutpris vs maxbud</span><strong>${avgVsMax>0?"+":""}${avgVsMax}%</strong></div>` +
+    `<div><span>Median slutpris</span><strong>${kr(median)}</strong></div>` +
+    `<div><span>Totalt slutpris / värde</span><strong>${kr(totalFinal)} / ${kr(totalValue)}</strong></div></div>` +
     `<div class="small">Bara exakt matchade märkta avslutade med hämtat slutpris räknas.</div></div>`;
 }
 function saveConditions(){
@@ -1152,7 +1189,9 @@ function render(keepKey){
         only = $("onlyMatched").checked, sort = $("sort").value,
         hideOver = $("hideOverMaxbid").checked,
         profitFirst = $("profitFirst").checked,
-        seller = $("seller").value, condition = $("condition").value;
+        seller = $("seller").value, condition = $("condition").value,
+        quickBuy = $("quickBuy")?.checked, dupCheapest = $("dupCheapest")?.checked,
+        hideOwned = $("hideOwned")?.checked;
   updateMarkCounts();
   let list = visibleCards().filter(c =>
     // Huvudlistan döljer ointressanta och alla avslutade (märkta
@@ -1178,7 +1217,9 @@ function render(keepKey){
     // såg verkningslös ut.
     (!hideOver || !(verifiedComparison(c) &&
       (!maxBidFor(c) || (c.currentPriceSek != null &&
-        c.currentPriceSek > maxBidFor(c).mb)))));
+        c.currentPriceSek > maxBidFor(c).mb)))) &&
+    (!quickBuy || (priceRatio(c) != null && priceRatio(c) < 0.5)) &&
+    (!hideOwned || !isOwned(c)));
   const by = {
     deal:(a,b)=>(verifiedComparison(a)?effectiveDiffPct(a)??1e9:1e9)-(verifiedComparison(b)?effectiveDiffPct(b)??1e9:1e9),
     end:(a,b)=>endTime(a)-endTime(b),
@@ -1201,7 +1242,22 @@ function render(keepKey){
   // Märkta listor alltid i sluttidsordning (närmast sluttid först),
   // oavsett vald sortering — det är bevakningslistan inför avslut.
   // Avslutade: senaste avslutade först.
-  list.sort(profitFirst ? by.profit
+  // 9 Dubletter: samma exakt matchade produkt i flera annonser.
+  const dupGroups = new Map();
+  for (const c of list) {
+    if (!verifiedComparison(c) || !c.cardmarket?.idProduct) continue;
+    const k = c.cardmarket.idProduct;
+    if (!dupGroups.has(k)) dupGroups.set(k, []);
+    dupGroups.get(k).push(c);
+  }
+  for (const group of dupGroups.values())
+    group.sort((a,b) => (a.currentPriceSek ?? 1e12) - (b.currentPriceSek ?? 1e12));
+  if (dupCheapest)
+    list = list.filter(c => !verifiedComparison(c) || !c.cardmarket?.idProduct ||
+      dupGroups.get(c.cardmarket.idProduct)[0] === c);
+  by.quick = (a,b) => ((priceRatio(a) ?? 9) - (priceRatio(b) ?? 9)) ||
+    endTime(a) - endTime(b);
+  list.sort(quickBuy ? by.quick : profitFirst ? by.profit
     : view === "all" ? by[sort]
     : view === "ended" ? (a,b)=>endTime(b)-endTime(a)
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
@@ -1347,6 +1403,12 @@ function render(keepKey){
           <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
           <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
         </div>`;
+    const dupGroup = showPrice && cm?.idProduct ? dupGroups.get(cm.idProduct) : null;
+    const dupBadge = dupGroup && dupGroup.length > 1
+      ? `<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0] === c ? "billigast här ✓" : "billigast " + kr(dupGroup[0].currentPriceSek)}</span>` : "";
+    const alarmBadge = isFavorite(c) && mb && underMax
+      ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
+    const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}>
       <div class="imgwrap">${img?`<img loading="lazy" class="${c.cardImage?"cardimg":"thumb"}" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(c.cardImageFallback||"")}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
       ${c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(listingUrl(c))}">säljarens foto på ${SOURCE_LABEL[c.source || "tradera"]} ↗</a></div>`
@@ -1355,16 +1417,18 @@ function render(keepKey){
       <div class="body">
         <div>${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
         ${isVinted(c) ? `<span class="badge">Fast pris</span>`
-          : `<span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markBadge}${condBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
+          : `<span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
         <div class="title"><a href="${esc(listingUrl(c))}">${esc(c.title)}</a></div>
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickLine}
-        ${mark === "interested" ? bidHistoryLine(c) : ""}
+        ${bidHistoryLine(c)}
+        ${priceTrendLine(c)}
         ${cmLine}
         ${sellerLine}
         ${shipLine}
         ${condSelect}
         ${markBtns}
+        ${upgradeActions(c)}
         <div class="links"><a href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>
         <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
         <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
@@ -1591,5 +1655,5 @@ window.addEventListener("focus", () => {
   // favoritträffar, prislarm och bud uppdateras utan omladdning.
   setInterval(loadData, 5 * 60 * 1000);
 })();
-for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition"])
+for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition","quickBuy","dupCheapest","hideOwned"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });
