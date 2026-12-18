@@ -150,6 +150,15 @@
       const setId = key.split("|")[0];
       let original = false;
       if (scope) {
+        if (scope.includes(setId) && !qn && parsed.num != null &&
+            window.classicPrintedNum) {
+          // "203/193 30th celebration" utan namn: nytrycket via
+          // tryckta numret, huvudsetet via labelnumret — inte
+          // hela seten som alternativ.
+          const printed = window.classicPrintedNum(setId, lid);
+          if (printed !== parseInt(parsed.num, 10) &&
+              lidKey(lid) !== lidKey(parsed.num)) continue;
+        }
         if (!scope.includes(setId)) {
           // Originaltrycket med exakt den tryckta fraktionen tas
           // med som sista alternativ (Aquapolis 149/147 bredvid
@@ -165,9 +174,19 @@
         // classic-setets kort med namnet räknas (029/30, inte
         // 149/147). Ensamt "classic collection" = båda seten,
         // Charizard ger då två kandidater att välja mellan.
+        // Utan namn räcker fraktionen + 30th: "203/193 30th" är
+        // Magikarp 030/30 via tryckta numret (Robin 2026-12-18);
+        // indexlabeln 30/30 fungerar också.
         const targets = parsed.classic === "classic"
           ? ["30th-c", "cel25cc"] : [parsed.classic];
         if (!targets.includes(setId)) continue;
+        if (parsed.num != null && parsed.denom != null &&
+            window.classicPrintedNum) {
+          const printed = window.classicPrintedNum(setId, lid);
+          const labelHit = lidKey(lid) === lidKey(parsed.num) &&
+            den != null && parseInt(den, 10) === parseInt(parsed.denom, 10);
+          if (!labelHit && printed !== parseInt(parsed.num, 10)) continue;
+        }
       } else {
         if (parsed.num != null && lidKey(lid) !== lidKey(parsed.num)) continue;
         if (parsed.denom != null && den != null &&

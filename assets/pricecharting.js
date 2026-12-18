@@ -124,6 +124,17 @@ function pcClassic(cm) {
     .replace(/^([a-z]*)0+(\d+)$/, "$1$2");
   return PC_CLASSIC[cm.setId + "|" + tok] || null;
 }
+// Tryckt originalnummer för ett classic-nytryck, delad med
+// manuell matchning (app.js/vinted.js) och kortsöken så att det
+// räcker att skriva "203/193 30th" efter kortnumret (Robin
+// 2026-12-18, Magikarp): nytrycket är 030/30 i indexet men bär
+// 203/193 tryckt på kortet.
+window.classicPrintedNum = (setId, lid) => {
+  const tok = String(lid || "").trim().toLowerCase()
+    .replace(/^([a-z]*)0+(\d+)$/, "$1$2");
+  const hit = PC_CLASSIC[setId + "|" + tok];
+  return hit ? hit[0] : null;
+};
 const PC_FOREIGN_RE = /\b(japanese|japansk\w*|chinese|kinesisk\w*|korean|koreansk\w*|german|tysk\w*|deutsch|french|fransk\w*|fran[cç]ais|spanish|spansk\w*|italian|italiensk\w*|portuguese|portugisisk\w*|dutch|nederl[äa]ndsk\w*)\b|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:JP|KR|KO|CN)\b|[぀-ヿ㐀-鿿가-힯]/i;
 // Variantord utan verifierad slugform -> sökning i stället.
 const PC_UNMAPPED_VARIANT_RE = /\b(stamped|staff|prerelease|pre-release|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship|prize\s*pack|jumbo)\b/i;

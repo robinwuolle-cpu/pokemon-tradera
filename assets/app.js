@@ -952,6 +952,37 @@ function resolveManualInput(input, sets){
         add(s, lid, name);
     if (hits.length) return hits;
   }
+  // Classic-nytryck: det räcker att skriva 30th (eller
+  // celebrations/classic collection) efter kortnumret, t.ex.
+  // "203/193 30th" = Magikarp 030/30 i 30th Classic Collection,
+  // inte Paldea Evolved-originalet 203/193 (Robin 2026-12-18).
+  // Fraktionen är originalets tryckta nummer; indexlabeln
+  // (030/30) fungerar också. Huvudsetets nämnare (138/128) är
+  // huvudsetet och går den vanliga vägen nedan.
+  const nt = normText(input);
+  const classicTargets = /\b(30th|30 (arsjubileum|ars|ar|anniversary))\b/.test(nt)
+      ? ["30th-c"]
+    : /\bcelebrations\b/.test(nt) ? ["cel25cc"]
+    : nt.includes("classic collection") ? ["30th-c", "cel25cc"] : null;
+  if (classicTargets && window.classicPrintedNum) {
+    const cfm = /\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*(\d{2,3})\b/.exec(input);
+    if (!(cfm && classicTargets[0] === "30th-c" && Number(cfm[2]) === 128)) {
+      for (const s of sets) {
+        if (!classicTargets.includes(s.id)) continue;
+        for (const [lid, name] of s.cards) {
+          const printed = window.classicPrintedNum(s.id, lid);
+          const byFrac = cfm && (printed === parseInt(cfm[1], 10) ||
+            (Number(cfm[2]) === s.official && lidKey(lid) === lidKey(cfm[1])));
+          const byName = !cfm && text.includes(" " + normText(name) + " ");
+          const bare = !cfm && !byName && printed != null &&
+            new RegExp("\\b0*" + printed + "\\b").test(nt.replace(/\b30th\b/g, " "));
+          if (byFrac || byName || bare) add(s, lid, name);
+        }
+      }
+      const cscore = h => text.includes(" " + normText(h.name) + " ") ? 1 : 0;
+      return hits.sort((a, b) => cscore(b) - cscore(a));
+    }
+  }
   // Nummer/setstorlek: 4/102 (ev. med set-/kortnamn för att skilja åt)
   const fm = /\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*(\d{2,3})\b/.exec(input);
   if (fm) {
@@ -1033,7 +1064,7 @@ async function manualMatchPrompt(c){
     if (!hits.length) {
       const typed = prompt(
         "Hittade inga alternativ från annonsen. Skriv kortnummer/set " +
-        "för rätt kort, t.ex. 4/102 eller Base Set 4 eller SVP 85." + removeNote, "");
+        "för rätt kort, t.ex. 4/102, 203/193 30th eller SVP 85." + removeNote, "");
       if (typed == null) return;
       if (/^ta bort$/i.test(typed.trim()) && existing) {
         delete manualMatches[key]; tombstones.manual.add(key); saveManual();
@@ -1059,7 +1090,7 @@ async function manualMatchPrompt(c){
     const choice = prompt(
       `Välj rätt kort — skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}` +
       moreNote +
-      `\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102.` + removeNote,
+      `\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102 eller 203/193 30th.` + removeNote,
       "1");
     if (choice == null) return;
     const t = choice.trim();
