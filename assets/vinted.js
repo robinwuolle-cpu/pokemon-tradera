@@ -24,13 +24,49 @@
     }catch{return null;} };
   const PAGE=60; let shown=PAGE, cards=[], view="all", eurSek=11;
   const store=(k,f)=>{ try{return JSON.parse(localStorage.getItem(k))||f;}catch{return f;} };
-  const save=(k,v)=>{ try{localStorage.setItem(k,JSON.stringify(v));}catch{} };
+  const save=(k,v)=>{ try{localStorage.setItem(k,JSON.stringify(v));return true;}
+    catch{ try{const slim={};for(const [kk,vv] of Object.entries(v||{})){
+        if(vv&&typeof vv==="object"){const c={...vv};delete c.bidHistory;
+          if(c.card&&typeof c.card==="object"){c.card={...c.card};delete c.card.bidHistory;}
+          slim[kk]=c;}else slim[kk]=vv;}
+      localStorage.setItem(k,JSON.stringify(slim));return true;}
+      catch{const el=document.getElementById("status");
+        if(el)el.textContent="⚠️ Kunde inte spara märkningar/skick (webbläsarens lagring är full) — avmarkera gamla kort.";
+        return false;} } };
+  // Märkningar/skick försvann (Robin 2026-12-18, reproducerat):
+  // (1) loadVinted rensade skick/märkningar för annonser som lämnat
+  // katalogen (topp 600 roterar) vid 5-minutersuppdateringen.
+  // (2) Vyn läste localStorage en gång och skrev hela minneskopian
+  // tillbaka — en gammal vy/flik skrev över nya märkningar från
+  // Mix/Tradera. Fix: rensa aldrig för att annonsen lämnat datan,
+  // slå alltid ihop med localStorage före skrivning (borttagningar
+  // här respekteras via tombstones), läs in vid storage-event/fokus.
+  const tombstones={marks:new Set(),markedCards:new Set(),conditions:new Set(),
+    manual:new Set(),favorites:new Set()};
+  const mergeStored=(stored,memory,deleted)=>{const out={...(stored||{})};
+    for(const k of deleted||[])delete out[k];return {...out,...(memory||{})};};
+  try{navigator.storage?.persist?.().catch(()=>{});}catch{}
   const MARKS_KEY="pokemon-vinted-marks-v1", MARKED_KEY="pokemon-vinted-marked-cards-v1";
   const MANUAL_KEY="pokemon-vinted-manual-matches-v1", CONDITIONS_KEY="pokemon-vinted-conditions-v1";
   const FAV_KEY="pokemon-tradera-favorites-v1", SEEN_KEY="pokemon-vinted-seen-ids-v1";
   let marks=store(MARKS_KEY,{}), markedCards=store(MARKED_KEY,{});
   let manualMatches=store(MANUAL_KEY,{}), conditions=store(CONDITIONS_KEY,{});
   let favorites=store(FAV_KEY,[]);
+  function syncStoresFromStorage(){
+    marks=mergeStored(store(MARKS_KEY,{}),marks,tombstones.marks);
+    markedCards=mergeStored(store(MARKED_KEY,{}),markedCards,tombstones.markedCards);
+    conditions=mergeStored(store(CONDITIONS_KEY,{}),conditions,tombstones.conditions);
+    manualMatches=mergeStored(store(MANUAL_KEY,{}),manualMatches,tombstones.manual);
+    const seenKw=new Set();
+    favorites=[...store(FAV_KEY,[]),...favorites].filter(f=>{
+      if(!f||!f.keyword)return false;const k=normText(f.keyword);
+      if(tombstones.favorites.has(k)||seenKw.has(k))return false;
+      seenKw.add(k);return true;});
+  }
+  const saveMarks=()=>{syncStoresFromStorage();save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);};
+  const saveConditions=()=>{syncStoresFromStorage();save(CONDITIONS_KEY,conditions);};
+  const saveManual=()=>{syncStoresFromStorage();save(MANUAL_KEY,manualMatches);};
+  const saveFavorites=()=>{syncStoresFromStorage();save(FAV_KEY,favorites);};
   const cardKey=c=>String(c.id??c.url??c.title);
   const markOf=c=>marks[cardKey(c)]||"";
   const manualOf=c=>manualMatches[cardKey(c)]||null;
@@ -98,7 +134,7 @@
         Object.assign(m,{name,setName,label,idProduct,trendEur,avg30Eur,
           trendHoloEur,avg30HoloEur,cardImage,cardImageStandard});
         changed=true;}
-      if(changed) save(MANUAL_KEY,manualMatches);
+      if(changed) saveManual();
     }catch{}
   }
   function visibleCards(){
@@ -122,10 +158,11 @@
   const isFavorite=c=>favorites.some(f=>keywordMatches(f.keyword,c));
   function toggleFavorite(c){
     const kw=favoriteKeyword(c), i=favorites.findIndex(f=>normText(f.keyword)===normText(kw));
-    if(i>=0) favorites.splice(i,1);
-    else { favorites.push({keyword:kw,addedAt:Date.now()});
+    if(i>=0){tombstones.favorites.add(normText(kw));favorites.splice(i,1);}
+    else { tombstones.favorites.delete(normText(kw));
+      favorites.push({keyword:kw,addedAt:Date.now()});
       if(window.Notification&&Notification.permission==="default") Notification.requestPermission().catch(()=>{}); }
-    save(FAV_KEY,favorites); render();
+    saveFavorites(); render();
   }
   function checkFavoriteNotifications(){
     let seen=null; try{seen=JSON.parse(localStorage.getItem(SEEN_KEY));}catch{}
@@ -262,7 +299,7 @@
         const typed=prompt("Hittade inga alternativ från annonsen. Skriv kortnummer/set för rätt kort, t.ex. 4/102 eller Base Set 4 eller SVP 85."+removeNote,"");
         if(typed==null)return;
         if(/^ta bort$/i.test(typed.trim())&&existing){
-          delete manualMatches[key];save(MANUAL_KEY,manualMatches);location.reload();return;}
+          delete manualMatches[key];tombstones.manual.add(key);saveManual();location.reload();return;}
         hits=resolveManualInput(typed,sets);input=typed;
         if(!hits.length)alert(`Hittade inget kort för "${typed}". Prova t.ex. 4/102 eller Base Set 4.`);
         continue;}
@@ -275,7 +312,7 @@
       if(choice==null)return;
       const t=choice.trim();
       if(/^ta bort$/i.test(t)&&existing){
-        delete manualMatches[key];save(MANUAL_KEY,manualMatches);location.reload();return;}
+        delete manualMatches[key];tombstones.manual.add(key);saveManual();location.reload();return;}
       const pure=/^(\d{1,3})\.?$/.exec(t)||/^(\d{1,3})\.\s+\S/.exec(t);
       if(pure&&shownHits[Number(pure[1])-1]){picked=shownHits[Number(pure[1])-1];break;}
       const nt=normText(t);
@@ -288,17 +325,20 @@
     const h=picked,entry=index[`${h.set.id}|${lidKey(h.lid)}`];
     if(!entry){alert(`${h.name} · ${h.set.name} ${h.lid} hittades, men saknar Cardmarket-pris i indexet.`);return;}
     const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=entry;
+    tombstones.manual.delete(key);
     manualMatches[key]={input:String(input).trim(),name,setName,setId:h.set.id,label,idProduct,
       trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard,card:{...c,suspect:c.suspect}};
-    save(MANUAL_KEY,manualMatches); applyManual(c);
-    if(markedCards[key]){markedCards[key]=c;save(MARKED_KEY,markedCards);}
+    saveManual(); applyManual(c);
+    if(markedCards[key]){markedCards[key]=c;saveMarks();}
     render();
   }
   function setMark(c,mark){
     const k=cardKey(c);
-    if(marks[k]===mark){delete marks[k];delete markedCards[k];}
-    else{marks[k]=mark;markedCards[k]=c;}
-    save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);render(k);
+    if(marks[k]===mark){delete marks[k];delete markedCards[k];
+      tombstones.marks.add(k);tombstones.markedCards.add(k);}
+    else{tombstones.marks.delete(k);tombstones.markedCards.delete(k);
+      marks[k]=mark;markedCards[k]=c;}
+    saveMarks();render(k);
   }
   function updateCounts(){
     let ni=0,nu=0,nm=0;
@@ -435,8 +475,10 @@
     document.querySelectorAll("[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));
     document.querySelectorAll("[data-condition]").forEach(sel=>sel.addEventListener("change",()=>{
       const c=find(sel.dataset.condition); if(!c)return;
-      if(CONDITION_LABEL[sel.value])conditions[cardKey(c)]=sel.value; else delete conditions[cardKey(c)];
-      save(CONDITIONS_KEY,conditions); render(cardKey(c));}));
+      if(CONDITION_LABEL[sel.value]){conditions[cardKey(c)]=sel.value;
+        tombstones.conditions.delete(cardKey(c));}
+      else{delete conditions[cardKey(c)];tombstones.conditions.add(cardKey(c));}
+      saveConditions(); render(cardKey(c));}));
     document.querySelectorAll("[data-mark]").forEach(b=>b.addEventListener("click",()=>{
       const c=find(b.dataset.key); if(c)setMark(c,b.dataset.mark);}));
     document.querySelectorAll("[data-manual]").forEach(b=>b.addEventListener("click",()=>{
@@ -444,7 +486,9 @@
     document.querySelectorAll("[data-star]").forEach(b=>b.addEventListener("click",()=>{
       const c=find(b.dataset.star); if(c)toggleFavorite(c);}));
     document.querySelectorAll("[data-fav-remove]").forEach(b=>b.addEventListener("click",()=>{
-      favorites.splice(Number(b.dataset.favRemove),1);save(FAV_KEY,favorites);render();}));
+      const removed=favorites.splice(Number(b.dataset.favRemove),1)[0];
+      if(removed)tombstones.favorites.add(normText(removed.keyword));
+      saveFavorites();render();}));
   }
   document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{
     view=b.dataset.view;shown=PAGE;
@@ -452,7 +496,21 @@
     render();}));
   for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition"])
     $(id).addEventListener("input",()=>{shown=PAGE;render();});
+  // Extern ändring: ersätt minnet med lagringen (union skulle
+  // återuppliva avmarkeringar från andra vyn). Lokala ändringar
+  // sparas alltid direkt, så inget osparat tappas.
+  function reloadStoresFromStorage(){
+    for(const set of Object.values(tombstones))set.clear();
+    marks=store(MARKS_KEY,{});markedCards=store(MARKED_KEY,{});
+    conditions=store(CONDITIONS_KEY,{});manualMatches=store(MANUAL_KEY,{});
+    favorites=store(FAV_KEY,[]);
+  }
+  window.addEventListener("storage",e=>{
+    if(!e.key||e.key.startsWith("pokemon-")){
+      reloadStoresFromStorage();render();}});
+  window.addEventListener("focus",()=>{reloadStoresFromStorage();render();});
   function loadVinted(){
+  reloadStoresFromStorage();
   return fetch("data/vinted.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
   .then(async d=>{
     await refreshManualPrices();
@@ -467,14 +525,10 @@
         c.normalPriceSek=null; c.diffPct=null;}}
     checkFavoriteNotifications();
     if(cards.length){
-      const alive=new Set(cards.map(cardKey));
       for(const c of cards)if(markOf(c))markedCards[cardKey(c)]=c;
-      for(const k of Object.keys(marks))if(!alive.has(k)&&!markedCards[k])delete marks[k];
-      for(const k of Object.keys(markedCards))if(!marks[k])delete markedCards[k];
-      save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);
-      let pruned=false;
-      for(const k of Object.keys(conditions))if(!alive.has(k)&&!markedCards[k]){delete conditions[k];pruned=true;}
-      if(pruned)save(CONDITIONS_KEY,conditions);
+      // Rensa ALDRIG märkning/skick för att annonsen lämnat
+      // katalogen — den roterar, och det raderade Robins skick.
+      saveMarks();
     }
     fillSellers();
     if(d.status==="disabled")$("status").textContent="Automatisk Vinted-hämtning är ännu inte aktiverad. Vinted-tillstånd krävs; du kan fortfarande söka direkt på Vinted.";

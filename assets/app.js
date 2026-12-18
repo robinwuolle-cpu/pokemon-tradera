@@ -34,6 +34,58 @@ function unprefixStore(obj, source){
     if (k.startsWith(pre)) out[k.slice(pre.length)] = v;
   return out;
 }
+// Märkningar/skick försvann (Robin 2026-12-18): två orsaker, båda
+// reproducerade headless. (1) loadData rensade skick/märkningar för
+// annonser som lämnat datan (Vinted-katalogen roterar, Tradera-data
+// är bara dagens avslut) — skick utan märkning raderades vid nästa
+// 5-minutersuppdatering. (2) Varje vy/flik läser localStorage en
+// gång vid start och skrev sedan hela sin minneskopia vid varje
+// datauppdatering — en gammal flik/vy (t.ex. Tradera öppen medan
+// Mix används) skrev över nya märkningar med sin gamla kopia.
+// Fix: rensa aldrig märkning/skick för att annonsen lämnat datan,
+// och slå alltid ihop med det som faktiskt ligger i localStorage
+// före skrivning (borttagningar i den här vyn respekteras via
+// tombstones). storage-event/fokus läser in andra vyers ändringar.
+const tombstones = {marks:new Set(), markedCards:new Set(),
+  conditions:new Set(), manual:new Set(), favorites:new Set()};
+function mergeStored(stored, memory, deleted){
+  const out = {...(stored || {})};
+  for (const k of deleted || []) delete out[k];
+  return {...out, ...(memory || {})};
+}
+function slimCopies(obj){
+  const out = {};
+  for (const [k,v] of Object.entries(obj || {})) {
+    if (v && typeof v === "object") {
+      const copy = {...v}; delete copy.bidHistory;
+      if (copy.card && typeof copy.card === "object") {
+        copy.card = {...copy.card}; delete copy.card.bidHistory;
+      }
+      out[k] = copy;
+    } else out[k] = v;
+  }
+  return out;
+}
+// Skriv en nyckel i taget (ett kvotfel på kortkopiorna får inte
+// stoppa märkningarna). Vid kvotfel: banta kopiorna (budhistorik
+// bort) och försök igen; misslyckas det ändå sägs det i statusraden
+// i stället för att sväljas tyst som förut.
+function safeSetStore(key, value){
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch {
+    try { localStorage.setItem(key, JSON.stringify(slimCopies(value)));
+      return true; }
+    catch {
+      const el = document.getElementById("status");
+      if (el) el.textContent = "⚠️ Kunde inte spara märkningar/skick " +
+        "(webbläsarens lagring är full) — avmarkera gamla kort i Avslutade.";
+      return false;
+    }
+  }
+}
+// Be webbläsaren att inte rensa appens lagring (iOS kan annars
+// evicta PWA-data som inte använts på ett tag).
+try { navigator.storage?.persist?.().catch(() => {}); } catch {}
 function isVinted(c){ return c?.source === "vinted"; }
 function isEndedCard(c){
   return !isVinted(c) && c?.endDate && new Date(c.endDate) <= Date.now();
@@ -86,17 +138,16 @@ function listingUrl(c){
 }
 function markOf(c){ return marks[cardKey(c)] || ""; }
 function saveMarks(){
-  try {
-    if (MIX) {
-      localStorage.setItem(MARKS_KEY, JSON.stringify(unprefixStore(marks, "tradera")));
-      localStorage.setItem(MARKED_CARDS_KEY, JSON.stringify(unprefixStore(markedCards, "tradera")));
-      localStorage.setItem(VINTED_MARKS_KEY, JSON.stringify(unprefixStore(marks, "vinted")));
-      localStorage.setItem(VINTED_MARKED_KEY, JSON.stringify(unprefixStore(markedCards, "vinted")));
-    } else {
-      localStorage.setItem(MARKS_KEY, JSON.stringify(marks));
-      localStorage.setItem(MARKED_CARDS_KEY, JSON.stringify(markedCards));
-    }
-  } catch {}
+  syncStoresFromStorage();
+  if (MIX) {
+    safeSetStore(MARKS_KEY, unprefixStore(marks, "tradera"));
+    safeSetStore(MARKED_CARDS_KEY, unprefixStore(markedCards, "tradera"));
+    safeSetStore(VINTED_MARKS_KEY, unprefixStore(marks, "vinted"));
+    safeSetStore(VINTED_MARKED_KEY, unprefixStore(markedCards, "vinted"));
+  } else {
+    safeSetStore(MARKS_KEY, marks);
+    safeSetStore(MARKED_CARDS_KEY, markedCards);
+  }
 }
 // Manuella matchningar: Robin trycker på felmatchningsflaggan och
 // skriver kortnummer/set själv. Sparas i localStorage per annons-id
@@ -112,12 +163,11 @@ manualMatches = MIX
   : loadStore(MANUAL_KEY);
 function manualOf(c){ return manualMatches[cardKey(c)] || null; }
 function saveManual(){
-  try {
-    if (MIX) {
-      localStorage.setItem(MANUAL_KEY, JSON.stringify(unprefixStore(manualMatches, "tradera")));
-      localStorage.setItem(VINTED_MANUAL_KEY, JSON.stringify(unprefixStore(manualMatches, "vinted")));
-    } else localStorage.setItem(MANUAL_KEY, JSON.stringify(manualMatches));
-  } catch {}
+  syncStoresFromStorage();
+  if (MIX) {
+    safeSetStore(MANUAL_KEY, unprefixStore(manualMatches, "tradera"));
+    safeSetStore(VINTED_MANUAL_KEY, unprefixStore(manualMatches, "vinted"));
+  } else safeSetStore(MANUAL_KEY, manualMatches);
 }
 // Avvikelsekontroll trend/30-dagars (speglar price_basis_eur i
 // fetch.py): nära-noll (<0,10 €) mot rimligt andra värde = trasigt,
@@ -206,7 +256,8 @@ const SEEN_KEY = "pokemon-tradera-seen-ids-v1";
 let favorites = [];
 try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { favorites = []; }
 function saveFavorites(){
-  try { localStorage.setItem(FAV_KEY, JSON.stringify(favorites)); } catch {}
+  syncStoresFromStorage();
+  safeSetStore(FAV_KEY, favorites);
 }
 function favoriteKeyword(c){
   const cm = c.cardmarket;
@@ -228,8 +279,10 @@ function toggleFavorite(c){
   const keyword = favoriteKeyword(c);
   const i = favorites.findIndex(f =>
     normText(f.keyword) === normText(keyword));
-  if (i >= 0) favorites.splice(i, 1);
+  if (i >= 0) { tombstones.favorites.add(normText(keyword));
+    favorites.splice(i, 1); }
   else {
+    tombstones.favorites.delete(normText(keyword));
     favorites.push({keyword, addedAt: Date.now()});
     if (window.Notification && Notification.permission === "default")
       Notification.requestPermission().catch(() => {});
@@ -306,6 +359,33 @@ conditions = MIX
      ...prefixStore(loadStore(VINTED_CONDITIONS_KEY), "vinted")}
   : loadStore(CONDITIONS_KEY);
 function conditionOf(c){ const v = conditions[cardKey(c)]; return CONDITION_LABEL[v] ? v : ""; }
+// Läs in det som faktiskt ligger i localStorage och slå ihop med
+// minnet (minnet vinner per nyckel, borttagningar här respekteras).
+// Anropas före varje skrivning, vid datauppdatering, storage-event
+// och fokus — en gammal vy kan då aldrig skriva över nyare
+// märkningar/skick från en annan vy/flik/enhetssynk.
+function syncStoresFromStorage(){
+  const load = (key, vintedKey) => MIX
+    ? {...prefixStore(loadStore(key), "tradera"),
+       ...prefixStore(loadStore(vintedKey), "vinted")}
+    : loadStore(key);
+  marks = mergeStored(load(MARKS_KEY, VINTED_MARKS_KEY), marks, tombstones.marks);
+  markedCards = mergeStored(load(MARKED_CARDS_KEY, VINTED_MARKED_KEY),
+    markedCards, tombstones.markedCards);
+  conditions = mergeStored(load(CONDITIONS_KEY, VINTED_CONDITIONS_KEY),
+    conditions, tombstones.conditions);
+  manualMatches = mergeStored(load(MANUAL_KEY, VINTED_MANUAL_KEY),
+    manualMatches, tombstones.manual);
+  let storedFav = [];
+  try { storedFav = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch {}
+  const seenKw = new Set();
+  favorites = [...storedFav, ...favorites].filter(f => {
+    if (!f || !f.keyword) return false;
+    const k = normText(f.keyword);
+    if (tombstones.favorites.has(k) || seenKw.has(k)) return false;
+    seenKw.add(k); return true;
+  });
+}
 // Skickjusterat marknadspris: trendpris x skickfaktor när betyg satt,
 // annars trendpriset som det är. Maxbud/vinst räknas på detta pris.
 function effectivePriceSek(c){
@@ -411,6 +491,10 @@ async function importSyncCode(code){
        manual:prefixStore(d.manual || {}, "tradera")}
     : {marks:d.marks || {}, markedCards:d.markedCards || {},
        conditions:d.conditions || {}, manual:d.manual || {}};
+  for (const k of Object.keys(imp.marks)) tombstones.marks.delete(k);
+  for (const k of Object.keys(imp.markedCards)) tombstones.markedCards.delete(k);
+  for (const k of Object.keys(imp.conditions)) tombstones.conditions.delete(k);
+  for (const k of Object.keys(imp.manual)) tombstones.manual.delete(k);
   marks = {...marks, ...imp.marks};
   markedCards = {...markedCards, ...imp.markedCards};
   conditions = {...conditions, ...imp.conditions};
@@ -595,22 +679,25 @@ function endedStatsPanel(list){
     `<div class="small">Bara exakt matchade märkta avslutade med hämtat slutpris räknas.</div></div>`;
 }
 function saveConditions(){
-  try {
-    if (MIX) {
-      localStorage.setItem(CONDITIONS_KEY, JSON.stringify(unprefixStore(conditions, "tradera")));
-      localStorage.setItem(VINTED_CONDITIONS_KEY, JSON.stringify(unprefixStore(conditions, "vinted")));
-    } else localStorage.setItem(CONDITIONS_KEY, JSON.stringify(conditions));
-  } catch {}
+  syncStoresFromStorage();
+  if (MIX) {
+    safeSetStore(CONDITIONS_KEY, unprefixStore(conditions, "tradera"));
+    safeSetStore(VINTED_CONDITIONS_KEY, unprefixStore(conditions, "vinted"));
+  } else safeSetStore(CONDITIONS_KEY, conditions);
 }
 function setCondition(c, value){
   const k = cardKey(c);
-  if (CONDITION_LABEL[value]) conditions[k] = value; else delete conditions[k];
+  if (CONDITION_LABEL[value]) { conditions[k] = value;
+    tombstones.conditions.delete(k); }
+  else { delete conditions[k]; tombstones.conditions.add(k); }
   saveConditions(); render(k);
 }
 function setMark(c, mark){
   const k = cardKey(c);
-  if (marks[k] === mark) { delete marks[k]; delete markedCards[k]; } // klick igen = ångra märkning
+  if (marks[k] === mark) { delete marks[k]; delete markedCards[k];
+    tombstones.marks.add(k); tombstones.markedCards.add(k); } // klick igen = ångra
   else {
+    tombstones.marks.delete(k); tombstones.markedCards.delete(k);
     marks[k] = mark; markedCards[k] = c;
     // Diskret tillståndsflöde utan egen knapp: be om notistillstånd
     // när en annons markeras intressant (5-minutersnotisen).
@@ -856,7 +943,7 @@ async function manualMatchPrompt(c){
         "för rätt kort, t.ex. 4/102 eller Base Set 4 eller SVP 85." + removeNote, "");
       if (typed == null) return;
       if (/^ta bort$/i.test(typed.trim()) && existing) {
-        delete manualMatches[key]; saveManual();
+        delete manualMatches[key]; tombstones.manual.add(key); saveManual();
         location.reload(); return;
       }
       hits = resolveManualInput(typed, sets); input = typed;
@@ -884,7 +971,7 @@ async function manualMatchPrompt(c){
     if (choice == null) return;
     const t = choice.trim();
     if (/^ta bort$/i.test(t) && existing) {
-      delete manualMatches[key]; saveManual();
+      delete manualMatches[key]; tombstones.manual.add(key); saveManual();
       location.reload(); return;
     }
     const pure = /^(\d{1,3})\.?$/.exec(t) || /^(\d{1,3})\.\s+\S/.exec(t);
@@ -905,6 +992,7 @@ async function manualMatchPrompt(c){
   }
   const [name, setName, label, idProduct, trendEur, avg30Eur,
          trendHoloEur, avg30HoloEur, cardImage, cardImageStandard] = entry;
+  tombstones.manual.delete(key);
   manualMatches[key] = {input: String(input).trim(), name, setName, setId:h.set.id,
     label, idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
     cardImage, cardImageStandard, card:{...c, suspect:c.suspect}};
@@ -1189,7 +1277,8 @@ function render(keepKey){
     }));
   document.querySelectorAll("[data-fav-remove]").forEach(b =>
     b.addEventListener("click", () => {
-      favorites.splice(Number(b.dataset.favRemove), 1);
+      const removed = favorites.splice(Number(b.dataset.favRemove), 1)[0];
+      if (removed) tombstones.favorites.add(normText(removed.keyword));
       saveFavorites(); render();
     }));
 }
@@ -1228,6 +1317,7 @@ async function fetchJson(url){
   return r.json();
 }
 async function loadData(){
+  reloadStoresFromStorage();
   // Mix-vyn hämtar båda källorna; faller en visas den andra med
   // varning i stället för tom lista.
   const sources = MIX
@@ -1290,21 +1380,13 @@ async function loadData(){
     }
   }
   if (cards.length) {
-    const alive = new Set(cards.map(cardKey));
     for (const c of cards) if (markOf(c)) markedCards[cardKey(c)] = c;
-    // Rensa bara märkningar för källor som faktiskt laddades och som
-    // varken finns i datan eller har en sparad kopia.
-    const loadedSources = new Set(loaded.keys());
-    const prunable = k => !MIX || loadedSources.has(k.split(":")[0]);
-    for (const k of Object.keys(marks))
-      if (prunable(k) && !alive.has(k) && !markedCards[k]) delete marks[k];
-    for (const k of Object.keys(markedCards))
-      if (!marks[k]) delete markedCards[k];
+    // Rensa ALDRIG märkning/skick för att annonsen lämnat datan:
+    // Vinted-katalogen roterar (topp 600) och Tradera-datan är bara
+    // dagens avslut, så det raderade Robins skick/märkningar vid
+    // 5-minutersuppdateringen. Märkta kort har kopia (Avslutade);
+    // skick/märkning ligger kvar om annonsen kommer tillbaka.
     saveMarks();
-    let prunedCond = false;
-    for (const k of Object.keys(conditions))
-      if (prunable(k) && !alive.has(k) && !markedCards[k]) { delete conditions[k]; prunedCond = true; }
-    if (prunedCond) saveConditions();
   }
   fillSellers();
   render();
@@ -1335,6 +1417,33 @@ async function loadData(){
    }
   }, 1000);
 }
+// Andra vyer/flikar (Tradera/Vinted/Mix, Safari + PWA) delar
+// localStorage: läs in deras ändringar direkt i stället för att
+// skriva över dem med den här vyns gamla minneskopia.
+// Extern ändring (annan vy/flik): ersätt minnet med lagringen —
+// union skulle återuppliva märkningar som avmarkerats i andra vyn.
+// Lokala ändringar sparas alltid direkt, så inget osparat tappas.
+function reloadStoresFromStorage(){
+  for (const set of Object.values(tombstones)) set.clear();
+  const load = (key, vintedKey) => MIX
+    ? {...prefixStore(loadStore(key), "tradera"),
+       ...prefixStore(loadStore(vintedKey), "vinted")}
+    : loadStore(key);
+  marks = load(MARKS_KEY, VINTED_MARKS_KEY);
+  markedCards = load(MARKED_CARDS_KEY, VINTED_MARKED_KEY);
+  conditions = load(CONDITIONS_KEY, VINTED_CONDITIONS_KEY);
+  manualMatches = load(MANUAL_KEY, VINTED_MANUAL_KEY);
+  try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; }
+  catch { favorites = []; }
+}
+window.addEventListener("storage", e => {
+  if (!e.key || e.key.startsWith("pokemon-")) {
+    reloadStoresFromStorage(); applyAllManual(); render();
+  }
+});
+window.addEventListener("focus", () => {
+  reloadStoresFromStorage(); render();
+});
 // Synklänk (#sync=...): importera direkt och rensa hash så koden
 // inte ligger kvar i adressfältet/historiken.
 (async () => {
