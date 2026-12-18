@@ -207,6 +207,20 @@ function maxBidFor(c){
   if (conditionOf(c)) mb = Math.floor(eff / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
   return mb > 0 ? {mb, exclShip: !!exclShip} : null;
 }
+// Potentiell vinst som kortet visar: (skickjusterat) marknadspris
+// minus total kostnad (maxbud + frakt när frakten är känd) — 35 %
+// profit på kostnaden. Vid okänd frakt är vinst före frakt (märkt
+// EXKLUSIVE FRAKT på kortet). null = inget maxbud (osäker matchning,
+// graderat/förseglat/lot eller frakten äter marginalen). Delas av
+// kortet och "Högst potentiell vinst först"-sorteringen.
+function potentialProfitSek(c){
+  const info = maxBidFor(c);
+  if (!info) return null;
+  const eff = effectivePriceSek(c);
+  const ship = info.exclShip ? 0 : (c.shippingSek || 0);
+  return Math.round(eff != null ? eff - info.mb - ship
+    : 0.35 * (info.mb + ship));
+}
 // --- Synk mellan enheter (kontolös kod/länk) ---------------------------
 // Märkningar, skick, favoriter och manuella matchningar packas i en
 // kod (komprimerad base64url) som kan klistras in på andra enheten
@@ -776,6 +790,7 @@ function render(keepKey){
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
         only = $("onlyMatched").checked, sort = $("sort").value,
         hideOver = $("hideOverMaxbid").checked,
+        profitFirst = $("profitFirst").checked,
         seller = $("seller").value, condition = $("condition").value;
   updateMarkCounts();
   let list = visibleCards().filter(c =>
@@ -814,10 +829,18 @@ function render(keepKey){
       (a.seller||"￿").localeCompare(b.seller||"￿", "sv") ||
       new Date(a.endDate)-new Date(b.endDate),
   };
+  // "Högst potentiell vinst först": sortera på samma vinstsiffra som
+  // kortet visar, högst först; kort utan vinst (osäker matchning m.m.)
+  // hamnar sist, lika vinst i sluttidsordning. Kryssrutan vinner över
+  // sorteringsvalet och gäller alla vyer.
+  by.profit = (a,b)=>((potentialProfitSek(b) ?? -Infinity) -
+      (potentialProfitSek(a) ?? -Infinity)) ||
+    new Date(a.endDate)-new Date(b.endDate);
   // Märkta listor alltid i sluttidsordning (närmast sluttid först),
   // oavsett vald sortering — det är bevakningslistan inför avslut.
   // Avslutade: senaste avslutade först.
-  list.sort(view === "all" ? by[sort]
+  list.sort(profitFirst ? by.profit
+    : view === "all" ? by[sort]
     : view === "ended" ? (a,b)=>new Date(b.endDate)-new Date(a.endDate)
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
   const total = list.length;
@@ -883,9 +906,7 @@ function render(keepKey){
     const isEnded = new Date(c.endDate) <= Date.now();
     const final = c.finalPriceSek ?? finalPrices[String(c.id)]?.soldPriceSek ?? null;
     const finalBids = c.finalBidCount ?? finalPrices[String(c.id)]?.bidCount ?? null;
-    const profit = mb ? Math.round(effPrice != null
-      ? effPrice - mb - (exclShip ? 0 : (c.shippingSek || 0))
-      : 0.35 * (mb + (exclShip ? 0 : (c.shippingSek || 0)))) : null;
+    const profit = mb ? potentialProfitSek(c) : null;
     // Snabb-läsning: fyra stora siffror direkt under titeln —
     // nuvarande bud/slutpris, värde, maxbud, potentiell vinst.
     // Grönt = budet under maxbudet, rött = redan över.
@@ -1099,5 +1120,5 @@ return fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw ne
   // favoritträffar, prislarm och bud uppdateras utan omladdning.
   setInterval(loadData, 5 * 60 * 1000);
 })();
-for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","seller","condition"])
+for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition"])
   $(id).addEventListener("input", () => { shown = PAGE; render(); });

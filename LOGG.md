@@ -125,3 +125,7 @@
 ## 2026-12-18 – Muse: scroll-bevarande vid skick/märkning
 - Robin: vid ändrat skickbetyg scrollade annonsen iväg och han hamnade på annat kort. Orsaker: hela listan ritas om (och sorteringen kan flytta kortet när skickpriset ändras), och märkning nollställde pagineringen (`shown = PAGE`) så listan krympte under scrollpositionen.
 - Fix på Tradera + Vinted: korten har `data-key`, render fångar det ändrade kortets läge före omritning och återställer scroll så samma kort ligger kvar på samma plats (försvinner kortet, t.ex. 🚫 i huvudlistan, ankras nästa kort). Pagineringen nollställs inte längre vid märkning. Cache-bust `?v=20261218scroll`, service worker-cache v19.
+
+## 2026-12-18 – Muse: kryssruta "Högst potentiell vinst först"
+- Robin önskade en kryssruta för potentiell högst vinst. Ny kryssruta på Tradera- och Vinted-sidan: ikryssad sorteras listan på samma potentiella vinst som kortet visar (35 % profit; Tradera inkl. känd frakt, annars före frakt märkt EXKLUSIVE FRAKT; Vinted före frakt), högst först. Kort utan vinst (osäker matchning, graderat/förseglat/lot, frakten äter marginalen) hamnar sist; lika vinst i sluttidsordning (Tradera) respektive underprisordning (Vinted). Kryssrutan vinner över sorteringsvalet och gäller alla vyer. Vinstberäkningen delad mellan kort och sortering (`potentialProfitSek`). Cache-bust `?v=20261218vinst`, service worker-cache v20.
+- Testat headless mobilvy med syntetisk data på båda sidorna: ordning 701/351/176 kr vinst, omatchat kort sist, avkryssning återställer utan fel, inga JS-fel; matchningstesterna gröna.

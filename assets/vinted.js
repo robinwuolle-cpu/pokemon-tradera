@@ -50,6 +50,11 @@
   // okänd på Vinted); jämförs mot total inkl. köparskydd.
   const maxPriceSek=c=>{ if(!isMatched(c)) return null;
     const m=Math.floor(effectivePriceSek(c)/1.35); return m>0?m:null; };
+  // Potentiell vinst som kortet visar: (skick)pris minus maxpris,
+  // före frakt (frakt okänd på Vinted). null = inget maxpris.
+  // Delas av kortet och "Högst potentiell vinst först"-sorteringen.
+  const potentialProfitSek=c=>{ const mp=maxPriceSek(c);
+    return mp?Math.round(effectivePriceSek(c)-mp):null; };
   const effDiffPct=c=>{ const p=effectivePriceSek(c),t=totalSek(c);
     return p&&t!=null?Math.round((t/p-1)*100):null; };
   function applyManual(c){
@@ -294,6 +299,7 @@
     const anchor=captureAnchor(keepKey);
     const q=$("q").value.toLowerCase(),kind=$("kind").value,only=$("onlyMatched").checked,
       sort=$("sort").value,hideOver=$("hideOverMaxbid").checked,
+      profitFirst=$("profitFirst").checked,
       seller=$("seller").value,condition=$("condition").value;
     updateCounts();
     let list=visibleCards().filter(c=>
@@ -313,7 +319,11 @@
       priceDesc:(a,b)=>(totalSek(b)??b.currentPriceSek??-1)-(totalSek(a)??a.currentPriceSek??-1),
       seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0))||
         (a.seller||"￿").localeCompare(b.seller||"￿","sv")};
-    list.sort(by[sort]||by.deal);
+    // "Högst potentiell vinst först": samma vinstsiffra som kortet
+    // visar, högst först; kort utan vinst sist. Vinner över sortvalet.
+    by.profit=(a,b)=>((potentialProfitSek(b)??-Infinity)-
+      (potentialProfitSek(a)??-Infinity))||by.deal(a,b);
+    list.sort(profitFirst?by.profit:(by[sort]||by.deal));
     const total=list.length; list=list.slice(0,shown);
     const favChips=view==="favorites"
       ?`<div class="fav-chips"><strong>Favoritsökord:</strong> `+
@@ -336,7 +346,7 @@
       const sellerLine=c.seller
         ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser">${esc(c.seller)}</button>`+
           (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+`</div>`:"";
-      const profit=mp?Math.round(eff-mp):null;
+      const profit=potentialProfitSek(c);
       const nowPrice=tot??c.currentPriceSek;
       const underMax=mp&&nowPrice!=null&&nowPrice<=mp;
       const quickLine=`<div class="quick">`+
@@ -408,7 +418,7 @@
     view=b.dataset.view;shown=PAGE;
     document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));
     render();}));
-  for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","seller","condition"])
+  for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition"])
     $(id).addEventListener("input",()=>{shown=PAGE;render();});
   fetch("data/vinted.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
   .then(d=>{

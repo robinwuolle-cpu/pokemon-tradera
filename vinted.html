@@ -88,17 +88,18 @@ html:not(.auth-pending) #authGate{display:none}
     </select>
     <label><input id="onlyMatched" type="checkbox"> Bara med prisjämförelse</label>
     <label><input type="checkbox" id="hideOverMaxbid"> Dölj annonser som äter upp Maxbudet</label>
+    <label><input type="checkbox" id="profitFirst"> Högst potentiell vinst först</label>
     <a class="vinted-search" href="https://www.vinted.se/catalog?search_text=Pok%C3%A9mon&amp;order=newest_first" target="_blank" rel="noopener noreferrer">Sök direkt på Vinted ↗</a>
   </div>
 </header>
 <div id="favNotice" class="fav-notice" hidden></div>
 <div id="status" class="vinted-status" role="status"></div>
 <main id="grid" aria-live="polite"></main>
-<script src="assets/vinted.js?v=20261218scroll"></script>
+<script src="assets/vinted.js?v=20261218vinst"></script>
 <script src="assets/scroll-arrows.js?v=20261217scroll"></script>
 <script>
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261218scroll").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261218vinst").catch(() => {});
 </script>
 <script src="assets/firebase-config.js?v=20261217loginfix"></script>
 <script type="module" src="assets/auth-chat.js?v=20261218scroll"></script>

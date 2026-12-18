@@ -100,17 +100,18 @@ html:not(.auth-pending) #authGate{display:none}
     </select>
     <label><input type="checkbox" id="onlyMatched"> Bara med prisjämförelse</label>
     <label><input type="checkbox" id="hideOverMaxbid"> Dölj annonser som äter upp Maxbudet</label>
+    <label><input type="checkbox" id="profitFirst"> Högst potentiell vinst först</label>
     <button type="button" id="syncBtn" class="toolbtn">🔄 Synka enheter</button>
   </div>
 </header>
 <div id="favNotice" class="fav-notice" hidden></div>
 <main id="grid"></main>
-<script src="assets/app.js?v=20261218scroll"></script>
+<script src="assets/app.js?v=20261218vinst"></script>
 <script src="assets/scroll-arrows.js?v=20261217scroll"></script>
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261218scroll").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261218vinst").catch(() => {});
 </script>
 <script src="assets/firebase-config.js?v=20261217loginfix"></script>
 <script type="module" src="assets/auth-chat.js?v=20261218scroll"></script>
