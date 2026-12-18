@@ -223,3 +223,6 @@
 
 ## 2026-12-18 – Muse: större menyikon
 - Robin: gör ikon för menyn större. ☰ i menyknappen förstorad till 26 px (28 px på mobil, line-height 1 och smalare padding så knappen behåller höjd/bredd och menyn ryms på mobilbredd) på Tradera+Vinted+Mix. Cache-bust ?v=20261218menuicon, service worker-cache v36. Testat headless mobilvy 390x780 alla tre sidorna: beräknad font-size 28 px, knapp 44x34, högerkant 380 (ingen horisontell scroll), menypanelen öppnas, inga JS-fel; skärmbild kontrollerad.
+
+## 2026-12-18 – Muse: uppdateringsbannern tyst en halvtimme efter tryck
+- Robin: om man tryckt "Uppdatera nu" ska bannern inte visas igen på en halvtimme. Trycket sparar en tidpunkt i localStorage (delad Tradera+Vinted+Mix, överlever omladdning); beskedet om ingen nyare data visas några sekunder och sedan göms bannern. Bakgrundskollen var 60:e sekund fortsätter under tiden, så sidan laddas fortfarande om själv när ny data landar; är datan fortfarande gammal efter halvtimmen får bannern komma tillbaka. Cache-bust stale-refresh.js ?v=20261218stalehide, service worker-cache v37. Testat headless mobilvy med syntetisk gammal data: banner visas, tryck ger besked och gömmer bannern efter några sekunder, hide-until exakt +30 min i localStorage, bannern förblir borta efter omladdning och kommer tillbaka när halvtimmen gått, inga JS-fel.

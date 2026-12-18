@@ -6,6 +6,10 @@
 // Tradera ~var 30:e minut, Vinted varje timme) inte hämtat ännu —
 // då kollas det automatiskt var 60:e sekund och sidan laddas om
 // så fort ny data landar, utan att Robin behöver trycka igen.
+// Har Robin tryckt "Uppdatera nu" visas bannern inte igen på en
+// halvtimme (sparas i localStorage, gäller alla tre sidorna och
+// överlever omladdning) — bakgrundskollen fortsätter ändå, så
+// sidan laddas fortfarande om själv när ny data landar.
 // Realtidsbud per kort går inte härifrån: Traderas API kräver
 // X-App-Id + X-App-Key på ALLA anrop, och nyckeln får aldrig ligga
 // i frontend (vem som helst kunde läsa den). Det kräver en
@@ -21,6 +25,17 @@
   var shownAt = {};   // källa -> generatedAt (ms) som sidan visar
   var banner = null, msg = null, btn = null;
   var polling = false, checking = false;
+  var HIDE_KEY = "pokemon-tradera-stale-refresh-hide-until";
+  var HIDE_MS = 30 * 60 * 1000;
+  var feedbackUntil = 0;  // visa resultatet kort efter knapptryck
+  var wakeTimer = null;
+  function hideUntil() {
+    try { return +localStorage.getItem(HIDE_KEY) || 0; }
+    catch (e) { return 0; }
+  }
+  function suppressed() {
+    return Date.now() < hideUntil() && Date.now() >= feedbackUntil;
+  }
 
   function statusEl() { return document.getElementById("status"); }
   function isStaleText(t) {
@@ -53,7 +68,11 @@
     btn.textContent = "🔄 Uppdatera nu";
     btn.style.cssText = "padding:8px 14px;border-radius:999px;border:0;" +
       "background:#f5c542;color:#14161c;font-weight:700;cursor:pointer";
-    btn.addEventListener("click", function () { check(true); });
+    btn.addEventListener("click", function () {
+      try { localStorage.setItem(HIDE_KEY, String(Date.now() + HIDE_MS)); }
+      catch (e) { /* privat läge: bannern göms bara i den här vyn */ }
+      check(true);
+    });
     banner.appendChild(msg);
     banner.appendChild(btn);
     st.after(banner);
@@ -98,6 +117,13 @@
             "Servern hämtar Tradera ungefär var 30:e minut och Vinted varje timme; " +
             "sidan laddas om automatiskt så fort ny data landar.");
         }
+        if (manual) {
+          // Visa beskedet några sekunder, göm sedan bannern i
+          // en halvtimme (se HIDE_KEY).
+          feedbackUntil = Date.now() + 4000;
+          sync();
+          setTimeout(sync, 4100);
+        }
         startPolling();
       });
   }
@@ -112,13 +138,24 @@
     var st = statusEl();
     if (!st) return;
     parseShown(st.textContent);
-    if (isStaleText(st.textContent)) {
+    if (isStaleText(st.textContent) && !suppressed()) {
       if (ensureBanner()) banner.style.display = "flex";
       // Börja kolla direkt så sidan vaknar av sig själv när
       // nästa serverhämtning landar, även utan knapptryck.
       startPolling();
-    } else if (banner) {
-      banner.style.display = "none";
+    } else {
+      if (banner) banner.style.display = "none";
+      if (isStaleText(st.textContent)) {
+        // Gammal data men bannern är nedtystad en halvtimme:
+        // bakgrundskollen fortsätter, och bannern får komma
+        // tillbaka när halvtimmen gått om datan fortfarande är
+        // gammal.
+        startPolling();
+        var wait = hideUntil() - Date.now();
+        if (wait > 0 && !wakeTimer)
+          wakeTimer = setTimeout(function () { wakeTimer = null; sync(); },
+            wait + 50);
+      }
     }
   }
   function init() {
