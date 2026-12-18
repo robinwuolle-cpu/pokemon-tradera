@@ -299,3 +299,21 @@ fetch.attach_bid_history(hist_cards, {9: hist_cards[0]["bidHistory"]}, now)
 check("bid history no duplicate", len(hist_cards[0]["bidHistory"]) == 2, hist_cards)
 
 print("Alla tester gröna.")
+
+# 22. PriceCharting-sökning: namn + nummer, finish rätt.
+# Robins exempel: hela rubriken ska inte sökas.
+check("pc beautifly", fetch.pricecharting_query(
+    "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB)
+    == "Beautifly 219/217")
+check("pc reverse", fetch.pricecharting_query(
+    "Eevee 133/203 Evolving Skies reverse holo", DB)
+    == "Eevee 133/203 reverse holo")
+check("pc holo utelämnas", fetch.pricecharting_query(
+    "Charizard 4/102 Base Set Holo", DB) == "Charizard 4/102")
+check("pc non-holo", fetch.pricecharting_query(
+    "Blastoise 2/102 non-holo", DB) == "Blastoise 2/102 non-holo")
+check("pc shadowless psa", fetch.pricecharting_query(
+    "Charizard 4/102 shadowless PSA 10", DB)
+    == "Charizard 4/102 shadowless PSA 10")
+check("pc url", "q=Beautifly+219%2F217&" in fetch.pricecharting_url(
+    "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB))

@@ -983,7 +983,7 @@ function render(keepKey){
         ${condSelect}
         ${markBtns}
         <div class="links"><a href="${esc(listingUrl(c))}">Tradera ↗</a>
-        <a href="${esc(c.priceChartingUrl)}" target="_blank" rel="noopener">PriceCharting ↗</a></div>
+        <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a></div>
       </div></article>`;
   }).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")

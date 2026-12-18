@@ -516,7 +516,58 @@ def pricecharting_url(title, db=None):
     if r and (r["set"]["id"], lid_key(r["localId"])) in CM_STANDARD_HOLO and r["method"] != "set+name" and not (REVERSE_RE.search(title) or NON_HOLO_RE.search(title) or VARIANT_RE.search(title) or FOREIGN_RE.search(title)):
         return "https://www.pricecharting.com/game/pokemon-30th-celebration/pikachu-ex-" + lid_key(r["localId"])
     return "https://www.pricecharting.com/search-products?" + urllib.parse.urlencode(
-        {"q": re.sub(r"\s+", " ", title)[:80], "type": "prices"})
+        {"q": pricecharting_query(title, db, r), "type": "prices"})
+
+
+def pricecharting_query(title, db=None, r=None):
+    """Sökfråga till PriceCharting: kortnamn + nummer (Robins exempel
+    "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices" ska söka
+    "Beautifly 219/217", inte hela rubriken).
+
+    Finish: PriceCharting har reverse holo och non-holo som egna
+    produkter ([Reverse Holo]/[Non-Holo]), så de orden tas med.
+    Vanlig "holo" tas INTE med: holo är standardprodukten för
+    holo-kort (secret rares/illustration rares är alltid holo), och
+    ordet drar in reverse-annonser i träffarna. Shadowless/1st
+    edition och graderingsbolag+betyg är egna produkter/priser och
+    tas med."""
+    title = title or ""
+    if r is None and db:
+        r = resolve_card(title, db)
+    extra = []
+    if REVERSE_RE.search(title):
+        extra.append("reverse holo")
+    elif NON_HOLO_RE.search(title):
+        extra.append("non-holo")
+    if re.search(r"\bshadowless\b", title, re.I):
+        extra.append("shadowless")
+    if re.search(r"\b(1st edition|first edition)\b", title, re.I):
+        extra.append("1st edition")
+    g = re.search(r"\b(PSA|CGC|BGS|SGC|TAG|ACE)\s*(10|9\.5|9|8\.5|8|7|6|5|4|3|2|1)\b",
+                  title, re.I)
+    if g:
+        extra.append(f"{g.group(1).upper()} {g.group(2)}")
+    if r:
+        # Numret ur rubriken vinner över label: vid set+name-matchning
+        # är label ett annat tryck av samma namn, inte annonsens kort.
+        frac = re.search(r"\b\d{1,3}/\d{1,3}\b", title)
+        base = f"{r['name']} {frac.group(0) if frac else r['label']}"
+    else:
+        m = re.search(r"(.+?)\s+(\d{1,3}/\d{1,3})\b", title)
+        if m:
+            name = re.sub(r"\b(pokemon|pokémon|card|kort|tcg)\b", " ",
+                          m.group(1), flags=re.I)
+            name = re.sub(r"[^\w\s.'-]", " ", name)
+            words = name.split()[-4:]
+            base = " ".join(words + [m.group(2)])
+        else:
+            base = re.sub(r"\b(pokemon|pokémon)\s+(prices|card|kort|tcg)\b",
+                          " ", title, flags=re.I)
+            base = re.sub(r"\bholo(?:foil)?\b", " ", base, flags=re.I)
+            base = re.sub(r"\s+", " ", base).strip()[:80]
+            # Variantorden står redan kvar i rubriken här.
+            return base
+    return " ".join([base] + extra)
 
 
 def flatten_attrs(item):
