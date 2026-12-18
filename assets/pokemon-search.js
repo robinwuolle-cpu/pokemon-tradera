@@ -158,21 +158,58 @@
       uncertain: false};
   }
 
-  // Annonser som är samma kort: exakt idProduct-matchning först,
-  // annars rubrik med namn + nummerfraktion.
-  function listingHits(cards, cand, parsed) {
-    const frac = parsed.num != null && parsed.denom != null
-      ? new RegExp("\\b0*" + parseInt(parsed.num, 10) + "\\s*/\\s*0*" +
-          parseInt(parsed.denom, 10) + "\\b") : null;
+  // Annonser som är samma kort. Flera nivåer, för rubriker är
+  // sällan kompletta (Robin 2026-12-18: Pikachu 6/12 gav 0 träffar
+  // trots annonser i datan):
+  // 1) samma idProduct (även osäker variantmatchning i datan),
+  // 2) datans identifiering = samma namn+nummer+set,
+  // 3) rubrik med namn + nummerfraktion (6/12, 06/012, #6/12),
+  // 4) rubrik med namn + setnamn utan nummer (t.ex. "Pikachu
+  //    McDonald's Collection 2016") när namnet är unikt i setet
+  //    och rubriken inte anger ett annat nummer.
+  // Finns inga exakta visas närmaste annonser med samma namn
+  // separat (nearHits) i stället för bara "(0)" — datan är bara
+  // dagens Tradera-avslut + Vinted-katalogen, inte hela sajterna.
+  function nameInTitle(title, qn) {
+    if (!qn) return false;
+    const t = " " + norm(title) + " ";
+    if (!t.includes(" " + qn + " ")) return false;
+    // "Pikachu ex …" är inte Pikachu: suffix som gör det till ett
+    // annat kort avvisas när sökta namnet saknar suffixet.
+    const after = t.split(" " + qn + " ")[1] || "";
+    if (!/(^| )(ex|gx|v|vmax|vstar)$/.test(qn) &&
+        /^(ex|gx|v|vmax|vstar) /.test(after)) return false;
+    return true;
+  }
+  function titleFracs(title) {
+    return [...String(title || "").matchAll(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/g)]
+      .map(m => [parseInt(m[1], 10), parseInt(m[2], 10)]);
+  }
+  function listingHits(cards, cand, parsed, allCands) {
     const qn = norm(cand ? cand.name : parsed.name);
+    const setN = cand ? norm(cand.setName) : "";
+    const nameUniqueInSet = cand && !(allCands || []).some(c =>
+      c !== cand && norm(c.name) === qn && norm(c.setName) === setN);
     const hits = (cards || []).filter(c => {
       const cm = c.cardmarket || {};
-      if (cand && cm.idProduct === cand.idProduct &&
-          cm.confidence === "exact") return true;
-      const t = norm(c.title);
-      if (qn && !t.includes(qn)) return false;
-      if (frac) return frac.test(c.title || "");
-      return !!qn;
+      if (cand && cm.idProduct != null && cm.idProduct === cand.idProduct)
+        return true;
+      if (cand && cm.name && norm(cm.name) === qn && cm.cardNumber) {
+        const [lid, den] = String(cm.cardNumber).split("/");
+        if (lidKey(lid) === lidKey(cand.label.split("/")[0]) &&
+            (den == null || cand.label.split("/")[1] == null ||
+             parseInt(den, 10) === parseInt(cand.label.split("/")[1], 10)) &&
+            (!cm.setId || cm.setId === cand.setId)) return true;
+      }
+      if (!nameInTitle(c.title, qn)) return false;
+      const fracs = titleFracs(c.title);
+      if (parsed.num != null && parsed.denom != null &&
+          fracs.some(([n, d]) => n === parseInt(parsed.num, 10) &&
+            d === parseInt(parsed.denom, 10))) return true;
+      if (cand && setN && nameUniqueInSet &&
+          (" " + norm(c.title) + " ").includes(" " + setN + " ") &&
+          !fracs.length) return true;
+      return parsed.num == null && !cand;
     });
     // Variant angiven i sökningen (holo/reverse/1st edition …):
     // annonser som säger samma variant är bättre träffar — finns
@@ -193,6 +230,28 @@
       if (vh.length) return vh.slice(0, 20);
     }
     return hits.slice(0, 20);
+  }
+  // Närmaste annonser med samma namn när exakta saknas, så det
+  // syns att sökningen fungerar och vad som faktiskt finns ute
+  // (t.ex. Pikachu 4/12 McDonald's i stället för 6/12).
+  function nearHits(cards, cand, parsed) {
+    const qn = norm(cand ? cand.name : parsed.name);
+    if (!qn) return [];
+    const setWords = cand ? norm(cand.setName).split(" ")
+      .filter(w => w.length > 3 && !/^(collection|promo|promos)$/.test(w)) : [];
+    return (cards || [])
+      .filter(c => nameInTitle(c.title, qn))
+      .map(c => {
+        const t = " " + norm(c.title) + " ";
+        const cm = c.cardmarket || {};
+        let score = 0;
+        if (cm.name && norm(cm.name) === qn) score += 2;
+        for (const w of setWords) if (t.includes(" " + w + " ")) score += 2;
+        if (cand && cm.setId === cand.setId) score += 3;
+        return {c, score};
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5).map(x => x.c);
   }
 
   // Kortbild med reservkedja: TCGdex saknar bild för vissa set
@@ -278,14 +337,93 @@
       (pc.usdSek ? ` · 1 $ = ${pc.usdSek} kr` : "") + `</span>`;
   }
 
+  // Ramfärg efter Pokémonens element (Robin 2026-12-18):
+  // Charizard röd (eld), Venusaur grön (gräs), Pikachu gul (el).
+  // Kortets typ hämtas från TCGdex (samma källa som kortbilderna,
+  // CORS-öppen) så även tera-/specialtryck får rätt färg; en liten
+  // artkarta ger färg direkt för vanliga Pokémon medan hämtningen
+  // pågår eller om den fallerar. Okänt = guld som förut.
+  const TYPE_COLORS = {Fire: "#e3350d", Grass: "#3fa34d",
+    Lightning: "#f8d030", Water: "#2a75bb", Psychic: "#a040a0",
+    Fighting: "#c03028", Darkness: "#5a4a6a", Metal: "#a8a8c0",
+    Dragon: "#7038f8", Colorless: "#c8c8b8", Fairy: "#ee99ac"};
+  const TYPE_SV = {Fire: "🔥 Eld", Grass: "🌿 Gräs",
+    Lightning: "⚡ El", Water: "💧 Vatten", Psychic: "🔮 Psykisk",
+    Fighting: "🥊 Kamp", Darkness: "🌑 Mörker", Metal: "⚙️ Metall",
+    Dragon: "🐉 Drake", Colorless: "⭐ Färglös", Fairy: "🧚 Fe"};
+  const SPECIES_TYPE = {pikachu:"Lightning",raichu:"Lightning",
+    charizard:"Fire",charmeleon:"Fire",charmander:"Fire",
+    venusaur:"Grass",ivysaur:"Grass",bulbasaur:"Grass",
+    blastoise:"Water",wartortle:"Water",squirtle:"Water",
+    gengar:"Psychic",alakazam:"Psychic",mewtwo:"Psychic",mew:"Psychic",
+    eevee:"Colorless",snorlax:"Colorless",dragonite:"Dragon",
+    gyarados:"Water",lapras:"Water",arcanine:"Fire",ninetales:"Fire",
+    jolteon:"Lightning",flareon:"Fire",vaporeon:"Water",
+    espeon:"Psychic",umbreon:"Darkness",leafeon:"Grass",
+    glaceon:"Water",sylveon:"Fairy",lucario:"Fighting",
+    garchomp:"Dragon",rayquaza:"Dragon",lugia:"Psychic",
+    hooh:"Fire",celebi:"Grass",greninja:"Water",sceptile:"Grass",
+    blaziken:"Fire",swampert:"Water",gardevoir:"Psychic",
+    tyranitar:"Darkness",salamence:"Dragon",metagross:"Metal",
+    absol:"Darkness",zoroark:"Darkness",mimikyu:"Psychic",
+    rowlet:"Grass",litten:"Fire",popplio:"Water",grookey:"Grass",
+    scorbunny:"Fire",sobble:"Water",sprigatito:"Grass",
+    fuecoco:"Fire",quaxly:"Water",magikarp:"Water",ditto:"Colorless",
+    porygon:"Colorless",aerodactyl:"Fighting",kabutops:"Water",
+    omastar:"Water",articuno:"Water",zapdos:"Lightning",
+    moltres:"Fire",dratini:"Dragon",dragonair:"Dragon",
+    bulbasaur:"Grass",oddish:"Grass",bellsprout:"Grass",
+    vulpix:"Fire",growlithe:"Fire",ponyta:"Fire",magnemite:"Lightning",
+    voltorb:"Lightning",electabuzz:"Lightning",magmar:"Fire",
+    jynx:"Psychic",tauros:"Colorless",onix:"Fighting",
+    machamp:"Fighting",golem:"Fighting",rhydon:"Fighting",
+    kangaskhan:"Colorless",scyther:"Grass",pinsir:"Grass",
+    heracross:"Grass",skarmory:"Metal",steelix:"Metal",
+    scizor:"Metal",haxorus:"Dragon",hydreigon:"Dragon",
+    goodra:"Dragon",dragapult:"Dragon",toxtricity:"Lightning",
+    corviknight:"Metal",alcremie:"Fairy",hatterene:"Psychic"};
+  const typeCache = {};
+  let renderToken = 0;
+  function guessType(name) {
+    const words = norm(name).split(" ")
+      .filter(w => !["mega","dark","light","shining","radiant","hisuian",
+        "galarian","alolan","paldean","ex","gx","v","vmax","vstar","m"].includes(w));
+    for (const w of words) if (SPECIES_TYPE[w]) return SPECIES_TYPE[w];
+    return null;
+  }
+  function applyTypeColor(cand, token) {
+    const set = type => {
+      if (token !== renderToken || !type || !TYPE_COLORS[type]) return;
+      resultsEl.style.setProperty("--poke-type", TYPE_COLORS[type]);
+      form.style.setProperty("--poke-type", TYPE_COLORS[type]);
+      resultsEl.dataset.type = type;
+      const badge = resultsEl.querySelector(".poke-search-type");
+      if (badge) badge.textContent = " · " + (TYPE_SV[type] || type);
+    };
+    if (!cand) return;
+    set(guessType(cand.name));
+    if (cand.key in typeCache) { set(typeCache[cand.key]); return; }
+    const [setId, lid] = cand.key.split("|");
+    fetch(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(setId)}-${encodeURIComponent(lid)}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const type = d && d.types && d.types[0] || null;
+        typeCache[cand.key] = type;
+        set(type);
+      }).catch(() => {});
+  }
+
   let current = null;   // {parsed, cands, chosen}
   function render() {
+    const token = ++renderToken;
     const {parsed, cands, chosen} = current;
     const cand = cands[chosen] || null;
     const todayCards = cache.today ? cache.today.cards : [];
     const vintedCards = cache.vinted ? cache.vinted.cards : [];
-    const tHits = listingHits(todayCards, cand, parsed);
-    const vHits = listingHits(vintedCards, cand, parsed);
+    const tHits = listingHits(todayCards, cand, parsed, cands);
+    const vHits = listingHits(vintedCards, cand, parsed, cands);
+    const tNear = tHits.length ? [] : nearHits(todayCards, cand, parsed);
+    const vNear = vHits.length ? [] : nearHits(vintedCards, cand, parsed);
     // Externa sök-länkar: identifierat kort ger exakt
     // namn+nummer+variant (t.ex. "Greninja ex 214/167 holo"),
     // annars den rensade söksträngen.
@@ -326,7 +464,7 @@
         <div>
           <div class="poke-search-title">${esc(cand.name)} ${esc(cand.label)}
             <span class="poke-search-meta">${esc(cand.setName)}${
-            parsed.variantLabel ? ` · ${esc(parsed.variantLabel)}` : ""}</span></div>
+            parsed.variantLabel ? ` · ${esc(parsed.variantLabel)}` : ""}<span class="poke-search-type"></span></span></div>
           <div><a class="poke-search-source" href="${esc(cmUrl)}">Cardmarket ↗</a>: ${basis.uncertain
             ? "⚠️ osäkert pris (trend/30d avviker >10×)"
             : valueSek != null
@@ -342,16 +480,27 @@
         <a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}&language=1">Cardmarket-sökning ↗</a>
         eller <a href="https://www.pricecharting.com/search-products?q=${q}&type=prices">PriceCharting-sökning ↗</a>.</p>`;
     }
+    const section = (hits, near, source, emptyNote) =>
+      hits.length ? `<ul class="poke-search-list">` +
+          hits.map(c => listingRow(c, source)).join("") + `</ul>`
+        : `<p class="chat-note">${emptyNote}</p>` +
+          (near.length ? `<p class="chat-note">Närmaste annonser med
+            samma namn:</p><ul class="poke-search-list">` +
+            near.map(c => listingRow(c, source)).join("") + `</ul>` : "");
     html += `<h3><a class="poke-search-source" href="https://www.tradera.com/search?q=${q}">Tradera ↗</a> — dagens avslut (${tHits.length})</h3>` +
-      (tHits.length ? `<ul class="poke-search-list">` +
-        tHits.map(c => listingRow(c, "tradera")).join("") + `</ul>`
-        : `<p class="chat-note">Inga annonser i dagens data.</p>`);
+      section(tHits, tNear, "tradera",
+        `Inga exakta annonser bland dagens avslut (${todayCards.length}
+         auktioner som slutar idag). Hela Tradera nås via länken ovan.`);
     html += `<h3><a class="poke-search-source" href="https://www.vinted.se/catalog?search_text=${q}">Vinted ↗</a> — katalogen (${vHits.length})</h3>` +
-      (vHits.length ? `<ul class="poke-search-list">` +
-        vHits.map(c => listingRow(c, "vinted")).join("") + `</ul>`
-        : `<p class="chat-note">Inga annonser i katalogen just nu.</p>`);
+      section(vHits, vNear, "vinted",
+        `Inga exakta annonser i katalogen (${vintedCards.length}
+         annonser). Hela Vinted nås via länken ovan.`);
     resultsEl.innerHTML = html;
     resultsEl.hidden = false;
+    resultsEl.style.removeProperty("--poke-type");
+    form.style.removeProperty("--poke-type");
+    delete resultsEl.dataset.type;
+    applyTypeColor(cand, token);
     resultsEl.querySelector("#pokeSearchClose").addEventListener("click", () => {
       resultsEl.hidden = true;
     });
