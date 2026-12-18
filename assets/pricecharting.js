@@ -55,7 +55,13 @@ window.priceChartingUrl = function (c) {
   const manual = !!(cm0 && (cm0.method === "manual" ||
     cm0.productMatch === "manual"));
   if (!manual && stored && stored.includes("/game/")) return stored;
-  const title = (c && c.title) || "";
+  // Vinted-rubriker bär ett katalogsuffix (", varumärke: Pokémon,
+  // skick: ..., 28.31 kr") som Tradera-rubriker saknar. Klipp det
+  // så samma logik gäller båda sidorna — annars läckte suffixet in
+  // i sökningen för kort utan nummerfraktion/matchning (279 av 600
+  // live-annonser) och variantord i suffixet kunde styra filtret.
+  const title = ((c && c.title) || "")
+    .split(/,\s*(?:varumärke|skick|storlek):/i)[0];
   const extra = [];
   if (/\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo)\b/i.test(title))
     extra.push("reverse holo");
@@ -73,14 +79,26 @@ window.priceChartingUrl = function (c) {
   else if (cm && cm.name && (frac || cm.cardNumber))
     base = pcName(cm.name) + " " + (frac ? frac[0] : cm.cardNumber);
   else {
-    const m = title.match(/(.+?)\s+(\d{1,3}\/\d{1,3})\b/);
+    const m = title.match(/(.+?)\s+\(?(\d{1,3}\/\d{1,3})\)?\b/);
     if (m) {
       const words = pcName(m[1].replace(/\b(pokemon|pokémon|card|kort|tcg)\b/gi, " "))
         .split(/\s+/).filter(Boolean).slice(-4);
       base = words.concat(m[2]).join(" ");
     }
   }
-  if (!base) return stored || "#";
+  if (!base) {
+    // Ingen nummerfraktion/matchning: sök på den rensade rubriken
+    // (speglar fetch.py) i stället för lagrad länk, som för Vinted
+    // kan bära katalogsuffixet. Variantorden står kvar i rubriken.
+    base = pcName(title
+      .replace(/\b(pokemon|pokémon)\s+(prices|card|kort|tcg)\b/gi, " ")
+      .replace(/\bholo(?:foil)?\b/gi, " ")).slice(0, 80).trim();
+    if (!base) base = "Pokemon";
+    const q0 = base;
+    return "https://www.pricecharting.com/search-products?q=" +
+      encodeURIComponent(q0).replace(/%20/g, "+") + "&type=prices" +
+      (PC_VARIANT_RE.test(title + " " + q0) ? "" : "&exclude-variants=true");
+  }
   // Säger rubriken Gold Star/Prism Star (ord eller ☆/◇) fast
   // namnet saknar det ska varianten med; ingen dubblett annars.
   if (!manual && /\bgold\s*star\b|[☆★✦✧⭐]/i.test(title) &&

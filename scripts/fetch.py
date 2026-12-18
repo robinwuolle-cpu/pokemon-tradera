@@ -587,7 +587,19 @@ def pc_exclude_variants(title, query):
     return not PC_VARIANT_RE.search(f"{title or ''} {query or ''}")
 
 
+def pc_title(title):
+    """Rubrik utan Vinteds katalogsuffix (", varumärke: Pokémon,
+    skick: ..., 28.31 kr"), som Tradera-rubriker saknar. Utan
+    klippningen läckte suffixet in i PriceCharting-sökningen för
+    Vinted-kort utan nummerfraktion/matchning (279 av 600 live)
+    och variantord i suffixet kunde styra exclude-filtret.
+    Speglar klippningen i assets/pricecharting.js."""
+    return re.split(r",\s*(?:varumärke|skick|storlek):", title or "",
+                    flags=re.I)[0]
+
+
 def pricecharting_url(title, db=None):
+    title = pc_title(title)
     r = resolve_card(title, db) if db else None
     if r and r["set"]["id"] == "ecard2" and lid_key(r["localId"]) == "40":
         slug = "tyranitar-reverse-holo-40" if REVERSE_RE.search(title) else "tyranitar-40"
@@ -617,7 +629,7 @@ def pricecharting_query(title, db=None, r=None):
     ("Mew ☆ δ" -> "Mew Gold Star"), och säger rubriken Gold
     Star/Prism Star (ord eller ☆/◇) fast namnet saknar det tas
     det med som variantord."""
-    title = title or ""
+    title = pc_title(title)
     if r is None and db:
         r = resolve_card(title, db)
     extra = []
@@ -646,7 +658,7 @@ def pricecharting_query(title, db=None, r=None):
         frac = re.search(r"\b\d{1,3}/\d{1,3}\b", title)
         base = f"{name_pc} {frac.group(0) if frac else r['label']}"
     else:
-        m = re.search(r"(.+?)\s+(\d{1,3}/\d{1,3})\b", title)
+        m = re.search(r"(.+?)\s+\(?(\d{1,3}/\d{1,3})\)?\b", title)
         if m:
             name = re.sub(r"\b(pokemon|pokémon|card|kort|tcg)\b", " ",
                           m.group(1), flags=re.I)
@@ -656,9 +668,11 @@ def pricecharting_query(title, db=None, r=None):
             base = re.sub(r"\b(pokemon|pokémon)\s+(prices|card|kort|tcg)\b",
                           " ", title, flags=re.I)
             base = re.sub(r"\bholo(?:foil)?\b", " ", base, flags=re.I)
-            base = pc_name(base)[:80]
-            # Variantorden står redan kvar i rubriken här.
-            return base
+            base = pc_name(base)[:80].strip(" ,")
+            # Variantorden står redan kvar i rubriken här. Rubrik
+            # som bara är "Pokémon kort" ger tom fråga — sök
+            # generiskt i stället för att skicka tomt/suffix.
+            return base or "Pokemon"
     extra = [e for e in extra if e.lower() not in base.lower()]
     return " ".join([base] + extra)
 

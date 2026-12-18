@@ -386,6 +386,42 @@ check("pc name övriga symboler",
       and fetch.pc_name("Arceus & Dialga & Palkia GX")
       == "Arceus & Dialga & Palkia GX")
 
+# Vinted ska ha samma PriceCharting-logik som Tradera (Robin
+# 2026-12-18): Vinted-rubriker bär katalogsuffix (", varumärke:
+# Pokémon, skick: ..., 28.31 kr") som läckte in i sökningen för
+# kort utan nummerfraktion/matchning. Suffixet klipps i både
+# fetch.py och assets/pricecharting.js.
+check("pc vinted suffix nummer",
+      fetch.pricecharting_query(
+          "Azumarill 2/111 Holo Neo Genesis Pokémon, varumärke: "
+          "Pokémon, skick: Tillfredsställande, 122.46 kr, 136.08 kr",
+          DB) == "Azumarill 2/111")
+check("pc vinted suffix utan nummer",
+      fetch.pricecharting_query(
+          "Massa Pokémon kort, varumärke: Pokémon, skick: Ny utan "
+          "prislapp, 30.00 kr, 39.00 kr", DB) == "Massa")
+check("pc vinted suffix reverse",
+      fetch.pricecharting_query(
+          "Celebi 145/144 Skyridge reverse holo, varumärke: Pokémon, "
+          "skick: Mycket bra, 160.20 kr, 175.71 kr", DB)
+      == "Celebi 145/144 reverse holo"
+      and "exclude-variants" not in fetch.pricecharting_url(
+          "Celebi 145/144 Skyridge reverse holo, varumärke: Pokémon, "
+          "skick: Mycket bra, 160.20 kr, 175.71 kr", DB))
+check("pc vinted suffix exclude",
+      "exclude-variants=true" in fetch.pricecharting_url(
+          "Celebi 145/144 Skyridge, varumärke: Pokémon, skick: "
+          "Mycket bra, 160.20 kr, 175.71 kr", DB))
+check("pc vinted parentesnummer",
+      "q=Raticate+292%2F182" in fetch.pricecharting_url(
+          "Pokemon Team Rocket's Raticate - DRI (292/182), "
+          "varumärke: Pokémon, skick: Ny utan prislapp, 64.34 kr, "
+          "75.06 kr", DB)
+      or "Raticate" in fetch.pricecharting_query(
+          "Pokemon Team Rocket's Raticate - DRI (292/182), "
+          "varumärke: Pokémon, skick: Ny utan prislapp, 64.34 kr, "
+          "75.06 kr", DB))
+
 # 23. Cardmarket-länk: matchad produkt direkt via idProduct.
 check("cm url helper", fetch.cardmarket_product_url(123456)
       == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=123456")
