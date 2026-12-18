@@ -1,6 +1,6 @@
 // Menyknapp höger om Chatt: alla kontroller (flikar, sök, filter,
 // sortering, kryssrutor, synka) ligger i en separat panel/sida som
-// öppnas med ☰ Meny i den sticky menyn, i stället för på huvudsidan.
+// öppnas med ☰-knappen i den sticky menyn, i stället för på huvudsidan.
 // Samma delade logik på Tradera, Vinted och Mix: .controls flyttas
 // in i panelen (lyssnare på id:n behålls vid flytten).
 (function () {
@@ -11,7 +11,9 @@
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "menu-btn";
-  btn.textContent = "☰ Meny";
+  btn.textContent = "☰";
+  btn.setAttribute("aria-label", "Meny");
+  btn.title = "Meny";
   btn.setAttribute("aria-haspopup", "dialog");
   btn.setAttribute("aria-expanded", "false");
   btn.setAttribute("aria-controls", "menuPanel");

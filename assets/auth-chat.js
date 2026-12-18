@@ -66,7 +66,9 @@ const chatBtn = document.createElement("button");
 chatBtn.type = "button";
 chatBtn.id = "chatBtn";
 chatBtn.className = "chat-btn";
-chatBtn.textContent = "💬 Chatt";
+chatBtn.textContent = "💬";
+chatBtn.setAttribute("aria-label", "Chatt");
+chatBtn.title = "Chatt";
 chatBtn.setAttribute("aria-haspopup", "dialog");
 if (nav) nav.appendChild(chatBtn);
 
