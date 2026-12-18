@@ -348,6 +348,11 @@ check("pc exclude shining",
 check("pc exclude beautifly holo",
       "exclude-variants=true" in fetch.pricecharting_url(
           "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB))
+check("pc exclude celebi skyridge",
+      "exclude-variants=true" in fetch.pricecharting_url(
+          "Celebi 145/144 Skyridge", DB)
+      and "exclude-variants" not in fetch.pricecharting_url(
+          "Celebi 145/144 Skyridge reverse holo", DB))
 check("pc exclude unlimited",
       "exclude-variants=true" in fetch.pricecharting_url(
           "Charizard 4/102 Base Set unlimited holo", DB))
