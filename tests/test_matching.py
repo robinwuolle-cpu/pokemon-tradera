@@ -709,3 +709,51 @@ check("pc classic karta komplett",
       len(fetch.PC_CLASSIC) == 55
       and fetch.PC_CLASSIC[("30th-c", "29")] == (149, None)
       and fetch.PC_CLASSIC[("cel25cc", "cc2")] == (4, None))
+
+# 30th huvudset secret rares 143/151/152/154 (Robin 2026-12-18:
+# Kommo-o 143/128 hittades men saknade Cardmarket-pris i indexet):
+# de fyra saknas i expansionens huvudsekvens och ligger som sent
+# block 908352-908355 efter classic-nytrycken, så sekvens-
+# justeringen missade dem och namnen är inte unika i setet.
+secret_prods = [
+    {"idProduct": i, "name": "Pikachu ex [x]", "idExpansion": 6601}
+    for i in (907660, 907661, 907756, 907757)] + [
+    {"idProduct": 907719, "name": "Kommo-o [Blazing Uppercut]",
+     "idExpansion": 6601},
+    {"idProduct": 908352, "name": "Kommo-o [Blazing Uppercut]",
+     "idExpansion": 6601},
+    {"idProduct": 908353,
+     "name": "Mewtwo ex [Photon Bullets | Psychic Powers]",
+     "idExpansion": 6601},
+    {"idProduct": 908354,
+     "name": "Mew ex [Memory Helix | Teleportation Burst]",
+     "idExpansion": 6601},
+    {"idProduct": 908355,
+     "name": "Gengar ex [Fainting Spell | Chaotic Pain]",
+     "idExpansion": 6601}]
+secret_price = {908352: {"trend": 1.13, "avg30": 1.09},
+                908353: {"trend": 37.12, "avg30": 37.24},
+                908354: {"trend": 77.56, "avg30": 74.1},
+                908355: {"trend": 58.31, "avg30": 58.3},
+                907719: {"trend": 0.05, "avg30": 0.05}}
+secret_by_name = {}
+for _p in secret_prods:
+    secret_by_name.setdefault(
+        fetch.norm(fetch.cm_base_name(_p["name"])), []).append(_p)
+secret_cm = (secret_by_name, secret_price, None, {6601: secret_prods})
+fetch._ALIGN_CACHE.clear()
+for title, pid, avg30 in [
+        ("Kommo-o 143/128 Holo 30th Celebration Pokemon",
+         908352, 1.09),
+        ("Mewtwo ex 151/128 30th Celebration", 908353, 37.24),
+        ("Mew ex 152/128 30th Celebration", 908354, 74.1),
+        ("Gengar ex 154/128 30th Celebration", 908355, 58.3)]:
+    m = fetch.match_by_number(title, secret_cm, DB)
+    check(f"30th secret {title}",
+          m and m["confidence"] == "exact" and m["setId"] == "30th"
+          and m["idProduct"] == pid and m["avg30Eur"] == avg30, m)
+idx = fetch.build_manual_index(
+    secret_cm, {"sets": [DB["by_id"]["30th"]]})["cards"]
+check("manual_index 30th secret rares",
+      all(f"30th|{n}" in idx for n in (143, 151, 152, 154)),
+      sorted(k for k in idx if k.startswith("30th|1")))

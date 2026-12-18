@@ -101,6 +101,22 @@ CM_VERIFIED = {
     ("30th", "54"): (907661, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907661"),
     ("30th", "149"): (907756, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907756"),
     ("30th", "150"): (907757, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907757"),
+    # 30th huvudset secret rares 143/151/152/154 (Robin 2026-12-18:
+    # Kommo-o 143/128 hittades men saknade Cardmarket-pris): de fyra
+    # saknas i expansionens huvudsekvens (129-142, 144-150, 153,
+    # 155-158) och lades till efteråt som eget block 908352-908355
+    # i samma expansion 6601 som ankarkorten ovan, i ordningen
+    # Kommo-o/Mewtwo ex/Mew ex/Gengar ex = de saknade numren
+    # 143/151/152/154. Sekvensjusteringen ser dem därför inte
+    # (blocket ligger efter classic-nytrycken) och namnen är inte
+    # unika i setet. Verifierat mot Cardmarkets produktlista +
+    # prisguide 2026-12-18 (attacknamn + rimliga secret-priser:
+    # Kommo-o avg30 1,09 €, Mewtwo ex 37,24 €, Mew ex 74,10 €,
+    # Gengar ex 58,30 €).
+    ("30th", "143"): (908352, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908352"),
+    ("30th", "151"): (908353, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908353"),
+    ("30th", "152"): (908354, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908354"),
+    ("30th", "154"): (908355, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908355"),
     # 30th Classic Collection (Pikachu-30-ikonen, tryckt nummer =
     # originalets, t.ex. Lugia 149/147): korten vars namn också
     # finns i huvudsetet (samma Cardmarket-expansion 6604) tappades
