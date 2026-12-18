@@ -12,6 +12,51 @@
  "count": 600,
  "cards": [
   {
+   "id": "11257730876",
+   "title": "Pikachu 031/103 holo chińska karta pokemon 30th Celebration, varumärke: Pokémon, skick: Mycket bra, 25.74 kr, 34.53 kr",
+   "url": "https://www.vinted.se/items/11257730876-pikachu-031103-holo-chinska-karta-pokemon-30th-celebration",
+   "price": 25.74,
+   "currency": "SEK",
+   "catalogTotal": 34.53,
+   "catalogTotalCurrency": "SEK",
+   "buyerTotalSource": "catalog-label",
+   "sellerImage": "https://images1.vinted.net/t/01_012b5_L7RW92swsQvsXYLHSCWekq1F/310x430/5848bdcf.webp?s=25124a723de3372d9c82dd6c7f8855da9cb95aee",
+   "kind": "ungraded",
+   "grade": null,
+   "currentPriceSek": 25.74,
+   "cardmarket": {
+    "name": "Pikachu",
+    "setName": "30th Classic Collection",
+    "setId": "30th-c",
+    "cardNumber": "014/30",
+    "method": "classic-reprint",
+    "candidates": 31,
+    "confidence": "exact",
+    "trendEur": 35,
+    "avg30Eur": 35,
+    "trendRangeEur": null,
+    "idProduct": 908141,
+    "idExpansion": 6604,
+    "productMatch": "verified-id",
+    "cardmarketUrl": "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908141&language=1",
+    "finish": "standardtryck"
+   },
+   "normalPriceSek": 396.74,
+   "diffPct": -91,
+   "maxPriceExclCostsSek": null,
+   "maxTotalPriceExclShippingSek": 293,
+   "buyerTotalPriceSek": 34.53,
+   "suspect": null,
+   "cardImage": "https://assets.tcgdex.net/en/me/30th-c/014/high.webp",
+   "cardImageFallback": null,
+   "cardImageStandard": false,
+   "variantNote": null,
+   "shippingSek": null,
+   "buyerProtectionSek": 8.79,
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pikachu+031%2F103+30th&type=prices",
+   "sellerCount": null
+  },
+  {
    "id": "11258667871",
    "title": "Psyduck 88/110, varumärke: Pokémon, skick: Bra, 15.00 kr, 23.25 kr",
    "url": "https://www.vinted.se/items/11258667871-psyduck-88110",
@@ -3657,51 +3702,6 @@
    "sellerCount": null
   },
   {
-   "id": "11257730876",
-   "title": "Pikachu 031/103 holo chińska karta pokemon 30th Celebration, varumärke: Pokémon, skick: Mycket bra, 25.74 kr, 34.53 kr",
-   "url": "https://www.vinted.se/items/11257730876-pikachu-031103-holo-chinska-karta-pokemon-30th-celebration",
-   "price": 25.74,
-   "currency": "SEK",
-   "catalogTotal": 34.53,
-   "catalogTotalCurrency": "SEK",
-   "buyerTotalSource": "catalog-label",
-   "sellerImage": "https://images1.vinted.net/t/01_012b5_L7RW92swsQvsXYLHSCWekq1F/310x430/5848bdcf.webp?s=25124a723de3372d9c82dd6c7f8855da9cb95aee",
-   "kind": "ungraded",
-   "grade": null,
-   "currentPriceSek": 25.74,
-   "cardmarket": {
-    "name": "Pikachu",
-    "setName": "30th Celebration",
-    "setId": "30th",
-    "cardNumber": "031/128",
-    "method": "name+number",
-    "candidates": 31,
-    "confidence": "exact",
-    "trendEur": 0.67,
-    "avg30Eur": 0.67,
-    "trendRangeEur": null,
-    "idProduct": 907638,
-    "idExpansion": 6601,
-    "productMatch": "verified-id",
-    "cardmarketUrl": "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907638&language=1",
-    "finish": "standardtryck"
-   },
-   "normalPriceSek": 7.59,
-   "diffPct": 355,
-   "maxPriceExclCostsSek": null,
-   "maxTotalPriceExclShippingSek": 5,
-   "buyerTotalPriceSek": 34.53,
-   "suspect": null,
-   "cardImage": "https://assets.tcgdex.net/en/me/30th/031/high.webp",
-   "cardImageFallback": null,
-   "cardImageStandard": false,
-   "variantNote": null,
-   "shippingSek": null,
-   "buyerProtectionSek": 8.79,
-   "priceChartingUrl": "https://www.pricecharting.com/game/pokemon-30th-celebration/pikachu-31",
-   "sellerCount": null
-  },
-  {
    "id": "11258443316",
    "title": "Medicham 34/108 EX Power Keepers, varumärke: Pokémon, skick: Bra, 25.71 kr, 34.50 kr",
    "url": "https://www.vinted.se/items/11258443316-medicham-34108-ex-power-keepers",
@@ -6511,7 +6511,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 9.04,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=moltres+ex+30th&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=moltres+ex+30th&type=prices",
    "sellerCount": null
   },
   {
@@ -6888,7 +6888,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 14.45,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=%234+Pokemon+Mewtwo+30th+Celebration+figurka+%2B+Promo+104+%2B+Jumbo&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=%234+Pokemon+Mewtwo+30th+Celebration+figurka+%2B+Promo+104+%2B+Jumbo&type=prices",
    "sellerCount": null
   },
   {
@@ -7584,7 +7584,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 14.58,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=%232+Pokemon+Mewtwo+30th+Celebration+figurka+%2B+Promo+104+%2B+Jumbo&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=%232+Pokemon+Mewtwo+30th+Celebration+figurka+%2B+Promo+104+%2B+Jumbo&type=prices",
    "sellerCount": null
   },
   {
@@ -7816,7 +7816,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 14.58,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+Mew%233+30th+Celebration+figurka+%2B+Promo+105+%2B+Jumbo&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+Mew%233+30th+Celebration+figurka+%2B+Promo+105+%2B+Jumbo&type=prices",
    "sellerCount": null
   },
   {
@@ -7845,7 +7845,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 14.58,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+Mew+%232+30th+Celebration+figurka+%2B+Promo+105+%2B+Jumbo&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+Mew+%232+30th+Celebration+figurka+%2B+Promo+105+%2B+Jumbo&type=prices",
    "sellerCount": null
   },
   {
@@ -8325,7 +8325,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 8.53,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+Lycanroc&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+Lycanroc&type=prices",
    "sellerCount": null
   },
   {
@@ -8586,7 +8586,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 9.43,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+Articuno&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+Articuno&type=prices",
    "sellerCount": null
   },
   {
@@ -9093,7 +9093,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 73.24,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+Elite+Trainer+Box&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+Elite+Trainer+Box&type=prices",
    "sellerCount": null
   },
   {
@@ -11981,7 +11981,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 11.88,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+30th+Celebration+booster+chinski&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+30th+Celebration+booster+chinski&type=prices",
    "sellerCount": null
   },
   {
@@ -12474,7 +12474,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 9.79,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=5x+Pikachu+Lot+30th+Celebration&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=5x+Pikachu+Lot+30th+Celebration&type=prices",
    "sellerCount": null
   },
   {
@@ -12633,7 +12633,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 18.89,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=20x+Mini+tin+30th+Celebration&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=20x+Mini+tin+30th+Celebration&type=prices",
    "sellerCount": null
   },
   {
@@ -12720,7 +12720,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 10.75,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=20st+Pokemonkort+fran+30th+celebration&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=20st+Pokemonkort+fran+30th+celebration&type=prices",
    "sellerCount": null
   },
   {
@@ -16183,7 +16183,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 24.23,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Karty+pokemon+30th+celebration+tech+sticker+collection&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Karty+pokemon+30th+celebration+tech+sticker+collection&type=prices",
    "sellerCount": null
   },
   {
@@ -16808,7 +16808,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 10.72,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Misty+18%2F132&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Misty+18%2F132&type=prices",
    "sellerCount": null
   },
   {
@@ -17362,7 +17362,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 12.0,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=M+Gardevoir+EX+106%2F160&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=M+Gardevoir+EX+106%2F160&type=prices",
    "sellerCount": null
   },
   {
@@ -18467,7 +18467,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 46.1,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+30th+celebration+binder+collection&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemon+30th+celebration+binder+collection&type=prices",
    "sellerCount": null
   },
   {
@@ -19064,7 +19064,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 10.07,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=zestaw+2x+30th+celebration+pikachu+Tin+duze+puszki+na+karty&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=zestaw+2x+30th+celebration+pikachu+Tin+duze+puszki+na+karty&type=prices",
    "sellerCount": null
   },
   {
@@ -19281,7 +19281,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 7.76,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Gholtengo+30th+Anniversary&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Gholtengo+30th+Anniversary&type=prices",
    "sellerCount": null
   },
   {
@@ -19310,7 +19310,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 61.54,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+-+Elite+Trainer+Box&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=30th+Celebration+-+Elite+Trainer+Box&type=prices",
    "sellerCount": null
   },
   {
@@ -19339,7 +19339,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 7.76,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Alolan+Meowth+30th+Anniversary&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Alolan+Meowth+30th+Anniversary&type=prices",
    "sellerCount": null
   },
   {
@@ -19411,7 +19411,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 7.76,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Comfey+30th+Anniversary&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Comfey+30th+Anniversary&type=prices",
    "sellerCount": null
   },
   {
@@ -19440,7 +19440,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 7.76,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Palkia+30th+Anniversary&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=karta+Palkia+30th+Anniversary&type=prices",
    "sellerCount": null
   },
   {
@@ -19502,5 +19502,5 @@
    "sellerCount": null
   }
  ],
- "repricedAt": "2026-12-18T19:13:41+01:00"
+ "repricedAt": "2026-12-18T19:57:16+01:00"
 }
