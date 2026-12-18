@@ -6,10 +6,13 @@
 // Tradera ~var 30:e minut, Vinted varje timme) inte hämtat ännu —
 // då kollas det automatiskt var 60:e sekund och sidan laddas om
 // så fort ny data landar, utan att Robin behöver trycka igen.
-// Har Robin tryckt "Uppdatera nu" visas bannern inte igen på en
-// halvtimme (sparas i localStorage, gäller alla tre sidorna och
-// överlever omladdning) — bakgrundskollen fortsätter ändå, så
-// sidan laddas fortfarande om själv när ny data landar.
+// Har Robin tryckt "Uppdatera nu" visas varken bannern eller
+// åldersvarningen i statusraden igen på en halvtimme (sparas i
+// localStorage, gäller alla tre sidorna och överlever omladdning)
+// — efter trycket är båda texterna irrelevant information, även
+// om de är sanna. Bakgrundskollen fortsätter ändå, så sidan
+// laddas fortfarande om själv när ny data landar; är datan
+// fortfarande gammal efter halvtimmen kommer båda tillbaka.
 // Realtidsbud per kort går inte härifrån: Traderas API kräver
 // X-App-Id + X-App-Key på ALLA anrop, och nyckeln får aldrig ligga
 // i frontend (vem som helst kunde läsa den). Det kräver en
@@ -27,14 +30,41 @@
   var polling = false, checking = false;
   var HIDE_KEY = "pokemon-tradera-stale-refresh-hide-until";
   var HIDE_MS = 30 * 60 * 1000;
-  var feedbackUntil = 0;  // visa resultatet kort efter knapptryck
   var wakeTimer = null;
+  // Statusraden skrivs av app.js/vinted.js (åldersvarning + ev.
+  // andra varningar i samma text). Åldersvarningen lindas in i
+  // en egen span så den kan döljas under nedtystningen medan
+  // andra varningar syns kvar, och visas igen när halvtimmen
+  // gått. Skriver appen en ny statusrad försvinner spanen och
+  // den nya texten bearbetas på nytt.
+  var staleActive = false;   // senaste app-status hade åldersvarning
+  var AGE_RE = /⚠️\s*(?:Tradera-datan|Vinted-datan|Datan) är \d+ timmar gammal \(uppdaterad [^)]*\) — bud\/maxbud kan vara inaktuella\.|Annonserna är äldre än två timmar\. Kontrollera aktuellt pris och tillgänglighet på Vinted\.|Annonserna är äldre än två timmar\./g;
   function hideUntil() {
     try { return +localStorage.getItem(HIDE_KEY) || 0; }
     catch (e) { return 0; }
   }
   function suppressed() {
-    return Date.now() < hideUntil() && Date.now() >= feedbackUntil;
+    return Date.now() < hideUntil();
+  }
+  function wrapAgeWarning(st) {
+    var raw = st.textContent || "";
+    var frag = document.createDocumentFragment();
+    var last = 0, m;
+    AGE_RE.lastIndex = 0;
+    while ((m = AGE_RE.exec(raw))) {
+      if (m.index > last)
+        frag.appendChild(document.createTextNode(raw.slice(last, m.index)));
+      var span = document.createElement("span");
+      span.className = "stale-age-warning";
+      span.textContent = m[0];
+      frag.appendChild(span);
+      last = m.index + m[0].length;
+    }
+    if (!last) return;  // inget känt format: rör inte texten
+    if (last < raw.length)
+      frag.appendChild(document.createTextNode(raw.slice(last)));
+    st.textContent = "";
+    st.appendChild(frag);
   }
 
   function statusEl() { return document.getElementById("status"); }
@@ -70,7 +100,11 @@
       "background:#f5c542;color:#14161c;font-weight:700;cursor:pointer";
     btn.addEventListener("click", function () {
       try { localStorage.setItem(HIDE_KEY, String(Date.now() + HIDE_MS)); }
-      catch (e) { /* privat läge: bannern göms bara i den här vyn */ }
+      catch (e) { /* privat läge: texterna göms bara i den här vyn */ }
+      // Dölj banner + åldersvarning direkt — efter trycket är de
+      // irrelevant information. Bakgrundskollen kör vidare och
+      // laddar om sidan själv om nyare data finns/landar.
+      sync();
       check(true);
     });
     banner.appendChild(msg);
@@ -117,13 +151,9 @@
             "Servern hämtar Tradera ungefär var 30:e minut och Vinted varje timme; " +
             "sidan laddas om automatiskt så fort ny data landar.");
         }
-        if (manual) {
-          // Visa beskedet några sekunder, göm sedan bannern i
-          // en halvtimme (se HIDE_KEY).
-          feedbackUntil = Date.now() + 4000;
-          sync();
-          setTimeout(sync, 4100);
-        }
+        // Inget besked visas efter manuellt tryck: banner och
+        // åldersvarning är redan dolda en halvtimme (se HIDE_KEY),
+        // och finns nyare data laddas sidan om ovan.
         startPolling();
       });
   }
@@ -137,25 +167,40 @@
   function sync() {
     var st = statusEl();
     if (!st) return;
-    parseShown(st.textContent);
-    if (isStaleText(st.textContent) && !suppressed()) {
+    var spans = st.querySelectorAll(".stale-age-warning");
+    if (!spans.length) {
+      // Ny statusrad från appen (vår span saknas): bedöm den och
+      // linda in åldersvarningen om datan är gammal.
+      staleActive = isStaleText(st.textContent);
+      parseShown(st.textContent);
+      if (staleActive) {
+        wrapAgeWarning(st);
+        spans = st.querySelectorAll(".stale-age-warning");
+      }
+    }
+    if (staleActive && suppressed()) {
+      // Nedtystat en halvtimme efter tryck: dölj både bannern
+      // och åldersvarningen (andra varningar i statusraden
+      // behålls). Bakgrundskollen fortsätter, och båda texterna
+      // får komma tillbaka när halvtimmen gått om datan
+      // fortfarande är gammal.
+      if (banner) banner.style.display = "none";
+      spans.forEach(function (s) { s.style.display = "none"; });
+      startPolling();
+      var wait = hideUntil() - Date.now();
+      if (wait > 0 && !wakeTimer)
+        wakeTimer = setTimeout(function () { wakeTimer = null; sync(); },
+          wait + 50);
+    } else if (staleActive) {
+      // Halvtimmen har gått (eller inget tryck ännu): visa
+      // åldersvarningen och bannern igen, och börja kolla direkt
+      // så sidan vaknar av sig själv när nästa serverhämtning
+      // landar, även utan knapptryck.
+      spans.forEach(function (s) { s.style.display = ""; });
       if (ensureBanner()) banner.style.display = "flex";
-      // Börja kolla direkt så sidan vaknar av sig själv när
-      // nästa serverhämtning landar, även utan knapptryck.
       startPolling();
     } else {
       if (banner) banner.style.display = "none";
-      if (isStaleText(st.textContent)) {
-        // Gammal data men bannern är nedtystad en halvtimme:
-        // bakgrundskollen fortsätter, och bannern får komma
-        // tillbaka när halvtimmen gått om datan fortfarande är
-        // gammal.
-        startPolling();
-        var wait = hideUntil() - Date.now();
-        if (wait > 0 && !wakeTimer)
-          wakeTimer = setTimeout(function () { wakeTimer = null; sync(); },
-            wait + 50);
-      }
     }
   }
   function init() {
@@ -166,8 +211,7 @@
     // Tillbaka till appen med gammal data: kolla direkt i stället
     // för att vänta på nästa 60-sekunderspoll (iOS pausar timers).
     document.addEventListener("visibilitychange", function () {
-      if (document.visibilityState === "visible" &&
-          isStaleText(statusEl() && statusEl().textContent)) check(false);
+      if (document.visibilityState === "visible" && staleActive) check(false);
     });
     sync();
   }
