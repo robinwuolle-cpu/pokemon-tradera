@@ -1,4 +1,5 @@
-// PriceCharting-länk: sök på kortnamn + nummer, inte hela rubriken.
+// Prislänkar bredvid annonsen: PriceCharting + Cardmarket.
+// PriceCharting: sök på kortnamn + nummer, inte hela rubriken.
 // "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices" ska söka
 // "Beautifly 219/217". Finish: reverse holo/non-holo är egna
 // produkter på PriceCharting ([Reverse Holo]/[Non-Holo]) och tas
@@ -38,4 +39,39 @@ window.priceChartingUrl = function (c) {
   const q = [base].concat(extra).join(" ");
   return "https://www.pricecharting.com/search-products?q=" +
     encodeURIComponent(q).replace(/%20/g, "+") + "&type=prices";
+};
+
+// Cardmarket-länk bredvid PriceCharting: matchad produkt direkt
+// (verifierad cardmarketUrl, annars idProduct-redirecten
+// /en/Pokemon/Products?idProduct=N), annars sökning på namn+nummer
+// (/en/Pokemon/Products/Search?searchString=...). Räknas i klienten
+// så befintlig data får länken direkt; fetch.py sätter samma
+// cardmarketUrl i ny data vid exakt produktmatchning.
+window.cardmarketUrl = function (c) {
+  const cm = c && c.cardmarket;
+  if (cm && typeof cm.cardmarketUrl === "string" &&
+      cm.cardmarketUrl.startsWith("https://www.cardmarket.com/"))
+    return cm.cardmarketUrl;
+  if (cm && Number.isInteger(cm.idProduct) && cm.idProduct > 0)
+    return "https://www.cardmarket.com/en/Pokemon/Products?idProduct=" +
+      cm.idProduct;
+  const title = (c && c.title) || "";
+  const frac = title.match(/\b\d{1,3}\/\d{1,3}\b/);
+  let q = null;
+  if (cm && cm.name) {
+    const num = frac ? frac[0] : cm.cardNumber;
+    q = cm.name + (num ? " " + num : cm.setName ? " " + cm.setName : "");
+  } else {
+    const m = title.match(/(.+?)\s+(\d{1,3}\/\d{1,3})\b/);
+    if (m) {
+      const words = m[1].replace(/\b(pokemon|pokémon|card|kort|tcg)\b/gi, " ")
+        .replace(/[^\w\s.'-]/g, " ").split(/\s+/).filter(Boolean).slice(-4);
+      q = words.concat(m[2]).join(" ");
+    } else {
+      q = title.replace(/\b(pokemon|pokémon)\s+(prices|card|kort|tcg)\b/gi, " ")
+        .replace(/\s+/g, " ").trim().slice(0, 80);
+    }
+  }
+  return "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" +
+    encodeURIComponent(q || "Pokemon");
 };

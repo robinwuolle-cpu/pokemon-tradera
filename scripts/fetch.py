@@ -488,12 +488,22 @@ def match_by_number(title, cm, db):
         match["reason"] = "Inget verifierat pris för aktuell finish"
     match.update({
         "idProduct": prod["idProduct"], "candidates": len(prods),
+        # Direktlänk till matchade produkten (verifierad URL vinner);
+        # klienten bygger annars samma länk ur idProduct/sökning.
+        "cardmarketUrl": match.get("cardmarketUrl")
+        or cardmarket_product_url(prod["idProduct"]),
         "confidence": "exact" if exact else "uncertain",
         "finish": "reverse holo" if reverse else "holo" if native_holo else "standardtryck",
         "trendEur": trend if exact else None, "avg30Eur": avg30 if exact else None,
     })
 
     return match
+
+
+def cardmarket_product_url(id_product):
+    """Cardmarkets produkt-redirect för ett idProduct."""
+    return ("https://www.cardmarket.com/en/Pokemon/Products"
+            f"?idProduct={int(id_product)}")
 
 
 def https_url(url):

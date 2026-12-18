@@ -317,3 +317,11 @@ check("pc shadowless psa", fetch.pricecharting_query(
     == "Charizard 4/102 shadowless PSA 10")
 check("pc url", "q=Beautifly+219%2F217&" in fetch.pricecharting_url(
     "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB))
+
+# 23. Cardmarket-länk: matchad produkt direkt via idProduct.
+check("cm url helper", fetch.cardmarket_product_url(123456)
+      == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=123456")
+c = one("Charizard 4/102 Base Set holo", bid=3000)
+check("cm url in match", c["cardmarket"].get("cardmarketUrl")
+      == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=1",
+      c["cardmarket"])

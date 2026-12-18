@@ -388,7 +388,8 @@
             <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
           </div>
           <div class="links"><a href="${esc(c.url)}">Vinted ↗</a>
-          <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>${cm?.cardmarketUrl?`<a href="${esc(cm.cardmarketUrl)}" target="_blank" rel="noopener">Cardmarket ↗</a>`:""}</div>
+          <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
+          <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
         </div></article>`;
     }).join("")+(total>list.length
       ?`<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>`:"")
