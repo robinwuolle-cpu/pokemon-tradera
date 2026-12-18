@@ -1,0 +1,239 @@
+// Sök en Pokémon i alla källor (Robin 2026-12-18): t.ex.
+// "Pikachu 6/12" visar träffar från Tradera (dagens avslut),
+// Vinted (katalogen), Cardmarket (dagens prisguide via
+// manual_index — samma prisbas som korten) och PriceCharting
+// (direktlänk till produkten när setet är känt, annars sökning;
+// PriceCharting har ingen gratis-API så deras pris hämtas inte,
+// länken går direkt till rätt kort). Finns flera kandidater
+// (Pikachu 6/12 finns i tre McDonald's-set) väljs rätt med ett
+// tryck. Data hämtas först vid första sökningen och cachas i
+// minnet; annonserna är samma data som sidorna visar, så bud/
+// priser är lika färska som listorna (åldersvarningen gäller).
+(() => {
+  "use strict";
+  const esc = s => String(s ?? "").replace(/[&<>"']/g,
+    c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const kr = n => n == null || !Number.isFinite(n) ? "–"
+    : Math.round(n).toLocaleString("sv-SE") + " kr";
+  const norm = s => (s || "").normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim();
+  const lidKey = lid => {
+    const l = norm(lid).replace(/ /g, "");
+    const m = /^([a-z]*)0*(\d+)$/.exec(l);
+    return m ? m[1] + m[2] : l;
+  };
+
+  // ---------- UI ----------
+  const header = document.querySelector("header");
+  if (!header) return;
+  const box = document.createElement("section");
+  box.className = "poke-search";
+  box.innerHTML = `
+    <form id="pokeSearchForm" class="poke-search-form">
+      <input id="pokeSearchInput" type="search" autocomplete="off"
+        placeholder="🔍 Sök Pokémon i alla källor, t.ex. Pikachu 6/12"
+        aria-label="Sök Pokémon i Tradera, Vinted, Cardmarket och PriceCharting">
+      <button type="submit">Sök</button>
+    </form>
+    <div id="pokeSearchResults" class="poke-search-results" hidden></div>`;
+  header.after(box);
+  const input = box.querySelector("#pokeSearchInput");
+  const resultsEl = box.querySelector("#pokeSearchResults");
+
+  let cache = null;   // {today, vinted, index, eurSek}
+  async function loadData() {
+    if (cache) return cache;
+    const get = url => fetch(url, {cache: "no-store"})
+      .then(r => { if (!r.ok) throw new Error(url + " " + r.status); return r.json(); })
+      .catch(() => null);
+    const [today, vinted, index] = await Promise.all([
+      get("data/today.json"), get("data/vinted.json"),
+      get("data/manual_index.json")]);
+    cache = {today, vinted, index,
+      eurSek: (today && today.eurSek) || (vinted && vinted.eurSek) || 11};
+    return cache;
+  }
+
+  // ---------- Tolka sökfrågan ----------
+  function parseQuery(q) {
+    const frac = q.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/);
+    const promo = !frac && q.match(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|SV|ME)\s*-?\s*(\d{1,3})\b/i);
+    let name = q
+      .replace(/\b\d{1,3}\s*\/\s*\d{1,3}\b/, " ")
+      .replace(/\b(pokemon|pokémon|card|kort|tcg|holo|reverse|non-holo)\b/gi, " ");
+    if (promo) name = name.replace(promo[0], " ");
+    name = name.replace(/\s+/g, " ").trim();
+    return {name, num: frac ? frac[1] : promo ? promo[2] : null,
+      denom: frac ? frac[2] : null,
+      promo: promo ? promo[1].toUpperCase() : null, raw: q.trim()};
+  }
+
+  // Kandidater ur Cardmarket-indexet: namn + nummer (och nämnare
+  // när den angavs — Pikachu 6/12 ska inte ge 6/15 eller 6/10).
+  function candidates(index, parsed) {
+    if (!index || !index.cards) return [];
+    const qn = norm(parsed.name);
+    const out = [];
+    for (const [key, e] of Object.entries(index.cards)) {
+      const [name, setName, label, idProduct, trendEur, avg30Eur,
+             trendHoloEur, avg30HoloEur, cardImage] = e;
+      const lid = String(label || "").split("/")[0];
+      const den = String(label || "").split("/")[1];
+      if (parsed.num != null && lidKey(lid) !== lidKey(parsed.num)) continue;
+      if (parsed.denom != null && den != null &&
+          parseInt(den, 10) !== parseInt(parsed.denom, 10)) continue;
+      const nn = norm(name);
+      let score = 0;
+      if (qn) {
+        if (nn === qn) score = 3;
+        else if (nn.startsWith(qn + " ") || nn.endsWith(" " + qn)) score = 2;
+        else if (nn.includes(qn)) score = 1;
+        else continue;
+      }
+      out.push({key, setId: key.split("|")[0], name, setName, label,
+        idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
+        cardImage, score});
+    }
+    return out.sort((a, b) => b.score - a.score ||
+      (b.avg30Eur || 0) - (a.avg30Eur || 0)).slice(0, 12);
+  }
+
+  // Samma prisbas som korten: avg30 före trend, nära-noll trasigt,
+  // >10x isär = osäkert pris utan värde.
+  function priceBasisEur(trend, avg30) {
+    const vals = [trend, avg30].filter(v => typeof v === "number" && v > 0);
+    if (!vals.length) return {eur: null, uncertain: false};
+    if (vals.length === 2) {
+      const lo = Math.min(...vals), hi = Math.max(...vals);
+      if (lo < 0.10 && hi >= 0.10) return {eur: hi, uncertain: false};
+      if (hi / lo > 10) return {eur: null, uncertain: true};
+    }
+    return {eur: (typeof avg30 === "number" && avg30 > 0) ? avg30 : trend,
+      uncertain: false};
+  }
+
+  // Annonser som är samma kort: exakt idProduct-matchning först,
+  // annars rubrik med namn + nummerfraktion.
+  function listingHits(cards, cand, parsed) {
+    const frac = parsed.num != null && parsed.denom != null
+      ? new RegExp("\\b0*" + parseInt(parsed.num, 10) + "\\s*/\\s*0*" +
+          parseInt(parsed.denom, 10) + "\\b") : null;
+    const qn = norm(cand ? cand.name : parsed.name);
+    return (cards || []).filter(c => {
+      const cm = c.cardmarket || {};
+      if (cand && cm.idProduct === cand.idProduct &&
+          cm.confidence === "exact") return true;
+      const t = norm(c.title);
+      if (qn && !t.includes(qn)) return false;
+      if (frac) return frac.test(c.title || "");
+      return !!qn;
+    }).slice(0, 20);
+  }
+
+  function listingRow(c, source) {
+    const price = source === "vinted"
+      ? (c.buyerTotalPriceSek ?? c.currentPriceSek) : c.currentPriceSek;
+    const end = c.endDate
+      ? " · slutar " + new Date(c.endDate).toLocaleTimeString("sv-SE",
+          {hour: "2-digit", minute: "2-digit"}) : "";
+    const bids = c.bidCount != null ? ` · ${c.bidCount} bud` : "";
+    const ship = c.shippingSek != null ? ` · frakt ${kr(c.shippingSek)}`
+      : source === "vinted" ? " · frakt okänd" : "";
+    const max = c.maxBidSek || c.maxTotalPriceExclShippingSek;
+    return `<li><a href="${esc(c.url)}">${esc(c.title)}</a>
+      <span class="poke-search-meta">${source === "vinted" ? "pris" : "bud"}
+      <strong>${kr(price)}</strong>${bids}${end}${ship}${
+      max ? ` · maxbud ${kr(max)}` : ""}${
+      c.seller ? ` · ${esc(c.seller)}` : ""}</span></li>`;
+  }
+
+  let current = null;   // {parsed, cands, chosen}
+  function render() {
+    const {parsed, cands, chosen} = current;
+    const cand = cands[chosen] || null;
+    const todayCards = cache.today ? cache.today.cards : [];
+    const vintedCards = cache.vinted ? cache.vinted.cards : [];
+    const tHits = listingHits(todayCards, cand, parsed);
+    const vHits = listingHits(vintedCards, cand, parsed);
+    const q = encodeURIComponent(parsed.raw);
+    let html = `<div class="poke-search-head">
+      <strong>🔍 ${esc(parsed.raw)}</strong>
+      <button type="button" id="pokeSearchClose" aria-label="Stäng sökresultatet">✕</button></div>`;
+    if (cands.length > 1)
+      html += `<div class="poke-search-cands">Flera kort matchar — välj rätt: ` +
+        cands.map((c, i) => `<button type="button" class="chip${
+          i === chosen ? " active" : ""}" data-cand="${i}">${esc(c.name)}
+          ${esc(c.label)} · ${esc(c.setName)}</button>`).join("") + `</div>`;
+    if (cand) {
+      const basis = priceBasisEur(cand.trendEur, cand.avg30Eur);
+      const valueSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
+      const cmCard = {title: `${cand.name} ${cand.label}`,
+        cardmarket: {name: cand.name, setName: cand.setName,
+          setId: cand.setId, cardNumber: cand.label,
+          confidence: "exact", candidates: 1,
+          idProduct: cand.idProduct, method: "manual",
+          productMatch: "manual"}};
+      const pcUrl = window.priceChartingUrl ? window.priceChartingUrl(cmCard)
+        : "https://www.pricecharting.com/search-products?q=" + q + "&type=prices";
+      const cmUrl = window.cardmarketUrl ? window.cardmarketUrl(cmCard)
+        : "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" + q;
+      html += `<div class="poke-search-card">
+        ${cand.cardImage ? `<img src="${esc(cand.cardImage)}" alt="${esc(cand.name)}" loading="lazy" onerror="this.remove()">` : ""}
+        <div>
+          <div class="poke-search-title">${esc(cand.name)} ${esc(cand.label)}
+            <span class="poke-search-meta">${esc(cand.setName)}</span></div>
+          <div>Cardmarket: ${basis.uncertain
+            ? "⚠️ osäkert pris (trend/30d avviker >10×)"
+            : valueSek != null
+              ? `värde <strong>${kr(valueSek)}</strong> · maxbud 35% EXKL. FRAKT <strong>${kr(Math.floor(valueSek / 1.35))}</strong>`
+              : "inget pris i prisguiden"}
+            <span class="poke-search-meta">trend ${cand.trendEur ?? "–"} € ·
+            30d ${cand.avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
+          <div class="poke-search-links">
+            <a href="${esc(cmUrl)}">Cardmarket ↗</a>
+            <a href="${esc(pcUrl)}">PriceCharting ↗</a>
+            <a href="https://www.tradera.com/search?q=${q}">Sök på Tradera ↗</a>
+            <a href="https://www.vinted.se/catalog?search_text=${q}">Sök på Vinted ↗</a>
+          </div>
+        </div></div>`;
+    } else {
+      html += `<p class="chat-note">Inget kort i Cardmarket-indexet matchade
+        namn+nummer. Annonser nedan matchar rubriken; prova annars
+        <a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}">Cardmarket-sökning ↗</a>
+        eller <a href="https://www.pricecharting.com/search-products?q=${q}&type=prices">PriceCharting-sökning ↗</a>.</p>`;
+    }
+    html += `<h3>Tradera — dagens avslut (${tHits.length})</h3>` +
+      (tHits.length ? `<ul class="poke-search-list">` +
+        tHits.map(c => listingRow(c, "tradera")).join("") + `</ul>`
+        : `<p class="chat-note">Inga annonser i dagens data.</p>`);
+    html += `<h3>Vinted — katalogen (${vHits.length})</h3>` +
+      (vHits.length ? `<ul class="poke-search-list">` +
+        vHits.map(c => listingRow(c, "vinted")).join("") + `</ul>`
+        : `<p class="chat-note">Inga annonser i katalogen just nu.</p>`);
+    resultsEl.innerHTML = html;
+    resultsEl.hidden = false;
+    resultsEl.querySelector("#pokeSearchClose").addEventListener("click", () => {
+      resultsEl.hidden = true;
+    });
+    resultsEl.querySelectorAll("[data-cand]").forEach(b =>
+      b.addEventListener("click", () => {
+        current.chosen = Number(b.dataset.cand);
+        render();
+      }));
+  }
+
+  box.querySelector("#pokeSearchForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const raw = input.value.trim();
+    if (!raw) return;
+    resultsEl.hidden = false;
+    resultsEl.innerHTML = `<p class="chat-note">Söker i Tradera, Vinted,
+      Cardmarket och PriceCharting…</p>`;
+    await loadData();
+    const parsed = parseQuery(raw);
+    current = {parsed, cands: candidates(cache.index, parsed), chosen: 0};
+    render();
+    resultsEl.scrollIntoView({behavior: "smooth", block: "start"});
+  });
+})();

@@ -208,3 +208,26 @@ body.menu-open{overflow:hidden}
 .chat-btn{padding:7px 10px;font-size:16px}
 .menu-btn{padding:2px 8px;font-size:28px;line-height:1}
 }
+
+/* Sök Pokémon i alla källor (assets/pokemon-search.js). */
+.poke-search{max-width:1200px;margin:0 auto;padding:0 20px 16px}
+.poke-search-form{display:flex;gap:8px}
+.poke-search-form input{flex:1;min-width:0;background:var(--card);color:var(--txt);border:1px solid var(--gold);border-radius:12px;padding:12px 14px;font:inherit;font-size:16px}
+.poke-search-form button{background:var(--gold);color:#14161c;border:none;border-radius:12px;padding:12px 22px;font:inherit;font-weight:800;cursor:pointer}
+.poke-search-results{margin-top:12px;border:1px solid var(--gold);border-radius:14px;background:var(--card);padding:14px 16px}
+.poke-search-results[hidden]{display:none}
+.poke-search-results h3{margin:16px 0 6px;font-size:16px}
+.poke-search-head{display:flex;justify-content:space-between;align-items:center;font-size:18px}
+.poke-search-head button{background:none;border:none;color:var(--dim);font-size:18px;cursor:pointer;padding:4px 8px}
+.poke-search-cands{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;color:var(--dim);font-size:14px}
+.poke-search-cands .chip{border:1px solid var(--line);color:var(--txt);border-radius:99px;padding:5px 12px;background:none;font:inherit;cursor:pointer}
+.poke-search-cands .chip.active{border-color:var(--gold);color:var(--gold);font-weight:700}
+.poke-search-card{display:flex;gap:14px;margin-top:12px;align-items:flex-start}
+.poke-search-card img{width:110px;border-radius:8px;background:#262b3a}
+.poke-search-title{font-size:19px;font-weight:700;margin-bottom:4px}
+.poke-search-meta{color:var(--dim);font-size:13px}
+.poke-search-links{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
+.poke-search-links a{color:#8ab8ff;font-weight:600}
+.poke-search-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.poke-search-list a{color:var(--txt)}
+@media (max-width:640px){.poke-search{padding-left:10px;padding-right:10px}.poke-search-card img{width:84px}}
