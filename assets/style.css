@@ -228,8 +228,7 @@ body.menu-open{overflow:hidden}
 .poke-search-thumb{width:44px;height:61px;object-fit:cover;border-radius:5px;background:#262b3a;flex:none}
 .poke-search-title{font-size:19px;font-weight:700;margin-bottom:4px}
 .poke-search-meta{color:var(--dim);font-size:13px}
-.poke-search-links{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
-.poke-search-links a{color:#8ab8ff;font-weight:600}
+.poke-search-source{color:#8ab8ff;font-weight:600}
 .poke-search-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
 .poke-search-list li{display:flex;gap:10px;align-items:center}
 .poke-search-list a{color:var(--txt)}

@@ -186,8 +186,8 @@
   // PriceCharting-pris ur manual_index pricecharting-sektion
   // ([ungradedUsd, grade9Usd, psa10Usd, hämtdatum]), hämtat
   // server-side i workflowen. Saknas det (setet inte roterat in
-  // ännu eller promo utan konsol) sägs det ärligt — länken
-  // nedan går till produkten/sökningen.
+  // ännu eller promo utan konsol) sägs det ärligt — ordet
+  // PriceCharting är länken till produkten/sökningen.
   function pcLine(cand) {
     const pc = cache.pc;
     const p = pc && pc.prices ? pc.prices[cand.key] : null;
@@ -243,20 +243,14 @@
         <div>
           <div class="poke-search-title">${esc(cand.name)} ${esc(cand.label)}
             <span class="poke-search-meta">${esc(cand.setName)}</span></div>
-          <div>Cardmarket: ${basis.uncertain
+          <div><a class="poke-search-source" href="${esc(cmUrl)}">Cardmarket ↗</a>: ${basis.uncertain
             ? "⚠️ osäkert pris (trend/30d avviker >10×)"
             : valueSek != null
               ? `värde <strong>${kr(valueSek)}</strong>`
               : "inget pris i prisguiden"}
             <span class="poke-search-meta">trend ${cand.trendEur ?? "–"} € ·
             30d ${cand.avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
-          <div>PriceCharting: ${pcLine(cand)}</div>
-          <div class="poke-search-links">
-            <a href="${esc(cmUrl)}">Cardmarket ↗</a>
-            <a href="${esc(pcUrl)}">PriceCharting ↗</a>
-            <a href="https://www.tradera.com/search?q=${q}">Sök på Tradera ↗</a>
-            <a href="https://www.vinted.se/catalog?search_text=${q}">Sök på Vinted ↗</a>
-          </div>
+          <div><a class="poke-search-source" href="${esc(pcUrl)}">PriceCharting ↗</a>: ${pcLine(cand)}</div>
         </div></div>`;
     } else {
       html += `<p class="chat-note">Inget kort i Cardmarket-indexet matchade
@@ -264,11 +258,11 @@
         <a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}">Cardmarket-sökning ↗</a>
         eller <a href="https://www.pricecharting.com/search-products?q=${q}&type=prices">PriceCharting-sökning ↗</a>.</p>`;
     }
-    html += `<h3>Tradera — dagens avslut (${tHits.length})</h3>` +
+    html += `<h3><a class="poke-search-source" href="https://www.tradera.com/search?q=${q}">Tradera ↗</a> — dagens avslut (${tHits.length})</h3>` +
       (tHits.length ? `<ul class="poke-search-list">` +
         tHits.map(c => listingRow(c, "tradera")).join("") + `</ul>`
         : `<p class="chat-note">Inga annonser i dagens data.</p>`);
-    html += `<h3>Vinted — katalogen (${vHits.length})</h3>` +
+    html += `<h3><a class="poke-search-source" href="https://www.vinted.se/catalog?search_text=${q}">Vinted ↗</a> — katalogen (${vHits.length})</h3>` +
       (vHits.length ? `<ul class="poke-search-list">` +
         vHits.map(c => listingRow(c, "vinted")).join("") + `</ul>`
         : `<p class="chat-note">Inga annonser i katalogen just nu.</p>`);
