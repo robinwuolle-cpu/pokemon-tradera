@@ -155,3 +155,14 @@
 - price_basis_eur (fetch.py, speglad i app.js/vinted.js): nära-noll (<0,10 €) mot rimligt andra värde ignoreras som trasigt (Robins Rayquaza EX 60/108 trend 0,02/30d 103,68 behåller värde/maxbud 821); två rimliga värden >10× isär = osäkert pris, diff/maxbud döljs med ⚠️-rad. Gäller Tradera+Vinted, manuell matchning och befintlig data vid omladdning.
 - Manuellt matchade kort: PriceCharting-länken söker manuellt namn+nummer, inte rubrikens nummer eller lagrad direktlänk.
 - Cache-bust 20261218avvikelse, SW v25. Matchningstester gröna inkl. Rayquaza-exemplet, node --check grön.
+
+## 2026-12-18 – Muse: buggfixpaket (Robins "fixa alla")
+- Vinted: testet för säljarbild-fallbacken uppdaterat (`sellerImage: None` i förväntan) — workflowen föll på teststeget sedan igår kväll och datan frös ~10 timmar; hämtningen körs igen efter push.
+- Tradera-cron flyttad till udda minuter `7,37 * * * *` (GitHub tappade/försenade :00/:30-scheman timmar) + åldersvarning på Tradera-sidan när datan är >2 timmar gammal.
+- Manuellt matchade kort: priset uppdateras från färskt `manual_index.json` vid varje datahämtning (Tradera + Vinted) i stället för fryst localStorage-pris.
+- Vinted-sidan hämtar ny data var 5:e minut medan den är öppen (som Tradera); favoritnotiser triggas utan omladdning.
+- Chatt/viska: viskningsfrågan har tak 1000 dokument; firestore.rules kräver nu `ts == request.time` (serverTimestamp, ingen framtida tid) och att namn = Google-kontots token-namn (ingen skriver under annans namn). Reglerna måste publiceras om i Firebase-konsolen för att gälla live.
+- Utländska tryck: FOREIGN_RE täcker nu även tyska/franska/spanska/italienska/portugisiska/nederländska (engelskt namn+nummer får inte längre exakt engelskt Cardmarket-pris).
+- Misslyckad 5-minutersuppdatering behåller listan/scrollen och varnar i statusraden i stället för att ersätta allt med felmeddelande (Tradera + Vinted).
+- Scroll-pilen neråt laddar nästa 60 kort ("Visa fler") och scrollar till nya botten; upprepade tryck vandrar genom hela listan.
+- Cache-bust `?v=20261218buggfix`, service worker-cache v26.

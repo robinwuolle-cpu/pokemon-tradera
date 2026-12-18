@@ -53,7 +53,7 @@ class VintedTest(unittest.TestCase):
         """
         self.assertEqual(v.extract_listings(html), [
             {"id":"123", "title":"Charizard 4/102", "url":"https://www.vinted.se/items/123-charizard",
-             "price":150.0,"currency":"SEK"}])
+             "price":150.0,"currency":"SEK","sellerImage":None}])
 
     def test_generic_brand_and_image_alt(self):
         html = """

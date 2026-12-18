@@ -92,7 +92,10 @@ VARIANT_RE = re.compile(r"\b(1st edition|first edition|1:a upplagan|"
                         r"pre-release|pokeball|masterball|cosmos|galaxy)\b", re.I)
 REPRINT_RE = re.compile(r"\b(classic collection|celebrations|30th)\b", re.I)
 FOREIGN_RE = re.compile(r"\b(japanese|japansk\w*|chinese|kinesisk\w*|"
-                        r"korean|koreansk\w*)\b", re.I)
+                        r"korean|koreansk\w*|german|tysk\w*|deutsch|"
+                        r"french|fransk\w*|fran[cç]ais|spanish|spansk\w*|"
+                        r"italian|italiensk\w*|portuguese|portugisisk\w*|"
+                        r"dutch|nederl[äa]ndsk\w*)\b", re.I)
 
 
 def load_setdb():

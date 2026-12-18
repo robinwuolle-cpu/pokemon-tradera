@@ -95,6 +95,30 @@ function applyManual(c){
   c.maxBidExclShipping = !!(c.maxBidSek && c.shippingSek == null);
   return c;
 }
+// Manuellt matchat pris frös vid matchningstillfället (localStorage).
+// Hämta färskt manual_index vid varje datahämtning och uppdatera de
+// sparade priserna, så maxbudet inte åldras tyst.
+async function refreshManualPrices(){
+  if (!Object.keys(manualMatches).length) return;
+  try {
+    const r = await fetch("data/manual_index.json", {cache:"no-store"});
+    if (!r.ok) return;
+    const idx = (await r.json()).cards || {};
+    let changed = false;
+    for (const m of Object.values(manualMatches)) {
+      if (!m || !m.setId) continue;
+      const lid = String(m.label || "").split("/")[0];
+      const e = idx[`${m.setId}|${lidKey(lid)}`];
+      if (!e) continue;
+      const [name, setName, label, idProduct, trendEur, avg30Eur,
+             trendHoloEur, avg30HoloEur, cardImage, cardImageStandard] = e;
+      Object.assign(m, {name, setName, label, idProduct, trendEur, avg30Eur,
+        trendHoloEur, avg30HoloEur, cardImage, cardImageStandard});
+      changed = true;
+    }
+    if (changed) saveManual();
+  } catch {}
+}
 function applyAllManual(){
   for (const c of cards) applyManual(c);
   for (const c of Object.values(markedCards)) if (c) applyManual(c);
@@ -1068,8 +1092,15 @@ document.querySelectorAll("[data-view]").forEach(b =>
 
 let tickerStarted = false;
 function loadData(){
-return fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{
+return fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(async d=>{
+  await refreshManualPrices();
   cards = d.cards || [];
+  // Åldersvarning: GitHubs schema kan tappas/försenas timmar; bud och
+  // maxbud ska inte se färska ut när datan är gammal.
+  const ageMs = d.generatedAt ? Date.now() - new Date(d.generatedAt).getTime() : 0;
+  $("status").textContent = ageMs > 2*60*60*1000
+    ? `⚠️ Datan är ${Math.floor(ageMs/3600000)} timmar gammal (uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}) — bud/maxbud kan vara inaktuella.`
+    : "";
   finalPrices = d.finalPrices || {};
   eurSek = Number(d.eurSek) || eurSek;
   applyAllManual();
@@ -1131,7 +1162,15 @@ return fetch("data/today.json", {cache:"no-store"}).then(r=>{ if(!r.ok) throw ne
     if (badge) badge.hidden = !soon;
    }
   }, 1000);
-}).catch(e=>{ $("grid").innerHTML = `<div class="empty">Kunde inte ladda data/today.json (${esc(e.message)}) — ladda om sidan.</div>`; });
+}).catch(e=>{
+  // Misslyckad 5-minutersuppdatering får inte radera listan/scrollen:
+  // behåll gamla datan och varna diskret i statusraden.
+  if (cards.length) {
+    $("status").textContent = "⚠️ Kunde inte hämta ny data (" + e.message + ") — visar tidigare hämtade annonser.";
+    return;
+  }
+  $("grid").innerHTML = `<div class="empty">Kunde inte ladda data/today.json (${esc(e.message)}) — ladda om sidan.</div>`;
+});
 }
 // Synklänk (#sync=...): importera direkt och rensa hash så koden
 // inte ligger kvar i adressfältet/historiken.

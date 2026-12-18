@@ -105,16 +105,17 @@ html:not(.auth-pending) #authGate{display:none}
   </div>
 </header>
 <div id="favNotice" class="fav-notice" hidden></div>
+<div id="status" class="vinted-status" role="status"></div>
 <main id="grid"></main>
-<script src="assets/pricecharting.js?v=20261218avvikelse"></script>
-<script src="assets/app.js?v=20261218avvikelse"></script>
-<script src="assets/scroll-arrows.js?v=20261217scroll"></script>
+<script src="assets/pricecharting.js?v=20261218buggfix"></script>
+<script src="assets/app.js?v=20261218buggfix"></script>
+<script src="assets/scroll-arrows.js?v=20261218buggfix"></script>
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261218avvikelse").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261218buggfix").catch(() => {});
 </script>
 <script src="assets/firebase-config.js?v=20261217loginfix"></script>
-<script type="module" src="assets/auth-chat.js?v=20261218scroll"></script>
+<script type="module" src="assets/auth-chat.js?v=20261218buggfix"></script>
 </body>
 </html>

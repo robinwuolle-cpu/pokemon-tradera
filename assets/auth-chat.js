@@ -200,10 +200,10 @@ function subscribeMessages() {
     // ett sammansatt Firestore-index som inte finns i projektet, så
     // frågan skulle nekas (failed-precondition) första gången någon
     // öppnar viska-fliken. Sortera i klienten i stället (volymen är
-    // liten) och visa de senaste 200 i paret.
+    // liten; tak 1000 dokument per fråga) och visa senaste 200 i paret.
     unsubs.push(onSnapshot(
       query(collection(db, "whispers"),
-        where("participants", "array-contains", user.uid)),
+        where("participants", "array-contains", user.uid), limit(1000)),
       snap => renderMessages(snap.docs.map(d => d.data())
         .filter(m => (m.fromUid === user.uid && m.toUid === whisperTo.uid) ||
                      (m.fromUid === whisperTo.uid && m.toUid === user.uid))

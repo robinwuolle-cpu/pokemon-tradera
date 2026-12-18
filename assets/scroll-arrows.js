@@ -95,7 +95,15 @@
     window.setTimeout(function () { jumping = false; render(); }, 3000);
   }
 
-  downBtn.addEventListener("click", function () { jump(true); });
+  downBtn.addEventListener("click", function () {
+    // Listan visar 60 åt gången: botten av visade kort är "Visa fler"-
+    // knappen, inte slutet av alla annonser. Ett tryck laddar nästa
+    // 60 och scrollar till nya botten; upprepade tryck vandrar ner
+    // genom hela listan utan att rendera tusentals kort på en gång.
+    var more = document.getElementById("more");
+    if (more) more.click();
+    jump(true);
+  });
   upBtn.addEventListener("click", function () { jump(false); });
 
   render();

@@ -81,6 +81,26 @@
     if(m.cardImage){c.cardImage=m.cardImage;c.cardImageStandard=!!m.cardImageStandard;c.cardImageFallback=null;}
     return c;
   }
+  // Manuellt matchat pris: uppdatera från färskt manual_index vid
+  // varje hämtning i stället för fryst localStorage-pris.
+  async function refreshManualPrices(){
+    if(!Object.keys(manualMatches).length) return;
+    try{
+      const r=await fetch("data/manual_index.json",{cache:"no-store"});
+      if(!r.ok) return;
+      const idx=(await r.json()).cards||{}; let changed=false;
+      for(const m of Object.values(manualMatches)){
+        if(!m||!m.setId) continue;
+        const lid=String(m.label||"").split("/")[0];
+        const e=idx[`${m.setId}|${lidKey(lid)}`]; if(!e) continue;
+        const [name,setName,label,idProduct,trendEur,avg30Eur,
+               trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=e;
+        Object.assign(m,{name,setName,label,idProduct,trendEur,avg30Eur,
+          trendHoloEur,avg30HoloEur,cardImage,cardImageStandard});
+        changed=true;}
+      if(changed) save(MANUAL_KEY,manualMatches);
+    }catch{}
+  }
   function visibleCards(){
     const alive=new Set(cards.map(cardKey)), extra=[], seen=new Set();
     for(const c of Object.values(markedCards))
@@ -432,8 +452,10 @@
     render();}));
   for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition"])
     $(id).addEventListener("input",()=>{shown=PAGE;render();});
-  fetch("data/vinted.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
-  .then(d=>{
+  function loadVinted(){
+  return fetch("data/vinted.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+  .then(async d=>{
+    await refreshManualPrices();
     eurSek=Number(d.eurSek)||eurSek;
     cards=Array.isArray(d.cards)?d.cards.filter(c=>c&&typeof c.title==="string"&&Number.isFinite(c.currentPriceSek)&&safeUrl(c.url,vintedHosts)):[];
     for(const c of cards)applyManual(c);
@@ -466,5 +488,13 @@
     if(d.status==="partial"&&d.generatedAt&&Date.now()-new Date(d.generatedAt).getTime()>2*60*60*1000)
       $("status").textContent+=" Annonserna är äldre än två timmar.";
     render();
-  }).catch(()=>{$("status").textContent="Vinted-data kunde inte laddas. Försök ladda om sidan eller öppna Vinted direkt.";render();});
+  }).catch(()=>{
+    // Misslyckad uppdatering behåller listan/scrollen, varnar diskret.
+    if(cards.length){$("status").textContent="⚠️ Kunde inte hämta ny Vinted-data — visar tidigare hämtade annonser.";return;}
+    $("status").textContent="Vinted-data kunde inte laddas. Försök ladda om sidan eller öppna Vinted direkt.";render();});
+  }
+  loadVinted();
+  // Färsk data var 5:e minut medan sidan är öppen (som Tradera):
+  // favoritnotiser/priser uppdateras utan omladdning.
+  setInterval(loadVinted,5*60*1000);
 })();

@@ -415,3 +415,14 @@ check("rayquaza maxbud 821",
       normal == 1176 or normal == 1175, normal)
 check("rayquaza maxbud exakt",
       fetch.max_bid(1175, 49) == 821, fetch.max_bid(1175, 49))
+
+# 25. Utländska tryck: tyska/franska m.fl. får inte exakt engelskt pris.
+check("foreign tyska/franska",
+      bool(fetch.FOREIGN_RE.search("Charizard 4/102 Base Set german"))
+      and bool(fetch.FOREIGN_RE.search("Dracaufeu 4/102 français"))
+      and bool(fetch.FOREIGN_RE.search("Charizard 4/102 tyskt kort"))
+      and bool(fetch.FOREIGN_RE.search("Charizard 4/102 fransk version"))
+      and not fetch.FOREIGN_RE.search("Charizard 4/102 Base Set holo"))
+c = one("Charizard 4/102 Base Set german", bid=3000)
+check("foreign german osäker", c["cardmarket"]["confidence"] != "exact"
+      or not c.get("normalPriceSek"), c["cardmarket"])
