@@ -95,7 +95,7 @@
       }
       out.push({key, setId: key.split("|")[0], name, setName, label,
         idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
-        cardImage, score});
+        cardImage, cardImageStandard: !!e[9], score});
     }
     return out.sort((a, b) => b.score - a.score ||
       (b.avg30Eur || 0) - (a.avg30Eur || 0)).slice(0, 12);
@@ -133,6 +133,38 @@
     }).slice(0, 20);
   }
 
+  // Kortbild med reservkedja: TCGdex saknar bild för vissa set
+  // (t.ex. McDonald's — URL:en ger 404 och bilden försvann tyst).
+  // Då provas samma kort hos pokemontcg.io, sedan annonsens
+  // thumbnail/säljarfoto, sist en platshållare i samma storlek.
+  function altCardImage(cand) {
+    const m = /^https:\/\/assets\.tcgdex\.net\/en\/[^/]+\/([^/]+)\/([^/]+)\/high\.webp$/
+      .exec(cand.cardImage || "");
+    if (!m || cand.cardImageStandard) return null;
+    let set = decodeURIComponent(m[1]), num = decodeURIComponent(m[2]);
+    const mc = /^20(\d\d)/.exec(set);
+    if (mc) set = "mcd" + mc[1];
+    else if (/^(30|tk-|jumbo|fut|mee$|mfb$|sp$|wp$|xya$|cel25cc$|rc$|sv10\.5)/.test(set))
+      return null;
+    else {
+      const special = {"swsh10.5": "pgo", "swsh4.5sv": "swsh45sv"};
+      set = special[set] || set.replace(/\.5/g, "pt5")
+        .replace(/^(sv|me)0(\d)/, "$1$2");
+    }
+    if (/^\d+$/.test(num)) num = String(parseInt(num, 10));
+    return `https://images.pokemontcg.io/${set}/${num}_hires.png`;
+  }
+  function cardImgHtml(cand, hits) {
+    const srcs = [cand.cardImage, altCardImage(cand),
+      ...hits.map(c => c.thumbnail || c.sellerImage)]
+      .filter((v, i, a) => v && a.indexOf(v) === i);
+    if (!srcs.length)
+      return `<div class="poke-search-noimg" aria-hidden="true">🃏</div>`;
+    return `<img class="poke-search-img" src="${esc(srcs[0])}"
+      data-srcs="${esc(JSON.stringify(srcs.slice(1)))}"
+      alt="${esc(cand.name)} ${esc(cand.label)}" loading="lazy">`;
+  }
+
   function listingRow(c, source) {
     const price = source === "vinted"
       ? (c.buyerTotalPriceSek ?? c.currentPriceSek) : c.currentPriceSek;
@@ -142,10 +174,13 @@
     const bids = c.bidCount != null ? ` · ${c.bidCount} bud` : "";
     const ship = c.shippingSek != null ? ` · frakt ${kr(c.shippingSek)}`
       : source === "vinted" ? " · frakt okänd" : "";
-    return `<li><a href="${esc(c.url)}">${esc(c.title)}</a>
+    const thumb = c.thumbnail || c.sellerImage || c.cardImage;
+    return `<li>${thumb ? `<img class="poke-search-thumb" src="${esc(thumb)}"
+      alt="" loading="lazy" onerror="this.remove()">` : ""}
+      <span><a href="${esc(c.url)}">${esc(c.title)}</a>
       <span class="poke-search-meta">${source === "vinted" ? "pris" : "bud"}
       <strong>${kr(price)}</strong>${bids}${end}${ship}${
-      c.seller ? ` · ${esc(c.seller)}` : ""}</span></li>`;
+      c.seller ? ` · ${esc(c.seller)}` : ""}</span></span></li>`;
   }
 
   // PriceCharting-pris ur manual_index pricecharting-sektion
@@ -204,7 +239,7 @@
       const cmUrl = window.cardmarketUrl ? window.cardmarketUrl(cmCard)
         : "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" + q;
       html += `<div class="poke-search-card">
-        ${cand.cardImage ? `<img src="${esc(cand.cardImage)}" alt="${esc(cand.name)}" loading="lazy" onerror="this.remove()">` : ""}
+        ${cardImgHtml(cand, [...tHits, ...vHits])}
         <div>
           <div class="poke-search-title">${esc(cand.name)} ${esc(cand.label)}
             <span class="poke-search-meta">${esc(cand.setName)}</span></div>
@@ -241,6 +276,19 @@
     resultsEl.hidden = false;
     resultsEl.querySelector("#pokeSearchClose").addEventListener("click", () => {
       resultsEl.hidden = true;
+    });
+    const mainImg = resultsEl.querySelector(".poke-search-img");
+    if (mainImg) mainImg.addEventListener("error", () => {
+      let rest = [];
+      try { rest = JSON.parse(mainImg.dataset.srcs || "[]"); } catch {}
+      if (rest.length) {
+        mainImg.dataset.srcs = JSON.stringify(rest.slice(1));
+        mainImg.src = rest[0];
+      } else {
+        const ph = document.createElement("div");
+        ph.className = "poke-search-noimg"; ph.textContent = "🃏";
+        mainImg.replaceWith(ph);
+      }
     });
     resultsEl.querySelectorAll("[data-cand]").forEach(b =>
       b.addEventListener("click", () => {
