@@ -557,6 +557,33 @@ def pc_name(name):
     return re.sub(r"\s+", " ", s).strip()
 
 
+# Variant som rubriken/namnet självt påstår. PriceChartings
+# sökfilter exclude-variants=true döljer ALLA variantprodukter
+# ([1st Edition], [Reverse Holo], [Gold Star] m.fl.), så det får
+# bara sättas när annonsen INTE är en variant: Robin vill slippa
+# 1st edition/reverse-alternativen när rubriken inte säger det,
+# men en Gold Star/shadowless/stamped-annons ska hitta sin
+# variantprodukt. Vanlig "holo" blockerar inte (holo är oftast
+# basprodukten, Robins Beautifly/Shining Charizard), och
+# "unlimited" betyder uttryckligen inte 1st edition.
+PC_VARIANT_RE = re.compile(
+    r"\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo|"
+    r"non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo|"
+    r"1st edition|first edition|1:a upplagan|första upplagan|"
+    r"shadowless|stamped|staff|prerelease|pre-release|"
+    r"gold\s*star|prism\s*star|poke\s*ball|pokeball|"
+    r"master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|"
+    r"confetti|crosshatch|mirror\s*holo|winner|championship)\b"
+    r"|[☆★✦✧⭐◇♢◆♦]", re.I)
+
+
+def pc_exclude_variants(title, query):
+    """True om PriceCharting-sökningen ska dölja varianter: varken
+    rubriken eller sökfrågan (identifierat namn, t.ex. Gold Star
+    ur ☆) påstår någon variant."""
+    return not PC_VARIANT_RE.search(f"{title or ''} {query or ''}")
+
+
 def pricecharting_url(title, db=None):
     r = resolve_card(title, db) if db else None
     if r and r["set"]["id"] == "ecard2" and lid_key(r["localId"]) == "40":
@@ -564,8 +591,12 @@ def pricecharting_url(title, db=None):
         return "https://www.pricecharting.com/game/pokemon-aquapolis/" + slug
     if r and (r["set"]["id"], lid_key(r["localId"])) in CM_STANDARD_HOLO and r["method"] != "set+name" and not (REVERSE_RE.search(title) or NON_HOLO_RE.search(title) or VARIANT_RE.search(title) or FOREIGN_RE.search(title)):
         return "https://www.pricecharting.com/game/pokemon-30th-celebration/pikachu-ex-" + lid_key(r["localId"])
-    return "https://www.pricecharting.com/search-products?" + urllib.parse.urlencode(
-        {"q": pricecharting_query(title, db, r), "type": "prices"})
+    q = pricecharting_query(title, db, r)
+    params = {"q": q, "type": "prices"}
+    if pc_exclude_variants(title, q):
+        params["exclude-variants"] = "true"
+    return ("https://www.pricecharting.com/search-products?"
+            + urllib.parse.urlencode(params))
 
 
 def pricecharting_query(title, db=None, r=None):

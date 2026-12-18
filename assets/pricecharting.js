@@ -38,6 +38,14 @@ function pcName(name) {
     .replace(/\b(Gold Star|Prism Star)(?:\s+\1\b)+/gi, "$1");
   return s.replace(/\s+/g, " ").trim();
 }
+// Sökfiltret exclude-variants=true döljer ALLA variantprodukter
+// ([1st Edition], [Reverse Holo], [Gold Star] m.fl.), så det
+// sätts bara när varken rubriken eller sökfrågan (identifierat
+// namn, t.ex. Gold Star ur ☆) påstår en variant. Robin vill
+// slippa 1st edition/reverse-alternativen när rubriken inte
+// säger det. Vanlig "holo" blockerar inte (basprodukt), inte
+// heller "unlimited". Speglar pc_exclude_variants i fetch.py.
+const PC_VARIANT_RE = /\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|staff|prerelease|pre-release|gold\s*star|prism\s*star|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship)\b|[☆★✦✧⭐◇♢◆♦]/i;
 window.priceChartingUrl = function (c) {
   const stored = c && c.priceChartingUrl;
   if (stored && stored.includes("/game/")) return stored;
@@ -73,7 +81,8 @@ window.priceChartingUrl = function (c) {
       !/prism star/i.test(base)) extra.push("Prism Star");
   const q = [base].concat(extra).join(" ");
   return "https://www.pricecharting.com/search-products?q=" +
-    encodeURIComponent(q).replace(/%20/g, "+") + "&type=prices";
+    encodeURIComponent(q).replace(/%20/g, "+") + "&type=prices" +
+    (PC_VARIANT_RE.test(title + " " + q) ? "" : "&exclude-variants=true");
 };
 
 // Cardmarket-länk bredvid PriceCharting: matchad produkt direkt

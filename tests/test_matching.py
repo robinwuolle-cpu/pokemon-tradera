@@ -338,6 +338,37 @@ check("pc prism rubrik", fetch.pricecharting_query(
 check("pc name kön/delta", fetch.pc_name("Nidoran♂ δ") == "Nidoran M"
       and fetch.pc_name("Nidoran ♀") == "Nidoran F"
       and fetch.pc_name("Pikachu δ") == "Pikachu")
+# Robin: säger rubriken inte 1st edition/reverse holo ska de
+# alternativen uteslutas. PriceChartings sökfilter
+# exclude-variants=true döljer alla variantprodukter, så det
+# sätts bara när annonsen inte självt är en variant.
+check("pc exclude shining",
+      "exclude-variants=true" in fetch.pricecharting_url(
+          "Shining Charizard 107/105 Holo Neo Destiny Pokemonkort", DB))
+check("pc exclude beautifly holo",
+      "exclude-variants=true" in fetch.pricecharting_url(
+          "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB))
+check("pc exclude unlimited",
+      "exclude-variants=true" in fetch.pricecharting_url(
+          "Charizard 4/102 Base Set unlimited holo", DB))
+check("pc ingen exclude reverse",
+      "exclude-variants" not in fetch.pricecharting_url(
+          "Eevee 133/203 Evolving Skies reverse holo", DB))
+check("pc ingen exclude 1st",
+      "exclude-variants" not in fetch.pricecharting_url(
+          "Shining Charizard 107/105 1st edition Neo Destiny", DB))
+check("pc ingen exclude shadowless/non-holo",
+      "exclude-variants" not in fetch.pricecharting_url(
+          "Charizard 4/102 shadowless", DB)
+      and "exclude-variants" not in fetch.pricecharting_url(
+          "Blastoise 2/102 non-holo", DB))
+check("pc ingen exclude gold/prism",
+      "exclude-variants" not in fetch.pricecharting_url(
+          "Mew Gold Star 101/101 Dragon Frontiers", DB)
+      and "exclude-variants" not in fetch.pricecharting_url(
+          "Mew 101/101 Dragon Frontiers", DB)
+      and "exclude-variants" not in fetch.pricecharting_url(
+          "Arceus ◇ 96/131 Forbidden Light", DB))
 check("pc name övriga symboler",
       fetch.pc_name("Flabébé") == "Flabebe"
       and fetch.pc_name("Poké Ball") == "Poke Ball"
