@@ -473,11 +473,16 @@ check("pc vinted parentesnummer",
           "75.06 kr", DB))
 
 # 23. Cardmarket-länk: matchad produkt direkt via idProduct.
-check("cm url helper", fetch.cardmarket_product_url(123456)
-      == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=123456")
+check("cm url helper engelska", fetch.cardmarket_product_url(123456)
+      == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=123456&language=1")
+check("cm english url", fetch.cardmarket_english_url(
+      "https://www.cardmarket.com/en/Pokemon/Products/Singles/X/Y")
+      .endswith("?language=1")
+      and fetch.cardmarket_english_url("https://x/?language=3")
+      == "https://x/?language=3")
 c = one("Charizard 4/102 Base Set holo", bid=3000)
 check("cm url in match", c["cardmarket"].get("cardmarketUrl")
-      == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=1",
+      == "https://www.cardmarket.com/en/Pokemon/Products?idProduct=1&language=1",
       c["cardmarket"])
 
 # 24. Avvikelsekontroll trend/30-dagars.

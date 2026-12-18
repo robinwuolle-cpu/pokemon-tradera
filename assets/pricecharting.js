@@ -218,14 +218,22 @@ window.priceChartingUrl = function (c) {
 // (/en/Pokemon/Products/Search?searchString=...). Räknas i klienten
 // så befintlig data får länken direkt; fetch.py sätter samma
 // cardmarketUrl i ny data vid exakt produktmatchning.
+// language=1 = Cardmarkets språkfilter för engelska kort, så
+// engelska erbjudanden prioriteras på produkt- och söksidan.
+function cmEnglish(url) {
+  if (!url || url.includes("language=")) return url;
+  return url + (url.includes("?") ? "&" : "?") + "language=1";
+}
+window.cardmarketEnglishUrl = cmEnglish;
 window.cardmarketUrl = function (c) {
   const cm = c && c.cardmarket;
   if (cm && typeof cm.cardmarketUrl === "string" &&
       cm.cardmarketUrl.startsWith("https://www.cardmarket.com/"))
-    return cm.cardmarketUrl;
+    return cmEnglish(cm.cardmarketUrl);
   if (cm && Number.isInteger(cm.idProduct) && cm.idProduct > 0)
-    return "https://www.cardmarket.com/en/Pokemon/Products?idProduct=" +
-      cm.idProduct;
+    return cmEnglish(
+      "https://www.cardmarket.com/en/Pokemon/Products?idProduct=" +
+      cm.idProduct);
   const title = (c && c.title) || "";
   const frac = title.match(/\b\d{1,3}\/\d{1,3}\b/);
   let q = null;
@@ -243,6 +251,7 @@ window.cardmarketUrl = function (c) {
         .replace(/\s+/g, " ").trim().slice(0, 80);
     }
   }
-  return "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" +
-    encodeURIComponent(q || "Pokemon");
+  return cmEnglish(
+    "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" +
+    encodeURIComponent(q || "Pokemon"));
 };

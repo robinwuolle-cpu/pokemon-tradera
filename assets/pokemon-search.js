@@ -237,7 +237,7 @@
       const pcUrl = window.priceChartingUrl ? window.priceChartingUrl(cmCard)
         : "https://www.pricecharting.com/search-products?q=" + q + "&type=prices";
       const cmUrl = window.cardmarketUrl ? window.cardmarketUrl(cmCard)
-        : "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" + q;
+        : "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" + q + "&language=1";
       html += `<div class="poke-search-card">
         ${cardImgHtml(cand, [...tHits, ...vHits])}
         <div>
@@ -255,7 +255,7 @@
     } else {
       html += `<p class="chat-note">Inget kort i Cardmarket-indexet matchade
         namn+nummer. Annonser nedan matchar rubriken; prova annars
-        <a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}">Cardmarket-sökning ↗</a>
+        <a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}&language=1">Cardmarket-sökning ↗</a>
         eller <a href="https://www.pricecharting.com/search-products?q=${q}&type=prices">PriceCharting-sökning ↗</a>.</p>`;
     }
     html += `<h3><a class="poke-search-source" href="https://www.tradera.com/search?q=${q}">Tradera ↗</a> — dagens avslut (${tHits.length})</h3>` +

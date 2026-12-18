@@ -571,7 +571,7 @@ def match_by_number(title, cm, db):
             match["candidateProductIds"] = [p["idProduct"] for p in prods]
             match["verifiedPriceAvailable"] = bool(price.get(override[0]))
             return match
-        match.update({"productMatch": "verified-id", "cardmarketUrl": override[1]})
+        match.update({"productMatch": "verified-id", "cardmarketUrl": cardmarket_english_url(override[1])})
     elif len(prods) == 1 and len(same) == 1:
         prod = prods[0]
         match["productMatch"] = "unique"
@@ -631,7 +631,7 @@ def match_by_number(title, cm, db):
         "idProduct": prod["idProduct"], "candidates": len(prods),
         # Direktlänk till matchade produkten (verifierad URL vinner);
         # klienten bygger annars samma länk ur idProduct/sökning.
-        "cardmarketUrl": match.get("cardmarketUrl")
+        "cardmarketUrl": cardmarket_english_url(match.get("cardmarketUrl"))
         or cardmarket_product_url(prod["idProduct"]),
         "confidence": "exact" if exact else "uncertain",
         "finish": "reverse holo" if reverse else "holo" if native_holo else "standardtryck",
@@ -641,10 +641,19 @@ def match_by_number(title, cm, db):
     return match
 
 
+def cardmarket_english_url(url):
+    """Prioritera engelska kort: language=1 är Cardmarkets
+    språkfilter för engelska erbjudanden."""
+    if not url or "language=" in url:
+        return url
+    return url + ("&" if "?" in url else "?") + "language=1"
+
+
 def cardmarket_product_url(id_product):
     """Cardmarkets produkt-redirect för ett idProduct."""
-    return ("https://www.cardmarket.com/en/Pokemon/Products"
-            f"?idProduct={int(id_product)}")
+    return cardmarket_english_url(
+        "https://www.cardmarket.com/en/Pokemon/Products"
+        f"?idProduct={int(id_product)}")
 
 
 def https_url(url):
