@@ -505,7 +505,9 @@
           (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+`</div>`:"";
       const profit=potentialProfitSek(c);
       const nowPrice=tot??c.currentPriceSek;
-      const underMax=mp&&nowPrice!=null&&nowPrice<=mp;
+      // Under/över maxpris avgörs mot total inkl. avgift; okänd
+      // total = neutralt, aldrig "under" på annonspriset ensamt.
+      const underMax=mp&&tot!=null&&nowPrice<=mp;
       const quickLine=`<div class="quick">`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
         (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`+
@@ -513,7 +515,7 @@
         (cond&&show?`<small>standard ${kr(c.normalPriceSek)}</small>`:"")+
         (diff?`<small>${diff} mot värde</small>`:"")+`</div>`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${mp?kr(mp):"–"}</strong>`+
-        (mp?`<small>${underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
+        (mp?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
         `<div><span>Potentiell vinst</span><strong>${mp?kr(profit):"–"}</strong><small>före frakt</small></div></div>`+
         (mp?`<div class="small">Maxpris = ${cond?"skickpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
            :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);

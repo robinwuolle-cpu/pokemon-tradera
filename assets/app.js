@@ -403,6 +403,10 @@ function effectivePriceSek(c){
 }
 function effectiveDiffPct(c){
   const price = effectivePriceSek(c);
+  // Vinted: maxpris/diff gäller total inkl. köparskydd. Är totalen
+  // okänd är annonspriset inte jämförbart — ingen diff (som på
+  // Vinted-sidan), annars ser kortet billigare ut än det är.
+  if (isVinted(c) && c.buyerTotalPriceSek == null) return null;
   if (!price || c.currentPriceSek == null) return c.diffPct ?? null;
   return Math.round((c.currentPriceSek / price - 1) * 100);
 }
@@ -586,7 +590,8 @@ function checkPriceAlarms(){
   for (const c of cards) {
     if (isEndedCard(c) || !isFavorite(c)) continue;
     const mb = maxBidFor(c);
-    if (mb && c.currentPriceSek != null && c.currentPriceSek <= mb.mb)
+    if (mb && c.currentPriceSek != null && c.currentPriceSek <= mb.mb &&
+        !(isVinted(c) && c.buyerTotalPriceSek == null))
       notifyOnce("alarm:" + (isVinted(c) ? "vinted:" : "") + rawCardKey(c),
         "🔔 Prislarm under maxbud",
         `${c.title}${MIX ? " (" + SOURCE_LABEL[c.source || "tradera"] + ")" : ""} — pris ${kr(c.currentPriceSek)}, maxbud ${kr(mb.mb)}` +
@@ -619,6 +624,9 @@ function isNewDeal(c){
   if (isEndedCard(c) || markOf(c) === "uninterested") return false;
   if (!verifiedComparison(c)) return false;
   const value = effectivePriceSek(c);
+  // Vinted utan känd total inkl. avgift: annonspriset ensamt får
+  // inte trigga fyndnotis (samma regel som Vinted-sidan).
+  if (isVinted(c) && c.buyerTotalPriceSek == null) return false;
   const price = c.currentPriceSek;
   if (!value || value < NEW_DEAL_MIN_VALUE_SEK) return false;
   if (price == null || price > value * NEW_DEAL_MAX_RATIO) return false;
@@ -1229,7 +1237,11 @@ function render(keepKey){
     // Grönt = budet under maxbudet, rött = redan över.
     const nowPrice = isEnded && final != null ? final : c.currentPriceSek;
     const nowBids = isEnded && final != null ? finalBids : c.bidCount;
-    const underMax = mb && nowPrice != null && nowPrice <= mb;
+    // Vinted: under/över maxpris kan bara avgöras mot total inkl.
+    // avgift; okänd total = neutralt, aldrig "under maxpriset" på
+    // annonspriset ensamt.
+    const priceComparable = !isVinted(c) || c.buyerTotalPriceSek != null;
+    const underMax = mb && priceComparable && nowPrice != null && nowPrice <= mb;
     const noMaxReason = showPrice && c.shippingSek != null
       ? "frakten äter 35% marginal"
       : c.kind === "graded" ? "graderat — jämförs ej mot löst pris"
@@ -1250,7 +1262,7 @@ function render(keepKey){
         (diff ? `<small>${diff} mot värde</small>` : "") + `</div>` +
       `<div class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
         `<strong>${mb ? kr(mb) : "–"}</strong>` +
-        (mb && !isEnded ? `<small>${underMax ? (isVinted(c) ? "priset under maxpriset ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : "budet redan över ✕")}</small>`
+        (mb && !isEnded ? `<small>${!priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : "budet redan över ✕")}</small>`
           : mb && isEnded && final != null
             ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>` : "") +
         `</div>` +

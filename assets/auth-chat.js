@@ -1,4 +1,4 @@
-// Google-inloggning + chatt (allmän + viska) för PokéTradera.
+// Google-inloggning + chatt (allmän + PM) för PokéTradera.
 // Eget Firebase-projekt, samma mönster som Mörkervalv (Firebase Auth +
 // Firestore) men helt separat projekt/data.
 //
@@ -15,16 +15,28 @@
 // fungerar som förut.
 //
 // Firestore:
-//   users/{uid}        {name, photo, lastSeen}
+//   users/{uid}        {name, photo, lastSeen}  presence: lastSeen
+//                      uppdateras var 60:e sekund medan sidan är
+//                      öppen; online = lastSeen inom 2,5 minuter.
 //   chatMessages/{id}  {uid, name, text, ts}              allmän chatt
 //   whispers/{id}      {fromUid, fromName, toUid, toName,
 //                       participants:[fromUid,toUid], text, ts}
+//                      PM (samlingsnamnet whispers behålls så gamla
+//                      PM och publicerade regler fortsätter gälla).
 // Säkerheten ligger i firestore.rules (bara inloggade, bara egna
-// meddelanden, viskningar bara mellan deltagarna).
+// meddelanden, PM bara mellan deltagarna).
+// Olästa PM: lässtatus sparas per enhet i localStorage (reglerna
+// tillåter ingen update på PM, så ingen server-lässtatus); 💬-
+// ikonen får rött utropstecken så länge olästa PM finns. PM-
+// prenumerationen lever även när panelen är stängd, annars syns
+// aldrig badgen förrän man öppnar chatten.
 
 const cfg = window.POKETRADERA_FIREBASE_CONFIG || null;
 const FIREBASE_VERSION = "10.14.1";
 const CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
+const ONLINE_MS = 150 * 1000;       // lastSeen inom 2,5 min = online
+const HEARTBEAT_MS = 60 * 1000;
+const PM_READ_KEY = "poketradera-pm-read-v1";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -32,13 +44,22 @@ const fmtTime = ts => {
   const d = ts && ts.toDate ? ts.toDate() : null;
   return d ? d.toLocaleTimeString("sv-SE", {hour:"2-digit", minute:"2-digit"}) : "";
 };
+const tsMs = ts => ts && ts.toMillis ? ts.toMillis() : null;
 
 let user = null, db = null, auth = null, fb = null;
-let chatTab = "all";            // "all" | "whisper"
-let whisperTo = null;           // {uid, name}
+let chatTab = "all";            // "all" | "pm"
+let pmTo = null;                // {uid, name}
 let usersCache = [];
+let allMsgs = [];               // allmän chatt, äldst först
+let pmMsgs = [];                // alla mina PM, äldst först
 let unsubs = [];
 let gateMessage = "";
+let heartbeat = null;
+let pmRead = {};
+try { pmRead = JSON.parse(localStorage.getItem(PM_READ_KEY)) || {}; } catch { pmRead = {}; }
+function savePmRead() {
+  try { localStorage.setItem(PM_READ_KEY, JSON.stringify(pmRead)); } catch {}
+}
 
 // Lokal hint om att en session fanns senast (sätts vid bekräftad
 // inloggning, rensas vid utloggning). Inline-scriptet i HTML:en
@@ -66,7 +87,8 @@ const chatBtn = document.createElement("button");
 chatBtn.type = "button";
 chatBtn.id = "chatBtn";
 chatBtn.className = "chat-btn";
-chatBtn.textContent = "💬";
+chatBtn.innerHTML = `💬<span id="chatUnread" class="chat-unread" hidden
+  aria-label="Olästa PM">!</span>`;
 chatBtn.setAttribute("aria-label", "Chatt");
 chatBtn.title = "Chatt";
 chatBtn.setAttribute("aria-haspopup", "dialog");
@@ -82,11 +104,13 @@ panel.innerHTML = `
   <div class="chat-head">
     <div class="chat-tabs" role="tablist" aria-label="Chattkanal">
       <button type="button" data-chat-tab="all" class="active">Allmän</button>
-      <button type="button" data-chat-tab="whisper">Viska</button>
+      <button type="button" data-chat-tab="pm">PM<span id="pmTabUnread"
+        class="chat-tab-unread" hidden>!</span></button>
     </div>
     <button type="button" id="chatClose" aria-label="Stäng chatten">✕</button>
   </div>
   <div id="chatWho" class="chat-who"></div>
+  <div id="chatOnline" class="chat-online" hidden></div>
   <div id="chatUsers" class="chat-users" hidden></div>
   <div id="chatMsgs" class="chat-msgs" aria-live="polite"></div>
   <p id="chatErr" class="chat-note" role="alert" hidden></p>
@@ -99,12 +123,112 @@ document.body.appendChild(panel);
 
 const msgsEl = panel.querySelector("#chatMsgs");
 const whoEl = panel.querySelector("#chatWho");
+const onlineEl = panel.querySelector("#chatOnline");
 const usersEl = panel.querySelector("#chatUsers");
 const inputEl = panel.querySelector("#chatInput");
 
+// ---------- Olästa PM ----------
+function unreadByPartner() {
+  const out = {};
+  if (!user) return out;
+  for (const m of pmMsgs) {
+    if (m.toUid !== user.uid) continue;
+    const ms = tsMs(m.ts);
+    if (ms == null) continue;   // serverTimestamp ej satt än
+    if (ms > (pmRead[m.fromUid] || 0)) out[m.fromUid] = (out[m.fromUid] || 0) + 1;
+  }
+  return out;
+}
+function viewingPm(uid) {
+  return !panel.hidden && chatTab === "pm" && pmTo && pmTo.uid === uid;
+}
+function markPmRead(uid) {
+  let latest = pmRead[uid] || 0;
+  for (const m of pmMsgs)
+    if (m.fromUid === uid && user && m.toUid === user.uid)
+      latest = Math.max(latest, tsMs(m.ts) || 0);
+  if (latest > (pmRead[uid] || 0)) { pmRead[uid] = latest; savePmRead(); }
+  updateUnreadBadge();
+}
+function updateUnreadBadge() {
+  const unread = unreadByPartner();
+  // Den konversation man tittar på räknas som läst direkt.
+  if (pmTo && viewingPm(pmTo.uid)) delete unread[pmTo.uid];
+  const total = Object.values(unread).reduce((s, n) => s + n, 0);
+  const badge = chatBtn.querySelector("#chatUnread");
+  badge.hidden = total === 0;
+  badge.textContent = total > 9 ? "9+" : "!";
+  badge.title = total ? `${total} olästa PM` : "";
+  chatBtn.setAttribute("aria-label", total ? `Chatt, ${total} olästa PM` : "Chatt");
+  const tabBadge = panel.querySelector("#pmTabUnread");
+  tabBadge.hidden = total === 0;
+  return unread;
+}
+
+// ---------- Online / användare ----------
+function isOnline(u) {
+  const ms = tsMs(u && u.lastSeen);
+  return ms != null && Date.now() - ms < ONLINE_MS;
+}
+function openPm(uid, name) {
+  if (!user || uid === user.uid) return;
+  pmTo = {uid, name: name || "Okänd"};
+  chatTab = "pm";
+  panel.querySelectorAll("[data-chat-tab]").forEach(x =>
+    x.classList.toggle("active", x.dataset.chatTab === "pm"));
+  setPanel(true);
+  markPmRead(uid);
+  renderChatState();
+  inputEl.focus();
+}
+function userChip(u, unread) {
+  const n = unread[u.uid] || 0;
+  return `<button type="button" class="chat-user${
+      pmTo && pmTo.uid === u.uid ? " active" : ""}"
+      data-uid="${esc(u.uid)}" data-name="${esc(u.name)}"
+      title="PM till ${esc(u.name)}"><span class="chat-dot${
+      isOnline(u) ? " on" : ""}"></span>${esc(u.name)}${
+      n ? `<span class="chat-user-unread">${n}</span>` : ""}</button>`;
+}
+function bindUserChips(el) {
+  el.querySelectorAll(".chat-user").forEach(b =>
+    b.addEventListener("click", () => openPm(b.dataset.uid, b.dataset.name)));
+}
+function renderOnline() {
+  if (!user) { onlineEl.hidden = true; return; }
+  const others = usersCache.filter(u => u.uid !== user.uid);
+  const online = others.filter(isOnline);
+  const unread = updateUnreadBadge();
+  onlineEl.hidden = false;
+  onlineEl.innerHTML = `<span class="chat-online-label">Online nu (${online.length + 1}):</span> ` +
+    `<span class="chat-user self"><span class="chat-dot on"></span>${esc(user.displayName || user.email || "Du")} (du)</span>` +
+    online.map(u => userChip(u, unread)).join("") +
+    (online.length ? "" : ` <span class="chat-note">ingen annan online — tryck på ett namn under PM för att skriva ändå</span>`);
+  bindUserChips(onlineEl);
+}
+function renderUsers() {
+  if (chatTab !== "pm" || !user) { usersEl.hidden = true; return; }
+  usersEl.hidden = false;
+  const unread = updateUnreadBadge();
+  // Online först, sedan senast sedda; olästa syns på chipen.
+  const others = usersCache.filter(u => u.uid !== user.uid)
+    .sort((a, b) => (isOnline(b) - isOnline(a)) ||
+      ((tsMs(b.lastSeen) || 0) - (tsMs(a.lastSeen) || 0)));
+  usersEl.innerHTML = others.length
+    ? `<span class="chat-online-label">PM till:</span> ` +
+      others.map(u => userChip(u, unread)).join("")
+    : `<span class="chat-note">Inga andra användare ännu — de dyker upp här när de loggat in.</span>`;
+  bindUserChips(usersEl);
+}
+
 function setPanel(open) {
   panel.hidden = !open;
-  if (open) { renderChatState(); msgsEl.scrollTop = msgsEl.scrollHeight; }
+  if (open) {
+    renderChatState();
+    if (chatTab === "pm" && pmTo) markPmRead(pmTo.uid);
+    msgsEl.scrollTop = msgsEl.scrollHeight;
+  }
+  updateUnreadBadge();
 }
 chatBtn.addEventListener("click", () => setPanel(panel.hidden));
 panel.querySelector("#chatClose").addEventListener("click", () => setPanel(false));
@@ -113,12 +237,43 @@ panel.querySelectorAll("[data-chat-tab]").forEach(b =>
     chatTab = b.dataset.chatTab;
     panel.querySelectorAll("[data-chat-tab]").forEach(x =>
       x.classList.toggle("active", x === b));
+    if (chatTab === "pm" && pmTo) markPmRead(pmTo.uid);
     renderChatState();
   }));
+
+function currentMessages() {
+  if (chatTab === "all") return allMsgs;
+  if (!pmTo || !user) return [];
+  return pmMsgs.filter(m =>
+    (m.fromUid === user.uid && m.toUid === pmTo.uid) ||
+    (m.fromUid === pmTo.uid && m.toUid === user.uid)).slice(-200);
+}
+function renderMessages() {
+  const list = currentMessages();
+  msgsEl.innerHTML = list.map(m => {
+    const mine = user && (m.uid === user.uid || m.fromUid === user.uid);
+    const name = m.name || m.fromName || "";
+    const uid = m.uid || m.fromUid || "";
+    // Namn i allmänna chatten är klickbara -> PM till personen.
+    const nameHtml = !mine && uid && chatTab === "all"
+      ? `<button type="button" class="chat-name" data-uid="${esc(uid)}"
+           data-name="${esc(name)}" title="PM till ${esc(name)}">${esc(name)}</button>`
+      : esc(name);
+    return `<div class="chat-msg${mine ? " mine" : ""}">
+      <div class="chat-meta">${nameHtml} · ${fmtTime(m.ts)}</div>
+      <div class="chat-text">${esc(m.text)}</div></div>`;
+  }).join("") || `<p class="chat-note">${chatTab === "pm"
+      ? (pmTo ? `Inga PM med ${esc(pmTo.name)} ännu.` : "Välj vem du vill PMa — tryck på ett namn ovan.")
+      : "Inga meddelanden ännu."}</p>`;
+  msgsEl.querySelectorAll(".chat-name").forEach(b =>
+    b.addEventListener("click", () => openPm(b.dataset.uid, b.dataset.name)));
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+}
 
 function renderChatState() {
   if (!cfg) {
     whoEl.textContent = "";
+    onlineEl.hidden = true;
     usersEl.hidden = true;
     msgsEl.innerHTML = `<p class="chat-note">Chatten väntar på Firebase-setup.
       När Robin skapat PokéTraderas eget Firebase-projekt och lagt in
@@ -130,9 +285,11 @@ function renderChatState() {
   }
   if (!user) {
     whoEl.textContent = "Logga in med Google för att chatta.";
+    onlineEl.hidden = true;
     usersEl.hidden = true;
     msgsEl.innerHTML = "";
     inputEl.disabled = true;
+    updateUnreadBadge();
     return;
   }
   whoEl.innerHTML = `Inloggad som <strong>${esc(user.displayName || user.email || "")}</strong>
@@ -141,86 +298,99 @@ function renderChatState() {
     rememberAuthHint(false);
     fb.signOut(auth).catch(() => {});
   });
-  inputEl.disabled = chatTab === "whisper" && !whisperTo;
-  inputEl.placeholder = chatTab === "whisper"
-    ? (whisperTo ? `Viska till ${whisperTo.name}…` : "Välj vem du vill viska till…")
+  inputEl.disabled = chatTab === "pm" && !pmTo;
+  inputEl.placeholder = chatTab === "pm"
+    ? (pmTo ? `PM till ${pmTo.name}…` : "Välj vem du vill PMa…")
     : "Skriv i allmänna chatten…";
+  renderOnline();
   renderUsers();
-  subscribeMessages();
-}
-
-function renderUsers() {
-  if (chatTab !== "whisper" || !user) { usersEl.hidden = true; return; }
-  usersEl.hidden = false;
-  const others = usersCache.filter(u => u.uid !== user.uid);
-  usersEl.innerHTML = others.length
-    ? others.map(u => `<button type="button" class="chat-user${
-        whisperTo && whisperTo.uid === u.uid ? " active" : ""}"
-        data-uid="${esc(u.uid)}" data-name="${esc(u.name)}">${esc(u.name)}</button>`).join("")
-    : `<span class="chat-note">Inga andra användare ännu — de dyker upp här när de loggat in.</span>`;
-  usersEl.querySelectorAll(".chat-user").forEach(b =>
-    b.addEventListener("click", () => {
-      whisperTo = {uid: b.dataset.uid, name: b.dataset.name};
-      renderChatState();
-      inputEl.focus();
-    }));
-}
-
-function renderMessages(list) {
-  msgsEl.innerHTML = list.map(m => {
-    const mine = user && (m.uid === user.uid || m.fromUid === user.uid);
-    const name = m.name || m.fromName || "";
-    return `<div class="chat-msg${mine ? " mine" : ""}">
-      <div class="chat-meta">${esc(name)} · ${fmtTime(m.ts)}</div>
-      <div class="chat-text">${esc(m.text)}</div></div>`;
-  }).join("") || `<p class="chat-note">Inga meddelanden ännu.</p>`;
-  msgsEl.scrollTop = msgsEl.scrollHeight;
+  renderMessages();
+  updateUnreadBadge();
 }
 
 // ---------- Firestore-prenumerationer ----------
+// Lever så länge användaren är inloggad, även med stängd panel:
+// oläst-badgen och online-listan ska vara aktuella utan att man
+// öppnar chatten först.
 function clearSubs() { unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; }
 
-function subscribeMessages() {
+function startSubs() {
   if (!db || !user) return;
   clearSubs();
   const {collection, query, orderBy, limit, where, onSnapshot} = fb;
-  // Användarlista (för viska-valet).
+  const errNote = (what, err) => {
+    const errEl = panel.querySelector("#chatErr");
+    errEl.textContent = `Kunde inte läsa ${what}: ${err.message || err}`;
+    errEl.hidden = false;
+  };
   unsubs.push(onSnapshot(
     query(collection(db, "users"), orderBy("lastSeen", "desc"), limit(50)),
     snap => {
       usersCache = snap.docs.map(d => ({uid: d.id, ...d.data()}));
+      renderOnline();
       renderUsers();
     }, () => {}));
-  if (chatTab === "all") {
-    unsubs.push(onSnapshot(
-      query(collection(db, "chatMessages"), orderBy("ts", "desc"), limit(100)),
-      snap => renderMessages(snap.docs.map(d => d.data()).reverse()),
-      err => { msgsEl.innerHTML = `<p class="chat-note">Kunde inte läsa chatten: ${esc(err.message || err)}</p>`; }));
-  } else if (whisperTo) {
-    // Bara viskningar där jag är deltagare; paret filtreras klient-side.
-    // Ingen orderBy här: array-contains + orderBy på annat fält kräver
-    // ett sammansatt Firestore-index som inte finns i projektet, så
-    // frågan skulle nekas (failed-precondition) första gången någon
-    // öppnar viska-fliken. Sortera i klienten i stället (volymen är
-    // liten; tak 1000 dokument per fråga) och visa senaste 200 i paret.
-    unsubs.push(onSnapshot(
-      query(collection(db, "whispers"),
-        where("participants", "array-contains", user.uid), limit(1000)),
-      snap => renderMessages(snap.docs.map(d => d.data())
-        .filter(m => (m.fromUid === user.uid && m.toUid === whisperTo.uid) ||
-                     (m.fromUid === whisperTo.uid && m.toUid === user.uid))
-        .sort((a, b) => (a.ts?.toMillis?.() ?? Infinity) - (b.ts?.toMillis?.() ?? Infinity))
-        .slice(-200)),
-      err => { msgsEl.innerHTML = `<p class="chat-note">Kunde inte läsa viskningar: ${esc(err.message || err)}</p>`; }));
-  } else {
-    renderMessages([]);
-  }
+  unsubs.push(onSnapshot(
+    query(collection(db, "chatMessages"), orderBy("ts", "desc"), limit(100)),
+    snap => {
+      allMsgs = snap.docs.map(d => d.data()).reverse();
+      if (chatTab === "all" && !panel.hidden) renderMessages();
+    }, err => errNote("chatten", err)));
+  // Bara PM där jag är deltagare; paret filtreras klient-side.
+  // Ingen orderBy här: array-contains + orderBy på annat fält kräver
+  // ett sammansatt Firestore-index som inte finns i projektet, så
+  // frågan skulle nekas (failed-precondition). Sortera i klienten
+  // i stället (volymen är liten; tak 1000 dokument per fråga).
+  unsubs.push(onSnapshot(
+    query(collection(db, "whispers"),
+      where("participants", "array-contains", user.uid), limit(1000)),
+    snap => {
+      pmMsgs = snap.docs.map(d => d.data())
+        .sort((a, b) => (tsMs(a.ts) ?? Infinity) - (tsMs(b.ts) ?? Infinity));
+      if (pmTo && viewingPm(pmTo.uid)) markPmRead(pmTo.uid);
+      updateUnreadBadge();
+      renderOnline();
+      renderUsers();
+      if (chatTab === "pm" && !panel.hidden) renderMessages();
+    }, err => errNote("PM", err)));
 }
+
+// ---------- Presence (online) ----------
+// users/{uid}.lastSeen uppdateras vid inloggning, var 60:e sekund
+// medan sidan är synlig och när appen kommer tillbaka i förgrunden.
+// Hela posten skrivs varje gång: reglerna kräver name = Google-
+// kontots eget namn vid varje update, enbart lastSeen skulle nekas.
+async function writePresence() {
+  if (!db || !user || !fb) return;
+  try {
+    await fb.setDoc(fb.doc(db, "users", user.uid), {
+      name: user.displayName || user.email || "Okänd",
+      photo: user.photoURL || "",
+      lastSeen: fb.serverTimestamp(),
+    }, {merge: true});
+  } catch {}
+}
+function startPresence() {
+  stopPresence();
+  writePresence();
+  heartbeat = setInterval(() => {
+    if (document.visibilityState === "visible") writePresence();
+    renderOnline();   // online-status åldras även utan nya snapshots
+    renderUsers();
+  }, HEARTBEAT_MS);
+}
+function stopPresence() {
+  if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") writePresence();
+});
 
 panel.querySelector("#chatForm").addEventListener("submit", async e => {
   e.preventDefault();
   const text = inputEl.value.trim().slice(0, 500);
   if (!text || !db || !user) return;
+  if (chatTab === "pm" && !pmTo) return;
   inputEl.value = "";
   const {collection, addDoc, serverTimestamp} = fb;
   const name = user.displayName || user.email || "Okänd";
@@ -228,14 +398,12 @@ panel.querySelector("#chatForm").addEventListener("submit", async e => {
   const send = () => chatTab === "all"
     ? addDoc(collection(db, "chatMessages"),
         {uid: user.uid, name, text, ts: serverTimestamp()})
-    : whisperTo
-      ? addDoc(collection(db, "whispers"), {
-          fromUid: user.uid, fromName: name,
-          toUid: whisperTo.uid, toName: whisperTo.name,
-          participants: [user.uid, whisperTo.uid],
-          text, ts: serverTimestamp(),
-        })
-      : Promise.resolve();
+    : addDoc(collection(db, "whispers"), {
+        fromUid: user.uid, fromName: name,
+        toUid: pmTo.uid, toName: pmTo.name,
+        participants: [user.uid, pmTo.uid],
+        text, ts: serverTimestamp(),
+      });
   try {
     await send();
     errEl.hidden = true;
@@ -396,17 +564,15 @@ if (!cfg) {
         if (u) {
           rememberAuthHint(true);
           hideGate();
-          // Presence/användarpost för viska-listan.
-          try {
-            await fsMod.setDoc(fsMod.doc(db, "users", u.uid), {
-              name: u.displayName || u.email || "Okänd",
-              photo: u.photoURL || "",
-              lastSeen: fsMod.serverTimestamp(),
-            }, {merge: true});
-          } catch {}
+          // Presence (online-lista) + prenumerationer som lever
+          // även med stängd panel, så olästa PM syns på 💬-ikonen.
+          startPresence();
+          startSubs();
         } else {
           rememberAuthHint(false);
+          stopPresence();
           clearSubs();
+          usersCache = []; allMsgs = []; pmMsgs = [];
           showGate(gateMessage);
         }
         renderChatState();

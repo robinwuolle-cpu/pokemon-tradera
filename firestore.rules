@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // PokéTradera (eget Firebase-projekt): Google-inloggning krävs för
-// allt. Allmän chatt läses/skrivs av inloggade; viskningar bara av
+// allt. Allmän chatt läses/skrivs av inloggade; PM bara av
 // de två deltagarna. Ingen kan skriva i någon annans namn, ändra
 // eller radera andras meddelanden, eller läsa användarlistan
 // utloggad. Klistra in i Firebase-konsolen: Firestore Database →
@@ -26,7 +26,7 @@ service cloud.firestore {
         && request.resource.data.text.size() <= 500;
     }
 
-    // Användarposter för viska-listan: inloggade läser, var och en
+    // Användarposter för online-/PM-listan: inloggade läser, var och en
     // skriver bara sin egen post.
     match /users/{uid} {
       allow read: if signedIn();
@@ -53,7 +53,8 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Viskningar: bara avsändare + mottagare läser; bara avsändaren
+    // PM (samlingsnamn whispers behålls för gamla PM): bara
+    // avsändare + mottagare läser; bara avsändaren
     // skapar, och participants måste vara exakt de två.
     match /whispers/{id} {
       allow read: if signedIn()

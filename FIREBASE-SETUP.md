@@ -61,14 +61,14 @@ configen redigeras direkt i filen på GitHub (steg 6).
    bara i filen, inte i chatten.)
 3. **Commit changes** direkt till `main`.
 4. Säg till Baxter så verifierar han live: inloggningsgrind,
-   Google-inloggning, allmän chatt och viska mellan två konton.
+   Google-inloggning, allmän chatt och PM mellan två konton.
 
 ## Så fungerar det efteråt
 - Utan inloggning visas bara inloggningsskärmen på Tradera- och
   Vinted-sidan. Inloggning med Google (redirect på iPhone/PWA,
   popup på dator).
 - **💬 Chatt** i menyraden öppnar chatten: fliken **Allmän** för
-  alla inloggade, fliken **Viska** för privata meddelanden — välj
+  alla inloggade, fliken **PM** för privata meddelanden — välj
   användare i listan (de som loggat in) och skriv.
 - Data: `users`, `chatMessages`, `whispers` i Firestore. Reglerna
   (`firestore.rules`) kräver inloggning för allt, ingen kan skriva

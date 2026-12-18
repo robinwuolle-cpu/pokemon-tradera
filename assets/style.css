@@ -130,10 +130,23 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .scroll-arrow:focus-visible{outline:2px solid #8ab8ff;outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.scroll-arrow{transition:none}}
 
-/* Google-inloggning + chatt/viska (assets/auth-chat.js).
+/* Google-inloggning + chatt/PM (assets/auth-chat.js).
    Avstängt tills assets/firebase-config.js har en config. */
-.chat-btn{margin-left:auto;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:44px;font:inherit;font-weight:600;background:var(--card);cursor:pointer}
+.chat-btn{position:relative;margin-left:auto;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:44px;font:inherit;font-weight:600;background:var(--card);cursor:pointer}
 .chat-btn:hover{color:var(--gold);border-color:var(--gold)}
+/* Rött utropstecken på chattikonen vid olästa PM. */
+.chat-unread{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 4px;border-radius:99px;background:#e5484d;color:#fff;font-size:13px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 1px 5px rgba(0,0,0,.5)}
+.chat-unread[hidden]{display:none}
+.chat-tab-unread{display:inline-block;min-width:16px;height:16px;margin-left:5px;padding:0 3px;border-radius:99px;background:#e5484d;color:#fff;font-size:11px;font-weight:800;line-height:16px;text-align:center;vertical-align:2px}
+.chat-tab-unread[hidden]{display:none}
+.chat-online{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 12px 0}
+.chat-online[hidden]{display:none}
+.chat-online-label{color:var(--dim);font-size:13px;font-weight:600}
+.chat-dot{display:inline-block;width:8px;height:8px;border-radius:99px;background:#5b6172;margin-right:6px;vertical-align:1px}
+.chat-dot.on{background:#3fb96f;box-shadow:0 0 5px rgba(63,185,111,.8)}
+.chat-user.self{cursor:default;color:var(--dim)}
+.chat-user-unread{display:inline-block;min-width:17px;height:17px;margin-left:6px;padding:0 4px;border-radius:99px;background:#e5484d;color:#fff;font-size:11px;font-weight:800;line-height:17px;text-align:center;vertical-align:1px}
+.chat-name{background:none;border:none;padding:0;font:inherit;color:#8ab8ff;cursor:pointer;text-decoration:underline dotted}
 .chat-panel{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:80;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--gold);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.55);overflow:hidden}
 .chat-panel[hidden]{display:none}
 .chat-head{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
