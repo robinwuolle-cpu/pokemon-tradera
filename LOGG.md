@@ -220,3 +220,6 @@
 ## 2026-12-18 – Muse: bara ikoner på Chatt/Meny-knapparna
 - Robin: ta bort texten Chatt och Meny, bara ikonerna kvar. Chattknappen visar nu bara 💬 och menyknappen bara ☰ på Tradera+Vinted+Mix (aria-label/title "Chatt"/"Meny" kvar för skärmläsare och tooltip, minst 44 px breda tryckytor).
 - Cache-bust ?v=20261218icononly, service worker-cache v35. Testat headless mobilvy 390x780 alla tre sidorna: knapparna innehåller bara ikonerna, menyordningen Tradera/Vinted/Mix/💬/☰ ryms (högerkant 380), meny- och chattpanelen öppnas fortfarande, inga JS-fel; skärmbild kontrollerad.
+
+## 2026-12-18 – Muse: större menyikon
+- Robin: gör ikon för menyn större. ☰ i menyknappen förstorad till 26 px (28 px på mobil, line-height 1 och smalare padding så knappen behåller höjd/bredd och menyn ryms på mobilbredd) på Tradera+Vinted+Mix. Cache-bust ?v=20261218menuicon, service worker-cache v36. Testat headless mobilvy 390x780 alla tre sidorna: beräknad font-size 28 px, knapp 44x34, högerkant 380 (ingen horisontell scroll), menypanelen öppnas, inga JS-fel; skärmbild kontrollerad.

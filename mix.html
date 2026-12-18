@@ -41,7 +41,7 @@ html.auth-pending body{overflow:hidden}
 #authGate[hidden]{display:none}
 html:not(.auth-pending) #authGate{display:none}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261218icononly">
+<link rel="stylesheet" href="assets/style.css?v=20261218menuicon">
 </head>
 <body data-source="mix">
 <div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
@@ -114,11 +114,11 @@ html:not(.auth-pending) #authGate{display:none}
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261218icononly").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261218menuicon").catch(() => {});
 </script>
-<script src="assets/menu-panel.js?v=20261218icononly"></script>
+<script src="assets/menu-panel.js?v=20261218menuicon"></script>
 <script src="assets/stale-refresh.js?v=20261218stale"></script>
 <script src="assets/firebase-config.js?v=20261217loginfix"></script>
-<script type="module" src="assets/auth-chat.js?v=20261218icononly"></script>
+<script type="module" src="assets/auth-chat.js?v=20261218menuicon"></script>
 </body>
 </html>

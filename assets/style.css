@@ -176,7 +176,7 @@ html:not(.auth-pending) #authGate{display:none}
 #authGoogle:disabled{opacity:.55;cursor:default}
 body.auth-locked{overflow:hidden}
 /* Menyknapp höger om Chatt + separat meny-sida med alla kontroller. */
-.menu-btn{color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:44px;font:inherit;font-weight:600;background:var(--card);cursor:pointer;white-space:nowrap}
+.menu-btn{color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:3px 10px;min-width:44px;font:inherit;font-size:26px;line-height:1;font-weight:600;background:var(--card);cursor:pointer;white-space:nowrap}
 .menu-btn:hover,.menu-btn[aria-expanded=true]{color:var(--gold);border-color:var(--gold)}
 .menu-panel{position:fixed;inset:0;z-index:70;background:var(--bg);overflow-y:auto;padding:calc(14px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
 .menu-panel[hidden]{display:none}
@@ -192,5 +192,6 @@ body.menu-open{overflow:hidden}
 @media (max-width:560px){
 .market-tabs-inner{gap:4px}
 .market-tabs a{padding:7px 7px;font-size:13px}
-.chat-btn,.menu-btn{padding:7px 10px;font-size:16px}
+.chat-btn{padding:7px 10px;font-size:16px}
+.menu-btn{padding:2px 8px;font-size:28px;line-height:1}
 }
