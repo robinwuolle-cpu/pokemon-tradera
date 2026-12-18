@@ -6,7 +6,8 @@ thumbnail som fallback), rubrik, nuvarande bud, sluttid och vad kortet brukar s�
 för enligt Cardmarket (trend/30-dagars snitt, EUR→SEK). Graderade kort
 (PSA/CGC/BGS/…) känns igen via Tradera-attribut och titelanalys; lot/
 samlingar markeras separat utan exakt prisjämförelse. PriceCharting finns
-som länk per kort (deras API kräver betalt abonnemang).
+som länk per kort, och i kortsöken visas även deras priser (se avsnittet
+PriceCharting).
 
 ## Så fungerar det
 
@@ -194,3 +195,36 @@ annonser utan nya kataloganrop och bevarar ursprunglig hämtningstid.
 
 Vinted-workflowen kör de nätverksfria regressionstesterna före hämtningen.
 Den manuella matchningslistan inkluderar enbart verifierade eller entydiga produkter.
+
+## PriceCharting
+
+Kortsöken (t.ex. "Pikachu 6/12") visar PriceChartings priser —
+ograderad, Grade 9 och PSA 10 i USD med ungefärligt SEK-värde —
+bredvid Cardmarket-värdet. Priserna hämtas server-side i
+GitHub Actions-workflowen (`scripts/fetch.py` anropar
+`scripts/fetch_pricecharting.py`), aldrig i klienten/webbläsaren.
+
+**Ägaren har bekräftat att PriceCharting har gett tillstånd till
+automatisk insamling och publicering av priser på den här sidan
+(2026-12-18).** Hämtningen läser en konsolsida per set
+(`/console/pokemon-<set>`, setets kort med Ungraded/Grade 9/PSA 10)
+i roterande urval: äldst hämtade set först, högst
+`maxSetsPerRun` (8) set per körning, minst `delaySeconds`
+(3) sekunder mellan anrop, robots.txt kontrolleras före
+hämtningen och HTTP 401/403/429/451 eller omdirigering stoppar
+körningen med gamla priser kvar. Inga privata API:er, inloggning,
+cookies, proxyrotation eller CAPTCHA-lösning används. Bara
+basprodukten tas med — variantprodukter ([Reverse Holo],
+[1st Edition] m.fl.) skulle ge fel pris för standardkortet.
+Promo-set utan verifierad konsolform hoppas över; söken visar då
+bara länken till PriceCharting, aldrig ett gissat pris. Konsolsidan
+listar setets dyraste kort (upp till 150 rader), så billiga kort i
+stora set kan sakna hämtat pris; hämtdatum visas i söken.
+
+Priserna lagras i `data/manual_index.json` under `pricecharting`
+(workflowen committar den filen redan), med USD/SEK-kurs från ECB.
+För att stänga av: `"authorized": false` i
+`config/pricecharting.json` eller miljövariabeln
+`PRICECHARTING_SCRAPING_AUTHORIZED=0`. Vid tillbakadraget
+tillstånd ska även tidigare hämtade PriceCharting-priser tas bort.
+Offline-regressionstester: `python3 tests/test_pricecharting.py`.

@@ -2,9 +2,10 @@
 // "Pikachu 6/12" visar träffar från Tradera (dagens avslut),
 // Vinted (katalogen), Cardmarket (dagens prisguide via
 // manual_index — samma prisbas som korten) och PriceCharting
-// (direktlänk till produkten när setet är känt, annars sökning;
-// PriceCharting har ingen gratis-API så deras pris hämtas inte,
-// länken går direkt till rätt kort). Finns flera kandidater
+// (Ungraded/Grade 9/PSA 10 i USD, hämtade server-side i
+// workflowen till manual_index pricecharting-sektion — Robin har
+// PriceChartings tillstånd; direktlänk till produkten när setet
+// är känt, annars sökning). Finns flera kandidater
 // (Pikachu 6/12 finns i tre McDonald's-set) väljs rätt med ett
 // tryck. Data hämtas först vid första sökningen och cachas i
 // minnet; annonserna är samma data som sidorna visar, så bud/
@@ -51,6 +52,7 @@
       get("data/today.json"), get("data/vinted.json"),
       get("data/manual_index.json")]);
     cache = {today, vinted, index,
+      pc: (index && index.pricecharting) || null,
       eurSek: (today && today.eurSek) || (vinted && vinted.eurSek) || 11};
     return cache;
   }
@@ -148,6 +150,31 @@
       c.seller ? ` · ${esc(c.seller)}` : ""}</span></li>`;
   }
 
+  // PriceCharting-pris ur manual_index pricecharting-sektion
+  // ([ungradedUsd, grade9Usd, psa10Usd, hämtdatum]), hämtat
+  // server-side i workflowen. Saknas det (setet inte roterat in
+  // ännu eller promo utan konsol) sägs det ärligt — länken
+  // nedan går till produkten/sökningen.
+  function pcLine(cand) {
+    const pc = cache.pc;
+    const p = pc && pc.prices ? pc.prices[cand.key] : null;
+    if (!p || p[0] == null)
+      return `inget hämtat pris ännu för det här kortet ` +
+        `<span class="poke-search-meta">(seten hämtas i rotation ` +
+        `i workflowen)</span>`;
+    const usd = n => n == null ? null
+      : "$" + n.toLocaleString("en-US",
+          {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const sek = pc.usdSek ? ` (≈${kr(p[0] * pc.usdSek)})` : "";
+    const grades = [p[1] != null ? `Grade 9 ${usd(p[1])}` : null,
+      p[2] != null ? `PSA 10 ${usd(p[2])}` : null]
+      .filter(Boolean).join(" · ");
+    return `ograderad <strong>${usd(p[0])}</strong>${sek}` +
+      (grades ? ` · ${grades}` : "") +
+      ` <span class="poke-search-meta">hämtat ${esc(p[3] || "")}` +
+      (pc.usdSek ? ` · 1 $ = ${pc.usdSek} kr` : "") + `</span>`;
+  }
+
   let current = null;   // {parsed, cands, chosen}
   function render() {
     const {parsed, cands, chosen} = current;
@@ -190,6 +217,7 @@
               : "inget pris i prisguiden"}
             <span class="poke-search-meta">trend ${cand.trendEur ?? "–"} € ·
             30d ${cand.avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
+          <div>PriceCharting: ${pcLine(cand)}</div>
           <div class="poke-search-links">
             <a href="${esc(cmUrl)}">Cardmarket ↗</a>
             <a href="${esc(pcUrl)}">PriceCharting ↗</a>

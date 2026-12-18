@@ -1745,6 +1745,26 @@ def main():
         json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     if cm and db:
         index = build_manual_index(cm, db)
+        # PriceCharting-priser till söken, hämtade här server-side
+        # i workflowen (aldrig i klienten): roterande set-urval,
+        # lagras i indexets pricecharting-sektion som workflowen
+        # committar med manual_index.json. Tillstånd bekräftat av
+        # ägaren 2026-12-18, se config/pricecharting.json/README.
+        if not mock and os.environ.get("SKIP_PRICECHARTING") != "1":
+            try:
+                import fetch_pricecharting
+                priority = {c["cardmarket"]["setId"] for c in cards
+                            if (c.get("cardmarket") or {}).get(
+                                "confidence") == "exact"
+                            and c["cardmarket"].get("setId")}
+                stats = fetch_pricecharting.update_pricecharting(
+                    index, db, priority_set_ids=priority)
+                print(f"PriceCharting: {stats['sets']} set, "
+                      f"{stats['prices']} priser, "
+                      f"status {stats['status']}")
+            except Exception as e:  # priserna är ett tillägg
+                print(f"VARNING: PriceCharting kunde inte hämtas: "
+                      f"{e}", file=sys.stderr)
         (ROOT / "data/manual_index.json").write_text(
             json.dumps(index, ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8")

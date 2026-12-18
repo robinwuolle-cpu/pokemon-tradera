@@ -1,0 +1,6 @@
+{
+  "authorized": true,
+  "note": "Ägaren har bekräftat 2026-12-18 att PriceCharting gett tillstånd till automatisk insamling och publicering av priser på den här sidan. Avstängning: authorized false eller PRICECHARTING_SCRAPING_AUTHORIZED=0.",
+  "maxSetsPerRun": 8,
+  "delaySeconds": 3
+}
