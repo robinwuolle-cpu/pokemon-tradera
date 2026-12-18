@@ -664,8 +664,48 @@ idx = fetch.build_manual_index(
     classic_cm, {"sets": [DB["by_id"]["30th-c"]]})["cards"]
 check("manual_index classic Lugia+Metagross",
       "30th-c|29" in idx and "30th-c|3" in idx, sorted(idx))
-check("pc classic sök med 30th, ingen exclude",
-      "Lugia+149%2F147+30th" in fetch.pricecharting_url(
-          "Lugia 149/147 Holo 30th Classic Collection", DB)
-      and "exclude-variants" not in fetch.pricecharting_url(
-          "Lugia 149/147 Holo 30th Classic Collection", DB))
+# PriceCharting direktlänkar classic-nytryck under huvudsetets
+# konsol med tryckta numret (Robin 2026-12-18: Lugia #149 Pokemon
+# 30th Celebration), inte sökning och inte indexlabeln 029/30.
+for title, url in [
+        ("Lugia 149/147 Holo 30th Classic Collection",
+         "https://www.pricecharting.com/game/"
+         "pokemon-30th-celebration/lugia-149"),
+        ("Lugia 149/147 30th celebration",
+         "https://www.pricecharting.com/game/"
+         "pokemon-30th-celebration/lugia-149"),
+        ("Charizard 4/102 30th Classic Collection",
+         "https://www.pricecharting.com/game/"
+         "pokemon-30th-celebration/charizard-4"),
+        ("Charizard 4/102 Celebrations Classic Collection",
+         "https://www.pricecharting.com/game/"
+         "pokemon-celebrations/charizard-4"),
+        ("Blastoise 2/102 Celebrations Classic Collection",
+         "https://www.pricecharting.com/game/"
+         "pokemon-celebrations/blastoise-2"),
+        ("Umbreon 17/17 Celebrations Classic Collection",
+         "https://www.pricecharting.com/game/"
+         "pokemon-celebrations/umbreon-17"),
+        ("Claydol 15/106 Celebrations Classic Collection",
+         "https://www.pricecharting.com/game/"
+         "pokemon-celebrations/claydol-holo-15"),
+        ("Lugia 121/128 30th Celebration",
+         "https://www.pricecharting.com/game/"
+         "pokemon-30th-celebration/lugia-121"),
+        ("Lugia 149/147 Aquapolis",
+         "https://www.pricecharting.com/game/pokemon-aquapolis/lugia-149")]:
+    check(f"pc direct {title}",
+          fetch.pricecharting_url(title, DB) == url,
+          fetch.pricecharting_url(title, DB))
+# Variant/utländskt på classic = originalet, ingen direktlänk;
+# sökfallbacken bär tryckta numret + 30th, ingen exclude.
+for title in ["Lugia 149/147 Holo 30th Classic Collection Japanese",
+              "Charizard 4/102 1st edition 30th Classic Collection"]:
+    u = fetch.pricecharting_url(title, DB)
+    check(f"pc classic fallback {title}",
+          "search-products" in u and "30th" in u
+          and "exclude-variants" not in u and "029" not in u, u)
+check("pc classic karta komplett",
+      len(fetch.PC_CLASSIC) == 55
+      and fetch.PC_CLASSIC[("30th-c", "29")] == (149, None)
+      and fetch.PC_CLASSIC[("cel25cc", "cc2")] == (4, None))

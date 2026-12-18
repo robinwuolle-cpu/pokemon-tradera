@@ -845,18 +845,72 @@ PC_SET_SLUG = {
     "swsh12.5gg": "crown-zenith", "swsh9tg": "brilliant-stars",
     "swsh10tg": "astral-radiance", "swsh11tg": "lost-origin",
     "swsh12tg": "silver-tempest",
+    # Classic-nytryck bor under huvudsetets konsol hos
+    # PriceCharting, numrerade med originalets tryckta nummer
+    # (Lugia #149 Pokemon 30th Celebration, Charizard #4 Pokemon
+    # Celebrations) — verifierat mot konsolsidorna 2026-12-18.
+    "30th-c": "30th-celebration", "cel25cc": "celebrations",
 }
 # Set där direktlänk inte gissas: promos (SVP 085 heter
 # pikachu-with-grey-felt-hat-85, SWSH-promot bor ibland under
-# Celebrations), Classic Collection (tryckt nummer = originalets),
-# McDonald's, trainer kits, jumbo/sample/energi m.m. -> sökning.
+# Celebrations), McDonald's, trainer kits, jumbo/sample/energi
+# m.m. -> sökning. Classic Collection direktlänkas via
+# PC_CLASSIC nedan (tryckt nummer = originalets).
 PC_NO_DIRECT = {
     "basep", "bwp", "dpp", "hgssp", "mep", "np", "smp", "svp",
-    "swshp", "xyp", "wp", "bog", "cel25cc", "30th-c", "rc",
+    "swshp", "xyp", "wp", "bog", "rc",
     "jumbo", "sp", "fut2020", "ru1", "xya", "mfb", "ex5.5", "exu",
     "mee", "sve", "2011bw", "2012bw", "2014xy", "2015xy", "2016xy",
     "2017sm", "2018sm", "2019sm", "2021swsh", "2022swsh", "2023sv",
     "2024sv"}
+
+# Classic-nytryck (30th-c/cel25cc): PriceCharting numrerar
+# produkten med originalets tryckta nummer under huvudsetets
+# konsol, inte indexlabeln (Lugia 029/30 = Lugia #149 Pokemon
+# 30th Celebration). Kartan är (set-id, lid_key) -> (tryckt
+# nummer, PriceCharting-namn eller None för setdb-namnet),
+# verifierad mot konsolsidorna pokemon-30th-celebration och
+# pokemon-celebrations 2026-12-18 (alla 30 + 25 kort; Claydol
+# är [Holo]-produkten claydol-holo-15). Speglar PC_CLASSIC i
+# assets/pricecharting.js; prishämtningen
+# (scripts/fetch_pricecharting.py) matchar konsolraderna med
+# samma karta så classic-priserna hämtas med huvudsetets sida.
+PC_CLASSIC = {
+    ("30th-c", "1"): (4, None), ("30th-c", "2"): (5, None),
+    ("30th-c", "3"): (11, None), ("30th-c", "4"): (11, None),
+    ("30th-c", "5"): (18, None), ("30th-c", "6"): (19, None),
+    ("30th-c", "7"): (25, None), ("30th-c", "8"): (33, None),
+    ("30th-c", "9"): (41, None), ("30th-c", "10"): (43, None),
+    ("30th-c", "11"): (47, None), ("30th-c", "12"): (50, None),
+    ("30th-c", "13"): (57, None), ("30th-c", "14"): (58, None),
+    ("30th-c", "15"): (69, None), ("30th-c", "16"): (85, None),
+    ("30th-c", "17"): (89, None), ("30th-c", "18"): (94, None),
+    ("30th-c", "19"): (99, None), ("30th-c", "20"): (100, None),
+    ("30th-c", "21"): (101, None),
+    ("30th-c", "22"): (106, "Palkia LV.X"),
+    ("30th-c", "23"): (106, None), ("30th-c", "24"): (106, None),
+    ("30th-c", "25"): (108, None), ("30th-c", "26"): (114, None),
+    ("30th-c", "27"): (123, None), ("30th-c", "28"): (138, None),
+    ("30th-c", "29"): (149, None), ("30th-c", "30"): (203, None),
+    ("cel25cc", "cc1"): (2, None), ("cel25cc", "cc2"): (4, None),
+    ("cel25cc", "cc3"): (15, None), ("cel25cc", "cc4"): (73, None),
+    ("cel25cc", "cc5"): (8, None),
+    ("cel25cc", "cc6"): (15, "Here Comes Team Rocket"),
+    ("cel25cc", "cc7"): (15, None),
+    ("cel25cc", "cc8"): (24, "Pikachu Birthday"),
+    ("cel25cc", "cc9"): (20, None), ("cel25cc", "cc10"): (66, None),
+    ("cel25cc", "cc11"): (9, None), ("cel25cc", "cc12"): (86, None),
+    ("cel25cc", "cc13"): (88, None), ("cel25cc", "cc14"): (93, None),
+    ("cel25cc", "cc15"): (17, "Umbreon"),
+    ("cel25cc", "cc16"): (15, "Claydol Holo"),
+    ("cel25cc", "cc17"): (109, None),
+    ("cel25cc", "cc18"): (145, None),
+    ("cel25cc", "cc19"): (107, None),
+    ("cel25cc", "cc20"): (113, None),
+    ("cel25cc", "cc21"): (114, None),
+    ("cel25cc", "cc22"): (54, None), ("cel25cc", "cc23"): (97, None),
+    ("cel25cc", "cc24"): (76, None), ("cel25cc", "cc25"): (60, None),
+}
 # Variantord utan verifierad slugform -> sökning i stället.
 PC_UNMAPPED_VARIANT_RE = re.compile(
     r"\b(stamped|staff|prerelease|pre-release|poke\s*ball|pokeball|"
@@ -884,9 +938,19 @@ def pc_direct_url(title, r):
         return None
     if FOREIGN_RE.search(title) or PC_UNMAPPED_VARIANT_RE.search(title):
         return None
-    if REPRINT_RE.search(title) and set_id not in {"cel25", "30th"}:
+    classic = PC_CLASSIC.get((set_id, lid_key(r["localId"])))
+    if REPRINT_RE.search(title) and set_id not in {
+            "cel25", "30th", "30th-c", "cel25cc"}:
         return None
-    name_pc = pc_name(r["name"])
+    # Jubileumsord för fel classic-set = identiteten stämmer inte.
+    if set_id == "30th-c" and re.search(r"\bcelebrations\b", title, re.I):
+        return None
+    if set_id == "cel25cc" and re.search(r"\b30th\b", title, re.I):
+        return None
+    # PriceCharting-namnet ur kartan vinner (Palkia LV.X,
+    # Pikachu Birthday, Umbreon utan Gold Star m.fl.).
+    name_pc = pc_name(classic[1] if classic and classic[1]
+                      else r["name"])
     if not name_pc or re.search(r"[!?#+]", name_pc):
         return None
     # Delta Species utan Gold/Prism Star är egen produkt hos
@@ -895,12 +959,13 @@ def pc_direct_url(title, r):
             r"(gold|prism) star", name_pc, re.I):
         return None
     # Rubriken påstår Gold/Prism Star men namnet saknar det.
-    if re.search(r"\bgold\s*star\b|[☆★✦✧⭐]", title, re.I) \
-            and "gold star" not in name_pc.lower():
-        return None
-    if re.search(r"\bprism\s*star\b|[◇♢◆♦]", title, re.I) \
-            and "prism star" not in name_pc.lower():
-        return None
+    if not (classic and classic[1]):
+        if re.search(r"\bgold\s*star\b|[☆★✦✧⭐]", title, re.I) \
+                and "gold star" not in name_pc.lower():
+            return None
+        if re.search(r"\bprism\s*star\b|[◇♢◆♦]", title, re.I) \
+                and "prism star" not in name_pc.lower():
+            return None
     nm = re.match(r"^([A-Za-z]{1,3})?(\d{1,3})([a-z])?$",
                   str(r["localId"]).strip())
     if not nm:
@@ -909,10 +974,17 @@ def pc_direct_url(title, r):
     # (018 -> 18, 053 -> 53).
     num = (nm.group(1) + nm.group(2)).lower() if nm.group(1) \
         else str(int(nm.group(2))) + (nm.group(3) or "")
+    label_num = str(int(nm.group(2)))
+    if classic:
+        num = str(classic[0])  # tryckta originalnumret
     frac = re.search(r"\b(\d{1,3})/\d{1,3}\b", title)
-    if frac and str(int(frac.group(1))) != num:
+    if frac and str(int(frac.group(1))) not in {num, label_num}:
         return None  # rubrikens nummer är ett annat kort
     variants = []
+    if classic and (REVERSE_RE.search(title) or NON_HOLO_RE.search(title)
+                    or re.search(r"\b(shadowless|1st edition|"
+                                 r"first edition)\b", title, re.I)):
+        return None  # classic-nytryck är holo; variant = originalet
     if REVERSE_RE.search(title):
         variants.append("reverse-holo")
     if NON_HOLO_RE.search(title):
@@ -933,7 +1005,7 @@ def pc_direct_url(title, r):
     if not set_slug:
         return None
     return ("https://www.pricecharting.com/game/pokemon-" + set_slug
-            + "/" + pc_slug(r["name"])
+            + "/" + pc_slug(name_pc)
             + ("-" + variants[0] if variants else "") + "-" + num)
 
 
@@ -996,10 +1068,18 @@ def pricecharting_query(title, db=None, r=None):
     if g:
         extra.append(f"{g.group(1).upper()} {g.group(2)}")
     if r:
-        # Numret ur rubriken vinner över label: vid set+name-matchning
-        # är label ett annat tryck av samma namn, inte annonsens kort.
-        frac = re.search(r"\b\d{1,3}/\d{1,3}\b", title)
-        base = f"{name_pc} {frac.group(0) if frac else r['label']}"
+        classic = PC_CLASSIC.get((r["set"]["id"],
+                                  lid_key(r["localId"])))
+        if classic:
+            # Tryckta numret + jubileumsordet (extra ovan), aldrig
+            # indexlabeln 029/30 som PriceCharting inte känner.
+            base = f"{pc_name(classic[1] or r['name'])} {classic[0]}"
+        else:
+            # Numret ur rubriken vinner över label: vid
+            # set+name-matchning är label ett annat tryck av samma
+            # namn, inte annonsens kort.
+            frac = re.search(r"\b\d{1,3}/\d{1,3}\b", title)
+            base = f"{name_pc} {frac.group(0) if frac else r['label']}"
     else:
         m = re.search(r"(.+?)\s+\(?(\d{1,3}/\d{1,3})\)?\b", title)
         if m:

@@ -66,17 +66,64 @@ const PC_SET_SLUG = {
   "swsh12.5gg": "crown-zenith", "swsh9tg": "brilliant-stars",
   "swsh10tg": "astral-radiance", "swsh11tg": "lost-origin",
   "swsh12tg": "silver-tempest",
+  // Classic-nytryck bor under huvudsetets konsol, numrerade med
+  // originalets tryckta nummer (Lugia #149 Pokemon 30th
+  // Celebration) — verifierat mot konsolsidorna 2026-12-18.
+  "30th-c": "30th-celebration", "cel25cc": "celebrations",
 };
 // Set där direktlänk inte gissas: promos (SVP 085 heter
 // pikachu-with-grey-felt-hat-85, SWSH-promot bor ibland under
-// Celebrations), Classic Collection (tryckt nummer = originalets),
-// McDonald's, trainer kits, jumbo/sample/energi m.m. -> sökning.
+// Celebrations), McDonald's, trainer kits, jumbo/sample/energi
+// m.m. -> sökning. Classic Collection direktlänkas via
+// PC_CLASSIC nedan (tryckt nummer = originalets).
 const PC_NO_DIRECT = new Set(["basep", "bwp", "dpp", "hgssp", "mep",
-  "np", "smp", "svp", "swshp", "xyp", "wp", "bog", "cel25cc",
-  "30th-c", "rc", "jumbo", "sp", "fut2020", "ru1", "xya", "mfb",
+  "np", "smp", "svp", "swshp", "xyp", "wp", "bog", "rc", "jumbo",
+  "sp", "fut2020", "ru1", "xya", "mfb",
   "ex5.5", "exu", "mee", "sve", "2011bw", "2012bw", "2014xy",
   "2015xy", "2016xy", "2017sm", "2018sm", "2019sm", "2021swsh",
   "2022swsh", "2023sv", "2024sv"]);
+
+// Classic-nytryck (30th-c/cel25cc): PriceCharting numrerar
+// produkten med originalets tryckta nummer under huvudsetets
+// konsol, inte indexlabeln (Lugia 029/30 = Lugia #149 Pokemon
+// 30th Celebration). "setId|lid" -> [tryckt nummer,
+// PriceCharting-namn?], verifierad mot konsolsidorna
+// pokemon-30th-celebration/pokemon-celebrations 2026-12-18
+// (alla 30 + 25 kort; Claydol är [Holo]-produkten
+// claydol-holo-15). Speglar PC_CLASSIC i scripts/fetch.py.
+const PC_CLASSIC = {
+  "30th-c|1": [4], "30th-c|2": [5], "30th-c|3": [11],
+  "30th-c|4": [11], "30th-c|5": [18], "30th-c|6": [19],
+  "30th-c|7": [25], "30th-c|8": [33], "30th-c|9": [41],
+  "30th-c|10": [43], "30th-c|11": [47], "30th-c|12": [50],
+  "30th-c|13": [57], "30th-c|14": [58], "30th-c|15": [69],
+  "30th-c|16": [85], "30th-c|17": [89], "30th-c|18": [94],
+  "30th-c|19": [99], "30th-c|20": [100], "30th-c|21": [101],
+  "30th-c|22": [106, "Palkia LV.X"], "30th-c|23": [106],
+  "30th-c|24": [106], "30th-c|25": [108], "30th-c|26": [114],
+  "30th-c|27": [123], "30th-c|28": [138], "30th-c|29": [149],
+  "30th-c|30": [203],
+  "cel25cc|cc1": [2], "cel25cc|cc2": [4], "cel25cc|cc3": [15],
+  "cel25cc|cc4": [73], "cel25cc|cc5": [8],
+  "cel25cc|cc6": [15, "Here Comes Team Rocket"],
+  "cel25cc|cc7": [15], "cel25cc|cc8": [24, "Pikachu Birthday"],
+  "cel25cc|cc9": [20], "cel25cc|cc10": [66],
+  "cel25cc|cc11": [9], "cel25cc|cc12": [86],
+  "cel25cc|cc13": [88], "cel25cc|cc14": [93],
+  "cel25cc|cc15": [17, "Umbreon"],
+  "cel25cc|cc16": [15, "Claydol Holo"],
+  "cel25cc|cc17": [109], "cel25cc|cc18": [145],
+  "cel25cc|cc19": [107], "cel25cc|cc20": [113],
+  "cel25cc|cc21": [114], "cel25cc|cc22": [54],
+  "cel25cc|cc23": [97], "cel25cc|cc24": [76],
+  "cel25cc|cc25": [60],
+};
+function pcClassic(cm) {
+  if (!cm || !cm.setId || !cm.cardNumber) return null;
+  const tok = String(cm.cardNumber).split("/")[0].trim().toLowerCase()
+    .replace(/^([a-z]*)0+(\d+)$/, "$1$2");
+  return PC_CLASSIC[cm.setId + "|" + tok] || null;
+}
 const PC_FOREIGN_RE = /\b(japanese|japansk\w*|chinese|kinesisk\w*|korean|koreansk\w*|german|tysk\w*|deutsch|french|fransk\w*|fran[cç]ais|spanish|spansk\w*|italian|italiensk\w*|portuguese|portugisisk\w*|dutch|nederl[äa]ndsk\w*)\b|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:JP|KR|KO|CN)\b|[぀-ヿ㐀-鿿가-힯]/i;
 // Variantord utan verifierad slugform -> sökning i stället.
 const PC_UNMAPPED_VARIANT_RE = /\b(stamped|staff|prerelease|pre-release|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship|prize\s*pack|jumbo)\b/i;
@@ -98,10 +145,17 @@ function pcDirectUrl(c, title, manual) {
   if (PC_NO_DIRECT.has(setId) || setId.startsWith("tk-")) return null;
   if (PC_FOREIGN_RE.test(title) ||
       PC_UNMAPPED_VARIANT_RE.test(title)) return null;
+  const classic = pcClassic(cm);
   // Nytrycksord som pekar på annat set än det matchade.
   if (/\b(classic collection|celebrations|30th)\b/i.test(title) &&
-      setId !== "cel25" && setId !== "30th") return null;
-  const namePc = pcName(cm.name);
+      !["cel25", "30th", "30th-c", "cel25cc"].includes(setId))
+    return null;
+  if (setId === "30th-c" && /\bcelebrations\b/i.test(title))
+    return null;
+  if (setId === "cel25cc" && /\b30th\b/i.test(title)) return null;
+  // PriceCharting-namnet ur kartan vinner (Palkia LV.X,
+  // Pikachu Birthday, Umbreon utan Gold Star m.fl.).
+  const namePc = pcName(classic && classic[1] ? classic[1] : cm.name);
   if (!namePc || /[!?#+]/.test(namePc)) return null;
   // Delta Species utan Gold/Prism Star är egen produkt hos
   // PriceCharting ([Delta Species]) — slugformen overifierad.
@@ -109,23 +163,31 @@ function pcDirectUrl(c, title, manual) {
     return null;
   // Rubriken påstår Gold/Prism Star men matchade namnet saknar det:
   // identiteten stämmer inte säkert.
-  if (/\bgold\s*star\b|[☆★✦✧⭐]/i.test(title) &&
-      !/gold star/i.test(namePc)) return null;
-  if (/\bprism\s*star\b|[◇♢◆♦]/i.test(title) &&
-      !/prism star/i.test(namePc)) return null;
+  if (!(classic && classic[1])) {
+    if (/\bgold\s*star\b|[☆★✦✧⭐]/i.test(title) &&
+        !/gold star/i.test(namePc)) return null;
+    if (/\bprism\s*star\b|[◇♢◆♦]/i.test(title) &&
+        !/prism star/i.test(namePc)) return null;
+  }
   const numTok = String(cm.cardNumber).split("/")[0].trim();
   const nm = numTok.match(/^([A-Za-z]{1,3})?(\d{1,3})([a-z])?$/);
   if (!nm) return null;
   // Kodade nummer behåller nollor (TG01, SV49), rena nummer inte
   // (018 -> 18, 053 -> 53).
-  const num = nm[1] ? (nm[1] + nm[2]).toLowerCase()
-    : String(parseInt(nm[2], 10)) + (nm[3] || "");
+  const labelNum = String(parseInt(nm[2], 10));
+  const num = classic ? String(classic[0])
+    : nm[1] ? (nm[1] + nm[2]).toLowerCase()
+    : labelNum + (nm[3] || "");
   if (!manual) {
-    // Rubrikens nummerfraktion ska vara samma kort som matchningen.
+    // Rubrikens fraktion ska vara samma kort: tryckta numret
+    // eller indexlabeln för classic-nytryck.
     const frac = title.match(/\b(\d{1,3})\/\d{1,3}\b/);
-    if (frac && String(parseInt(frac[1], 10)) !== num) return null;
+    if (frac && ![num, labelNum].includes(
+        String(parseInt(frac[1], 10)))) return null;
   }
   const variants = [];
+  if (classic && /\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo|shadowless|1st edition|first edition|1:a upplagan|första upplagan)\b/i.test(title))
+    return null; // classic-nytryck är holo; variant = originalet
   if (/\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo)\b/i.test(title))
     variants.push("reverse-holo");
   if (/\b(non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo)\b/i.test(title)) {
@@ -142,7 +204,7 @@ function pcDirectUrl(c, title, manual) {
   const setSlug = PC_SET_SLUG[setId] || pcSlug(cm.setName || "");
   if (!setSlug) return null;
   return "https://www.pricecharting.com/game/pokemon-" + setSlug +
-    "/" + pcSlug(cm.name) +
+    "/" + pcSlug(namePc) +
     (variants.length ? "-" + variants[0] : "") + "-" + num;
 }
 window.priceChartingUrl = function (c) {
@@ -179,7 +241,12 @@ window.priceChartingUrl = function (c) {
   const cm = c && c.cardmarket;
   const frac = title.match(/\b\d{1,3}\/\d{1,3}\b/);
   let base = null;
-  if (manual && cm.name && cm.cardNumber)
+  const classic = pcClassic(cm);
+  if (classic && cm.name)
+    // Tryckta numret + jubileumsordet (extra ovan), aldrig
+    // indexlabeln 029/30 som PriceCharting inte känner.
+    base = pcName(classic[1] || cm.name) + " " + classic[0];
+  else if (manual && cm.name && cm.cardNumber)
     // Classic-nytryck: PriceCharting numrerar produkten med
     // originalets tryckta nummer (Lugia #149 Pokemon 30th
     // Celebration), inte indexlabeln 029/30 — rubrikens fraktion

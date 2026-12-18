@@ -102,5 +102,55 @@ check("403 stops, prices kept",
       "403" in stats["status"]
       and index["pricecharting"]["prices"] == before)
 
+# Classic-nytryck delar huvudsetets konsol och matchas på
+# tryckta numret (Lugia 029/30 = Lugia #149 Pokemon 30th
+# Celebration), inte indexlabeln. Claydol är [Holo]-produkten.
+check("classic slug 30th-c", pc.console_slug(
+    {"id": "30th-c", "name": "30th Classic Collection"})
+    == "30th-celebration")
+check("classic slug cel25cc", pc.console_slug(
+    {"id": "cel25cc", "name": "Celebrations Classic Collection"})
+    == "celebrations")
+classic_html = "<table>" + "".join([
+    row("/game/pokemon-30th-celebration/lugia-149", "Lugia #149",
+        "$140.35", "$192.25", "$386.50"),
+    row("/game/pokemon-30th-celebration/lugia-121", "Lugia #121",
+        "$1.19", "$7.01", "$42.16"),
+    row("/game/pokemon-30th-celebration/palkia-lvx-106",
+        "Palkia LV.X #106", "$7.52", "$32.00", "$136.13"),
+    row("/game/pokemon-celebrations/claydol-holo-15",
+        "Claydol [Holo] #15", "$0.75", "$7.50", "$15.76"),
+    row("/game/pokemon-celebrations/pikachu-birthday-24",
+        "Pikachu Birthday #24", "$26.62", "$49.64", "$152.50"),
+]) + "</table>"
+classic_rows = pc.parse_console(classic_html)
+s30c = {"id": "30th-c", "name": "30th Classic Collection",
+        "cards": [["029", "Lugia"], ["022", "Palkia"]]}
+s30 = {"id": "30th", "name": "30th Celebration",
+       "cards": [["121", "Lugia"]]}
+scelcc = {"id": "cel25cc", "name": "Celebrations Classic Collection",
+          "cards": [["CC016", "Claydol"],
+                    ["CC008", "_____'s Pikachu"]]}
+idx_cards = {"30th-c|29": [], "30th-c|22": [], "30th|121": [],
+             "cel25cc|cc16": [], "cel25cc|cc8": []}
+m = pc.match_rows(s30c, classic_rows, idx_cards)
+check("classic Lugia pris på tryckta numret",
+      m.get("30th-c|29") == [140.35, 192.25, 386.50])
+check("classic Palkia LV.X namnbyte",
+      m.get("30th-c|22") == [7.52, 32.0, 136.13])
+m = pc.match_rows(s30, classic_rows, idx_cards)
+check("huvudset Lugia eget pris",
+      m.get("30th|121") == [1.19, 7.01, 42.16])
+m = pc.match_rows(scelcc, classic_rows, idx_cards)
+check("classic Claydol holo-rad",
+      m.get("cel25cc|cc16") == [0.75, 7.5, 15.76])
+check("classic Pikachu Birthday namnbyte",
+      m.get("cel25cc|cc8") == [26.62, 49.64, 152.50])
+# [Holo]-rad ger aldrig baspris för vanliga set.
+m = pc.match_rows({"id": "dp4", "name": "Great Encounters",
+                   "cards": [["15", "Claydol"]]},
+                  classic_rows, {"dp4|15": []})
+check("holo-rad ej baspris vanligt set", "dp4|15" not in m)
+
 print(f"\n{len(FAIL)} fel" if FAIL else "\nAlla gröna")
 sys.exit(1 if FAIL else 0)

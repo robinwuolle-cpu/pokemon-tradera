@@ -64,9 +64,11 @@ def console_slug(s):
     """Konsolslug för ett setdb-set, eller None om den inte gissas.
 
     McDonald's-seten heter pokemon-mcdonalds-<år> (verifierat
-    2015/2016/2019). Promo-set m.fl. i PC_NO_DIRECT har ingen
-    verifierad konsolform och hoppas över — söken visar då bara
-    länken, aldrig ett gissat pris."""
+    2015/2016/2019). Classic-nytrycken (30th-c/cel25cc) delar
+    huvudsetets konsol via PC_SET_SLUG och matchas på tryckta
+    numret (fetch.PC_CLASSIC). Promo-set m.fl. i PC_NO_DIRECT
+    har ingen verifierad konsolform och hoppas över — söken
+    visar då bara länken, aldrig ett gissat pris."""
     m = re.match(r"McDonald's Collection (\d{4})$", s["name"])
     if m:
         return f"mcdonalds-{m.group(1)}"
@@ -106,17 +108,24 @@ def parse_console(page_html):
         if not tm:
             continue
         name, num = tm.group(1).strip(), tm.group(2)
+        variant = None
         vm = re.match(r"^(.*?)\s*\[([^\]]+)\]$", name)
         if vm:
             variant = vm.group(2).strip().lower()
             if variant in IDENTITY_VARIANTS:
                 name = f"{vm.group(1).strip()} {vm.group(2).strip()}"
+                variant = None
+            elif variant == "holo":
+                # Behålls markerad: Celebrations Classic Claydol
+                # ÄR [Holo]-produkten; match_rows släpper bara
+                # igenom den för classic-kort som väntar den.
+                name = vm.group(1).strip()
             elif variant in SKIP_VARIANTS or variant:
                 continue
         ungraded = _usd(m.group("used"))
         if ungraded is None:
             continue
-        rows.append({"name": name, "num": num,
+        rows.append({"name": name, "num": num, "variant": variant,
                      "ungraded": ungraded,
                      "grade9": _usd(m.group("cib")),
                      "psa10": _usd(m.group("new")),
@@ -132,14 +141,30 @@ def match_rows(s, rows, index_cards):
     priset utelämnas hellre än att gissa."""
     by_key = {}
     for lid, name in s["cards"]:
+        classic = fetch.PC_CLASSIC.get((s["id"], fetch.lid_key(lid)))
+        # Classic-nytryck: konsolraden bär originalets tryckta
+        # nummer och ibland annat namn (Palkia LV.X, Pikachu
+        # Birthday) — kartan i fetch.PC_CLASSIC styr.
+        num = str(classic[0]) if classic else lid
+        pcname = classic[1] if classic and classic[1] else name
+        if pcname.endswith(" Holo"):
+            pcname = pcname[:-5]  # radnamnet saknar [Holo]
         by_key.setdefault(
-            (fetch.lid_key(lid),
-             fetch.compact(fetch.pc_name(name))), []).append(lid)
+            (fetch.lid_key(num),
+             fetch.compact(fetch.pc_name(pcname))), []).append(lid)
     out, conflict = {}, set()
     for row in rows:
         lids = by_key.get((fetch.lid_key(row["num"]),
                            fetch.compact(fetch.pc_name(row["name"]))),
                           [])
+        if row.get("variant"):
+            # [Holo]-rad bara för classic-kort vars PriceCharting-
+            # namn är "<namn> Holo" (Claydol); annars är holo en
+            # egen produkt skild från baspriset.
+            lids = [lid for lid in lids
+                    if (fetch.PC_CLASSIC.get(
+                        (s["id"], fetch.lid_key(lid))) or (0, ""))[1]
+                    == f"{row['name']} Holo"]
         if len(lids) != 1:
             continue
         key = f"{s['id']}|{fetch.lid_key(lids[0])}"
