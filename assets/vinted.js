@@ -165,20 +165,106 @@
     saveFavorites(); render();
   }
   function checkFavoriteNotifications(){
+    // Returnerar nya annonser (id som inte setts vid förra hämtningen)
+    // för fyndnotisen nedan; första laddningen seedar bara seen-listan.
     let seen=null; try{seen=JSON.parse(localStorage.getItem(SEEN_KEY));}catch{}
     const ids=cards.map(cardKey);
     const fresh=seen?cards.filter(c=>!seen.includes(cardKey(c))):[];
     save(SEEN_KEY,[...new Set([...(seen||[]),...ids])].slice(-5000));
-    if(!seen||!favorites.length) return;
-    const hits=fresh.filter(isFavorite); if(!hits.length) return;
-    const box=$("favNotice"); box.hidden=false;
-    box.innerHTML=`★ <strong>${hits.length} ny${hits.length>1?"a":""} favoritannons${hits.length>1?"er":""} på Vinted:</strong> `+
-      hits.map(c=>`<a href="${esc(c.url)}">${esc(c.title)}</a>`).join(" · ")+
-      ` <button type="button" id="favNoticeClose">Stäng</button>`;
-    $("favNoticeClose").addEventListener("click",()=>{box.hidden=true;});
-    if(window.Notification&&Notification.permission==="granted")
-      new Notification("Ny favoritannons på Vinted",{body:hits.map(c=>c.title).join("\n")});
+    if(seen&&favorites.length){
+      const hits=fresh.filter(isFavorite);
+      if(hits.length){
+        const box=$("favNotice"); box.hidden=false;
+        box.innerHTML=`★ <strong>${hits.length} ny${hits.length>1?"a":""} favoritannons${hits.length>1?"er":""} på Vinted:</strong> `+
+          hits.map(c=>`<a href="${esc(c.url)}">${esc(c.title)}</a>`).join(" · ")+
+          ` <button type="button" id="favNoticeClose">Stäng</button>`;
+        $("favNoticeClose").addEventListener("click",()=>{box.hidden=true;});
+        if(window.Notification&&Notification.permission==="granted")
+          new Notification("Ny favoritannons på Vinted",{body:hits.map(c=>c.title).join("\n")});
+      }
+    }
+    return seen?[{source:"vinted",fresh,total:cards.length}]:[];
   }
+  // Nya fynd (Robin 2026-12-18, samma trösklar som Tradera/Mix i
+  // app.js): exakt matchning, värde ≥500 kr, totalpris inkl.
+  // köparskydd ≤10 % av värdet, maxpris ska finnas. Bara annonser
+  // som är nya sedan förra hämtningen; katalogrotation som gör
+  // >25 % (och >50 st) nya på en gång seedas tyst. Max 5 notiser
+  // per batch, högst värde först. Kryssrutan #newDealNotify
+  // stänger av; ikryssning begär notistillstånd. Notisnycklarna
+  // delas med app.js (samma NOTIFIED_KEY) så Mix/Vinted inte
+  // dubbelnotiserar samma annons.
+  const NEW_DEAL_MIN_VALUE_SEK=500, NEW_DEAL_MAX_RATIO=0.10;
+  const NEW_DEAL_KEY="pokemon-newdeal-notify-v1";
+  const NOTIFIED_KEY="pokemon-tradera-notified-v1";
+  const newDealEnabled=()=>{try{return localStorage.getItem(NEW_DEAL_KEY)!=="0";}catch{return true;}};
+  function showNotice(title,body){
+    const box=$("favNotice"); box.hidden=false;
+    const row=document.createElement("div");
+    row.innerHTML=`<strong>${esc(title)}</strong> ${esc(body)}`;
+    box.prepend(row);
+    if(!$("favNoticeClose")){
+      const btn=document.createElement("button");
+      btn.type="button"; btn.id="favNoticeClose"; btn.textContent="Stäng";
+      btn.addEventListener("click",()=>{box.hidden=true;box.innerHTML="";});
+      box.appendChild(btn);
+    }
+  }
+  function notifyOnce(key,title,body,url){
+    // Samma format som app.js: {page:ts} visad i sidan, +phone när
+    // mobilnotis skickats. Utan tillstånd bränns inte nyckeln.
+    let notified={}; try{notified=JSON.parse(localStorage.getItem(NOTIFIED_KEY))||{};}catch{}
+    const prev=notified[key];
+    if(typeof prev==="number"||(prev&&prev.phone)) return;
+    const entry=(prev&&typeof prev==="object")?prev:{};
+    if(!entry.page){showNotice(title,body);entry.page=Date.now();}
+    if(window.Notification&&Notification.permission==="granted"){
+      entry.phone=Date.now();
+      const opts={body,tag:key,renotify:true,
+        icon:"assets/icon-192.png?v=20261217pokeball2",
+        badge:"assets/icon-192.png?v=20261217pokeball2",
+        data:{url:url||"vinted.html"}};
+      if(navigator.serviceWorker&&navigator.serviceWorker.ready)
+        navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,opts)).catch(()=>{});
+      else try{new Notification(title,opts);}catch{}
+    }
+    notified[key]=entry;
+    const keys=Object.keys(notified);
+    if(keys.length>500)for(const k of keys.slice(0,keys.length-500))delete notified[k];
+    try{localStorage.setItem(NOTIFIED_KEY,JSON.stringify(notified));}catch{}
+  }
+  const isNewDeal=c=>{
+    if(marks[cardKey(c)]==="uninterested"||!isMatched(c))return false;
+    const value=effectivePriceSek(c), price=totalSek(c);
+    return !!value&&value>=NEW_DEAL_MIN_VALUE_SEK&&price!=null&&
+      price<=value*NEW_DEAL_MAX_RATIO&&!!maxPriceSek(c);
+  };
+  function checkNewDealNotifications(freshGroups){
+    if(!newDealEnabled())return;
+    for(const {fresh,total} of freshGroups||[]){
+      if(!fresh.length)continue;
+      if(fresh.length>50&&fresh.length>total*0.25)continue;
+      const hits=fresh.filter(isNewDeal)
+        .sort((a,b)=>effectivePriceSek(b)-effectivePriceSek(a));
+      for(const c of hits.slice(0,5))
+        notifyOnce("newdeal:vinted:"+cardKey(c),
+          "💎 Nytt kort, lågt pris på Vinted",
+          `${c.title} — pris ${kr(totalSek(c))}, värde ${kr(effectivePriceSek(c))}, maxpris ${kr(maxPriceSek(c))} EXKLUSIVE FRAKT`,
+          c.url);
+      if(hits.length>5)
+        showNotice("💎 Fler nya fynd på Vinted",
+          `${hits.length-5} till med värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr och pris ≤${Math.round(NEW_DEAL_MAX_RATIO*100)} % av värdet.`);
+    }
+  }
+  (function initNewDealToggle(){
+    const box=$("newDealNotify"); if(!box)return;
+    box.checked=newDealEnabled();
+    box.addEventListener("change",()=>{
+      try{localStorage.setItem(NEW_DEAL_KEY,box.checked?"1":"0");}catch{}
+      if(box.checked&&window.Notification&&Notification.permission==="default")
+        Notification.requestPermission().catch(()=>{});
+    });
+  })();
   // Säljare: katalogdatan har ännu inget säljarfält; stödet är klart
   // så filter/sortering tänds automatiskt om fältet dyker upp.
   const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
@@ -523,7 +609,7 @@
       if(cm&&priceBasisEur(cm.trendEur,cm.avg30Eur).uncertain){
         c.priceUncertain=true; cm.priceUncertain=true;
         c.normalPriceSek=null; c.diffPct=null;}}
-    checkFavoriteNotifications();
+    checkNewDealNotifications(checkFavoriteNotifications());
     if(cards.length){
       for(const c of cards)if(markOf(c))markedCards[cardKey(c)]=c;
       // Rensa ALDRIG märkning/skick för att annonsen lämnat

@@ -293,6 +293,11 @@ function checkFavoriteNotifications(){
   // I mix-vyn hålls seen-listorna isär per källa (samma nycklar som
   // Tradera- resp. Vinted-sidan), annars skulle mixen markera den
   // andra sidans annonser som redan sedda.
+  // Returnerar nya annonser per källa (id som inte setts vid förra
+  // datahämtningen) så fyndnotisen nedan kan använda samma upptäckt.
+  // Första laddningen seedar bara seen-listan — inga notiser för
+  // annonser som redan fanns.
+  const freshGroups = [];
   const groups = MIX
     ? [["tradera", SEEN_KEY], ["vinted", VINTED_SEEN_KEY]]
     : [["tradera", SEEN_KEY]];
@@ -306,6 +311,7 @@ function checkFavoriteNotifications(){
     try { localStorage.setItem(seenKey,
       JSON.stringify([...new Set([...(seen || []), ...ids])].slice(-5000))); }
     catch {}
+    if (seen) freshGroups.push({source, fresh, total: group.length});
     if (!seen || !favorites.length) continue;
     const hits = fresh.filter(c => isFavorite(c) && !isEndedCard(c));
     if (!hits.length) continue;
@@ -319,6 +325,7 @@ function checkFavoriteNotifications(){
       new Notification("Ny favoritannons på " + SOURCE_LABEL[source],
         {body: hits.map(c => c.title).join("\n")});
   }
+  return freshGroups;
 }
 // Dagens kort plus sparade märkta kort som avslutats och lämnat datan.
 // Bara avslutade tas med ur kopiorna: ett märkt kort som försvinner
@@ -586,6 +593,72 @@ function checkPriceAlarms(){
         (mb.exclShip ? " EXKLUSIVE FRAKT" : ""), listingUrl(c));
   }
 }
+// Nya fynd (Robin 2026-12-18): notis om nyligen upplagda kort med
+// väldigt lågt startbud/pris och högt värde. "Ny" = annons-id som
+// inte fanns vid förra datahämtningen (samma seen-listor som
+// favoritnotisen; första laddningen seedar bara, ingen notis för
+// det som redan låg ute). Trösklar: exakt matchning (verified-
+// Comparison — osäker/graderat/förseglat/lot/misstänkt/osäkert pris
+// ger aldrig notis), värde ≥500 kr och bud/pris ≤10 % av värdet,
+// samt maxbud ska finnas (frakten får inte äta marginalen).
+// Vinted-priset i mixen är total inkl. köparskydd. Dygnsbyte på
+// Tradera (hela dagens avslut är "nya") och Vinted-katalogens
+// rotation kan göra hundratals annonser nya på en gång — då är de
+// inte nyligen upplagda, så en batch där >25 % (och >50 st) är nya
+// seedas tyst i stället för att spamma. Max 5 notiser per batch,
+// högst värde först; resten sammanfattas i sidan. Kryssrutan
+// #newDealNotify stänger av; ikryssning begär notistillstånd.
+const NEW_DEAL_MIN_VALUE_SEK = 500;
+const NEW_DEAL_MAX_RATIO = 0.10;
+const NEW_DEAL_KEY = "pokemon-newdeal-notify-v1";
+function newDealEnabled(){
+  try { return localStorage.getItem(NEW_DEAL_KEY) !== "0"; }
+  catch { return true; }
+}
+function isNewDeal(c){
+  if (isEndedCard(c) || markOf(c) === "uninterested") return false;
+  if (!verifiedComparison(c)) return false;
+  const value = effectivePriceSek(c);
+  const price = c.currentPriceSek;
+  if (!value || value < NEW_DEAL_MIN_VALUE_SEK) return false;
+  if (price == null || price > value * NEW_DEAL_MAX_RATIO) return false;
+  return !!maxBidFor(c);
+}
+function checkNewDealNotifications(freshGroups){
+  if (!newDealEnabled()) return;
+  for (const {source, fresh, total} of freshGroups || []) {
+    if (!fresh.length) continue;
+    if (fresh.length > 50 && fresh.length > total * 0.25) continue;
+    const hits = fresh.filter(isNewDeal)
+      .sort((a, b) => effectivePriceSek(b) - effectivePriceSek(a));
+    for (const c of hits.slice(0, 5)) {
+      const mb = maxBidFor(c);
+      notifyOnce("newdeal:" + source + ":" + rawCardKey(c),
+        "💎 Nytt kort, lågt " + (source === "vinted" ? "pris" : "bud") +
+          " på " + SOURCE_LABEL[source],
+        `${c.title} — ${source === "vinted" ? "pris" : "bud"} ` +
+        `${kr(c.currentPriceSek)}, värde ${kr(effectivePriceSek(c))}, ` +
+        `maxbud ${kr(mb.mb)}` + (mb.exclShip ? " EXKLUSIVE FRAKT" : ""),
+        listingUrl(c));
+    }
+    if (hits.length > 5)
+      showNotice("💎 Fler nya fynd på " + SOURCE_LABEL[source],
+        `${hits.length - 5} till med värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr ` +
+        `och bud/pris ≤${Math.round(NEW_DEAL_MAX_RATIO * 100)} % av värdet.`);
+  }
+}
+(function initNewDealToggle(){
+  const box = $("newDealNotify");
+  if (!box) return;
+  box.checked = newDealEnabled();
+  box.addEventListener("change", () => {
+    try { localStorage.setItem(NEW_DEAL_KEY, box.checked ? "1" : "0"); }
+    catch {}
+    if (box.checked && window.Notification &&
+        Notification.permission === "default")
+      Notification.requestPermission().catch(() => {});
+  });
+})();
 // Intresserade med ≤5 min kvar: notis en gång per annons.
 function checkEndingSoonNotifications(){
   const now = Date.now();
@@ -1367,7 +1440,7 @@ async function loadData(){
   cards = fresh;
   $("status").textContent = warnings.join(" ");
   applyAllManual();
-  checkFavoriteNotifications();
+  checkNewDealNotifications(checkFavoriteNotifications());
   checkPriceAlarms();
   checkEndingSoonNotifications();
   // Spara slutpriset i den märkta kopian, så det finns kvar även
