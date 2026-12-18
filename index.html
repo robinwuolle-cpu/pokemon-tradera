@@ -41,7 +41,7 @@ html.auth-pending body{overflow:hidden}
 #authGate[hidden]{display:none}
 html:not(.auth-pending) #authGate{display:none}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261217noblink">
+<link rel="stylesheet" href="assets/style.css?v=20261218mix">
 </head>
 <body>
 <div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
@@ -55,7 +55,7 @@ html:not(.auth-pending) #authGate{display:none}
 </div>
 <nav class="market-tabs" aria-label="Marknadsplats">
   <div class="market-tabs-inner">
-    <a href="index.html" aria-current="page">Tradera</a><a href="vinted.html">Vinted</a>
+    <a href="index.html" aria-current="page">Tradera</a><a href="vinted.html">Vinted</a><a href="mix.html">Mix</a>
   </div>
 </nav>
 <header>
@@ -107,15 +107,15 @@ html:not(.auth-pending) #authGate{display:none}
 <div id="favNotice" class="fav-notice" hidden></div>
 <div id="status" class="vinted-status" role="status"></div>
 <main id="grid"></main>
-<script src="assets/pricecharting.js?v=20261218automatch"></script>
-<script src="assets/app.js?v=20261218automatch"></script>
-<script src="assets/scroll-arrows.js?v=20261218automatch"></script>
+<script src="assets/pricecharting.js?v=20261218mix"></script>
+<script src="assets/app.js?v=20261218mix"></script>
+<script src="assets/scroll-arrows.js?v=20261218mix"></script>
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261218automatch").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261218mix").catch(() => {});
 </script>
 <script src="assets/firebase-config.js?v=20261217loginfix"></script>
-<script type="module" src="assets/auth-chat.js?v=20261218automatch"></script>
+<script type="module" src="assets/auth-chat.js?v=20261218mix"></script>
 </body>
 </html>

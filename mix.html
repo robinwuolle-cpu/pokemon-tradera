@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="sv" class="auth-pending">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokémonkort mixat — Tradera + Vinted</title>
+<link rel="manifest" href="manifest.webmanifest?v=20261217pokeball2">
+<meta name="theme-color" content="#14161c">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261217pokeball2">
+<link rel="apple-touch-icon-precomposed" sizes="180x180" href="assets/apple-touch-icon.png?v=20261217pokeball2">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261217pokeball2">
+<link rel="icon" href="assets/favicon.svg?v=20261217pokeball2" type="image/svg+xml">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PokéTradera">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+/* Inloggad förut? Visa innehållet direkt vid sidbyte i stället för
+   login-skärmen ("Laddar inloggning…") som blinkade till mellan
+   Tradera och Vinted. Flaggan sätts av auth-chat.js när Firebase
+   bekräftat sessionen och rensas vid utloggning; Firebase egen
+   authUser-nyckel räknas också som hint för redan inloggade.
+   Detta är bara en visningshint — Firebase bekräftar fortfarande
+   sessionen, och visar sig den vara borta kommer login-sidan
+   tillbaka och flaggan rensas. */
+try {
+  var k, hint = localStorage.getItem("poketradera-auth-known") === "1";
+  for (k = 0; !hint && k < localStorage.length; k++)
+    hint = (localStorage.key(k) || "").indexOf("firebase:authUser:") === 0;
+  if (hint) document.documentElement.classList.remove("auth-pending");
+} catch (e) {}
+</script>
+<style>
+/* Login-sidan först: inget innehåll syns före Google-inloggning.
+   Kritisk CSS inline så det gäller redan vid första målningen,
+   innan style.css/auth-chat.js hunnit laddas. */
+html.auth-pending{background:#14161c}
+html.auth-pending body>*:not(#authGate){display:none!important}
+html.auth-pending body{overflow:hidden}
+#authGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#14161c;color:#eef0f6;padding:20px;font:16px/1.45 system-ui,sans-serif}
+#authGate[hidden]{display:none}
+html:not(.auth-pending) #authGate{display:none}
+</style>
+<link rel="stylesheet" href="assets/style.css?v=20261218mix">
+</head>
+<body data-source="mix">
+<div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
+  <div class="auth-card">
+    <div class="auth-ball" aria-hidden="true"></div>
+    <h2>PokéTradera</h2>
+    <p>Logga in med Google för att komma in.</p>
+    <button type="button" id="authGoogle" disabled>Laddar inloggning…</button>
+    <p id="authMsg" class="chat-note" role="status"></p>
+  </div>
+</div>
+<nav class="market-tabs" aria-label="Marknadsplats">
+  <div class="market-tabs-inner">
+    <a href="index.html">Tradera</a><a href="vinted.html">Vinted</a><a href="mix.html" aria-current="page">Mix</a>
+  </div>
+</nav>
+<header>
+  <h1>🃏 Pokémonkort — Tradera + Vinted</h1>
+  <div class="controls">
+    <div class="tabs" role="tablist" aria-label="Märkta kort">
+      <button type="button" role="tab" data-view="all" class="active">Alla</button>
+      <button type="button" role="tab" data-view="interested">⭐ Intresserade (<span id="nInterested">0</span>)</button>
+      <button type="button" role="tab" data-view="uninterested">🚫 Ointressanta (<span id="nUninterested">0</span>)</button>
+      <button type="button" role="tab" data-view="ended">🏁 Avslutade (<span id="nEnded">0</span>)</button>
+      <button type="button" role="tab" data-view="mismatched">⚠️ Felmatchade (<span id="nMismatched">0</span>)</button>
+      <button type="button" role="tab" data-view="favorites">★ Favoriter (<span id="nFavorites">0</span>)</button>
+    </div>
+    <input id="q" type="search" placeholder="Sök kort…">
+    <select id="kind">
+      <option value="">Alla typer</option>
+      <option value="graded">Graderade</option>
+      <option value="ungraded">Ograderade</option>
+      <option value="sealed">Förseglade</option>
+    <option value="lot">Lot/samling</option>
+    </select>
+    <select id="condition" aria-label="Filtrera på skick">
+      <option value="">Alla skick</option>
+      <option value="unrated">Ej bedömt</option>
+      <option value="poor">Poor</option>
+      <option value="played">Played</option>
+      <option value="light-played">Light Played</option>
+      <option value="good">Good</option>
+      <option value="excellent">Excellent</option>
+      <option value="near-mint">Near Mint</option>
+      <option value="mint">Mint</option>
+    </select>
+    <select id="seller">
+      <option value="">Alla säljare</option>
+    </select>
+    <select id="sort">
+      <option value="deal">Störst underpris</option>
+      <option value="seller">Samma säljare (grupperat)</option>
+      <option value="end">Slutar snart (Tradera först)</option>
+      <option value="priceAsc">Pris lägst</option>
+      <option value="priceDesc">Pris högst</option>
+    </select>
+    <label><input type="checkbox" id="onlyMatched"> Bara med prisjämförelse</label>
+    <label><input type="checkbox" id="hideOverMaxbid"> Dölj annonser som äter upp Maxbudet</label>
+    <label><input type="checkbox" id="profitFirst"> Högst potentiell vinst först</label>
+    <button type="button" id="syncBtn" class="toolbtn">🔄 Synka enheter</button>
+  </div>
+</header>
+<div id="favNotice" class="fav-notice" hidden></div>
+<div id="status" class="vinted-status" role="status"></div>
+<main id="grid"></main>
+<script src="assets/pricecharting.js?v=20261218mix"></script>
+<script src="assets/app.js?v=20261218mix"></script>
+<script src="assets/scroll-arrows.js?v=20261218mix"></script>
+<script>
+document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("sw.js?v=20261218mix").catch(() => {});
+</script>
+<script src="assets/firebase-config.js?v=20261217loginfix"></script>
+<script type="module" src="assets/auth-chat.js?v=20261218mix"></script>
+</body>
+</html>

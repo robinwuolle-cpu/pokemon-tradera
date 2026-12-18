@@ -58,6 +58,17 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .market-tabs a{color:var(--dim);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:8px 18px;font-weight:600;background:var(--card)}
 .market-tabs a[aria-current=page]{border-color:var(--gold);color:var(--gold)}
 .market-tabs a[href="vinted.html"][aria-current=page]{border-color:#63d5cf;color:#63d5cf}
+.market-tabs a[href="mix.html"][aria-current=page]{border-color:#c4b5fd;color:#c4b5fd}
+/* Källmärke i mix-vyn: Tradera guld, Vinted turkos. */
+.badge.source{font-weight:700}
+.badge.source-tradera{color:#14161c;background:var(--gold);border-color:var(--gold)}
+.badge.source-vinted{color:#06302d;background:#63d5cf;border-color:#63d5cf}
+/* Tre marknadsknappar + Chatt ska rymmas på mobilbredd. */
+@media (max-width:560px){
+.market-tabs{padding-left:10px;padding-right:10px}
+.market-tabs-inner{gap:5px}
+.market-tabs a,.chat-btn{padding:7px 10px;font-size:14px;white-space:nowrap}
+}
 .market-tabs a:focus-visible,.vinted-search:focus-visible{outline:2px solid #8ab8ff;outline-offset:3px}
 .vinted-search{color:#8ab8ff;font-size:14px;white-space:nowrap}
 .vinted-status{max-width:1200px;margin:0 auto 16px;padding:0 20px;color:var(--dim)}
