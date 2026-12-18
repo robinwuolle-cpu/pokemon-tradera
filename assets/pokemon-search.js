@@ -296,12 +296,27 @@
     const ship = c.shippingSek != null ? ` · frakt ${kr(c.shippingSek)}`
       : source === "vinted" ? " · frakt okänd" : "";
     const thumb = c.thumbnail || c.sellerImage || c.cardImage;
+    // Vinted-säljaren länkas till garderoben filtrerad på Pokémon.
+    let sellerUrl = null;
+    if (source === "vinted" && c.sellerUrl) {
+      try {
+        const u = new URL(c.sellerUrl);
+        if (u.protocol === "https:" &&
+            ["www.vinted.se", "vinted.se"].includes(u.hostname) &&
+            /^\/member\/\d+(?:-[^/]+)?\/?$/.test(u.pathname)) {
+          u.search = "?search_text=Pok%C3%A9mon";
+          sellerUrl = u.href;
+        }
+      } catch {}
+    }
     return `<li>${thumb ? `<img class="poke-search-thumb" src="${esc(thumb)}"
       alt="" loading="lazy" onerror="this.remove()">` : ""}
       <span><a href="${esc(c.url)}">${esc(c.title)}</a>
       <span class="poke-search-meta">${source === "vinted" ? "pris" : "bud"}
       <strong>${kr(price)}</strong>${bids}${end}${ship}${
-      c.seller ? ` · ${esc(c.seller)}` : ""}</span></span></li>`;
+      c.seller ? (sellerUrl
+        ? ` · <a href="${esc(sellerUrl)}">${esc(c.seller)} — alla Pokémonkort ↗</a>`
+        : ` · ${esc(c.seller)}`) : ""}</span></span></li>`;
   }
 
   // PriceCharting-pris ur manual_index pricecharting-sektion

@@ -53,7 +53,73 @@ class VintedTest(unittest.TestCase):
         """
         self.assertEqual(v.extract_listings(html), [
             {"id":"123", "title":"Charizard 4/102", "url":"https://www.vinted.se/items/123-charizard",
-             "price":150.0,"currency":"SEK","sellerImage":None}])
+             "price":150.0,"currency":"SEK","seller":None,"sellerId":None,
+             "sellerUrl":None,"sellerImage":None}])
+
+    def test_seller_link_grid_flight_and_jsonld(self):
+        # Säljarlänk i grid-kortet: namn + profil-URL plockas ut så
+        # sidan kan länka till säljarens Pokémonkort (garderoben).
+        html = """
+        <div data-testid="grid-item">
+          <a href="/member/123456-poke_robin">poke_robin</a>
+          <a data-testid="item--overlay-link" href="/items/123-charizard"
+             title="Charizard 4/102"></a>
+          <p data-testid="item--price-text">150 kr</p>
+        </div>
+        <div data-testid="grid-item">
+          <a href="https://evil.example/member/999-fake">fake</a>
+          <a href="/items/456-pikachu" title="Pikachu 85 SVP"></a>
+          <p data-testid="item--price-text">50 kr</p>
+        </div>
+        """
+        items = {x["id"]: x for x in v.extract_listings(html)}
+        self.assertEqual(items["123"]["seller"], "poke_robin")
+        self.assertEqual(items["123"]["sellerId"], "123456")
+        self.assertEqual(items["123"]["sellerUrl"],
+                         "https://www.vinted.se/member/123456-poke_robin")
+        self.assertIsNone(items["456"]["sellerUrl"])  # främmande värd
+        # Flight-datan (user-objekt) berikar när DOM:en saknar länk.
+        import json as _json
+        stream = _json.dumps({"items": {"items": [
+            {"productItem": {"id": 789, "title": "Mew 151"},
+             "user": {"id": 777, "login": "mew_seller"}}]}})
+        flight = ('<script>self.__next_f.push([1,'
+                  + _json.dumps("x" + stream) + '])</script>')
+        html2 = flight + """
+        <div data-testid="grid-item">
+          <a href="/items/789-mew" title="Mew 151"></a>
+          <p data-testid="item--price-text">80 kr</p>
+        </div>"""
+        item = v.extract_listings(html2)[0]
+        self.assertEqual(item["seller"], "mew_seller")
+        self.assertEqual(item["sellerUrl"],
+                         "https://www.vinted.se/member/777")
+        # JSON-LD-säljare.
+        data = {"@type": "Product", "name": "Pikachu 85 SVP",
+                "url": "/items/321-pikachu",
+                "offers": {"price": 25, "priceCurrency": "SEK",
+                           "seller": {"name": "pika_shop",
+                                      "url": "/member/555-pika_shop"}}}
+        out = v.extract_listings(
+            '<script type="application/ld+json">'
+            + _json.dumps(data) + '</script>')
+        self.assertEqual(out[0]["seller"], "pika_shop")
+        self.assertEqual(out[0]["sellerId"], "555")
+        # sellerCount räknas per säljare i build_cards.
+        db = fetch.load_setdb()
+        cards = v.build_cards([
+            {"id": "1", "title": "Pikachu", "url": "https://www.vinted.se/items/1",
+             "price": 10.0, "currency": "SEK", "seller": "poke_robin",
+             "sellerId": "123456",
+             "sellerUrl": "https://www.vinted.se/member/123456-poke_robin"},
+            {"id": "2", "title": "Mew", "url": "https://www.vinted.se/items/2",
+             "price": 10.0, "currency": "SEK", "seller": "poke_robin",
+             "sellerId": "123456",
+             "sellerUrl": "https://www.vinted.se/member/123456-poke_robin"},
+            {"id": "3", "title": "Eevee", "url": "https://www.vinted.se/items/3",
+             "price": 10.0, "currency": "SEK"}], None, 11, db)
+        counts = {c["id"]: c["sellerCount"] for c in cards}
+        self.assertEqual(counts, {"1": 2, "2": 2, "3": None})
 
     def test_generic_brand_and_image_alt(self):
         html = """

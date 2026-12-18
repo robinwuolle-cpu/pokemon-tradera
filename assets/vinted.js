@@ -19,6 +19,13 @@
   };
   const vintedHosts=["www.vinted.se","vinted.se"];
   const imageHosts=["assets.tcgdex.net","images.pokemontcg.io","cardcorpus.com","www.cardcorpus.com","assets.cardcorpus.com","cdn.cardcorpus.com","img.cardcorpus.com","raw.githubusercontent.com"];
+  // Säljarens garderob filtrerad på Pokémon (Robin: se alla
+  // säljarens Pokémonkort via länken). Bara verifierad member-URL.
+  const sellerCardsUrl=c=>{ try{const u=new URL(c?.sellerUrl||"");
+      if(u.protocol!=="https:"||!vintedHosts.includes(u.hostname)
+        ||!/^\/member\/\d+(?:-[^/]+)?\/?$/.test(u.pathname))return null;
+      u.search="?search_text=Pok%C3%A9mon"; return u.href;
+    }catch{return null;} };
   const sellerImageUrl=value=>{ try{const u=new URL(value);
       return u.protocol==="https:"&&(u.hostname==="vinted.net"||u.hostname.endsWith(".vinted.net"))&&!u.username&&!u.password?u.href:null;
     }catch{return null;} };
@@ -500,9 +507,12 @@
         (cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
           ?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"")+
         (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"")+`</div>`:"";
+      const sellerUrl=sellerCardsUrl(c);
       const sellerLine=c.seller
-        ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser">${esc(c.seller)}</button>`+
-          (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+`</div>`:"";
+        ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
+          (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+
+          (sellerUrl?` · <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a>`:"")+`</div>`
+        :sellerUrl?`<div class="small seller">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`:"";
       const profit=potentialProfitSek(c);
       const nowPrice=tot??c.currentPriceSek;
       // Under/över maxpris avgörs mot total inkl. avgift; okänd

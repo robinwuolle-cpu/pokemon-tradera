@@ -52,6 +52,94 @@ def listing_id(url):
     return re.match(r".*/items/(\d+)", url).group(1)
 
 
+def member_url(value):
+    """Säljarens profilsida på vinted.se (/member/<id>[-login]).
+
+    Bara https på vinted.se med numeriskt id; annars None så sidan
+    aldrig länkar till en främmande URL ur HTML:en.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    u = urllib.parse.urlsplit(urllib.parse.urljoin(BASE, value.strip()))
+    if u.scheme != "https" or u.netloc not in {"www.vinted.se", "vinted.se"}:
+        return None
+    if not re.fullmatch(r"/member/\d+(?:-[^/]+)?/?", u.path):
+        return None
+    return BASE + u.path.rstrip("/")
+
+
+def seller_info(user):
+    """(namn, id, profil-URL) ur ett user/seller-objekt, annars Nones.
+
+    Katalogens user-objekt har id + login (+ ibland profile_url);
+    JSON-LD-säljare har name + url. Saknas id men URL finns plockas
+    id:t ur URL:en. Inget gissas: utan id/URL blir det ingen länk.
+    """
+    if not isinstance(user, dict):
+        return None, None, None
+    url = member_url(user.get("profile_url") or user.get("profileUrl")
+                     or user.get("url"))
+    uid = user.get("id")
+    uid = str(uid) if isinstance(uid, (int, str)) and str(uid).isdigit() else None
+    if url and not uid:
+        uid = re.match(r".*/member/(\d+)", url).group(1)
+    if uid and not url:
+        url = f"{BASE}/member/{uid}"
+    name = user.get("login") or user.get("name") or user.get("username")
+    name = " ".join(name.split()).lstrip("@") if isinstance(name, str) else None
+    if name and (len(name) > 60 or " " in name and user.get("login")):
+        name = name.split()[0]
+    if not name and url:
+        m = re.fullmatch(r".*/member/\d+-(.+)", url)
+        name = urllib.parse.unquote(m.group(1)) if m else None
+    return (name or None), uid, url
+
+
+def flight_sellers(html):
+    """Säljare per annons-id ur Next.js flight-datan i katalogsidan.
+
+    Katalogkorten bär ett user-objekt (id + login) i den inbäddade
+    JSON-strömmen även när grid-DOM:en saknar säljarlänk. Bara
+    berikning av redan extraherade annonser — inga nya annonser
+    skapas härifrån.
+    """
+    parts, start = [], 'self.__next_f.push([1,"'
+    i = html.find(start)
+    while i >= 0:
+        j = html.find('"])</script>', i)
+        if j < 0:
+            break
+        try:
+            parts.append(json.loads('"' + html[i + len(start):j] + '"'))
+        except ValueError:
+            pass
+        i = html.find(start, j)
+    stream = "".join(parts)
+    sellers = {}
+    mark = '"items":'
+    at = stream.find(mark)
+    while at >= 0:
+        try:
+            pos = at + len(mark)
+            while pos < len(stream) and stream[pos] in " \t\r\n":
+                pos += 1
+            catalogue, _ = json.JSONDecoder().raw_decode(stream, pos)
+        except ValueError:
+            at = stream.find(mark, at + len(mark))
+            continue
+        for entry in catalogue.get("items", []) if isinstance(catalogue, dict) else []:
+            if not isinstance(entry, dict):
+                continue
+            item = entry.get("productItem") or entry
+            if not isinstance(item, dict) or item.get("id") is None:
+                continue
+            info = seller_info(entry.get("user") or item.get("user"))
+            if info[2]:
+                sellers[str(item["id"])] = info
+        at = stream.find(mark, at + len(mark))
+    return sellers
+
+
 def seller_image(value):
     """Säljarens annonsbild från katalogen (JSON-LD eller grid-img).
 
@@ -245,7 +333,7 @@ def extract_listings(html):
     doc.feed(html)
     results = {}
 
-    def add(url, title, amount, explicit_total=None, image=None):
+    def add(url, title, amount, explicit_total=None, image=None, seller=None):
         url = vinted_url(url)
         if not url or not amount:
             return
@@ -255,8 +343,10 @@ def extract_listings(html):
             title = slug_title(url) or title
         if title and len(title) <= 250:
             key = listing_id(url)
+            name, uid, profile = seller or (None, None, None)
             item = {"id": key, "title": title, "url": url,
                     "price": amount[0], "currency": amount[1],
+                    "seller": name, "sellerId": uid, "sellerUrl": profile,
                     "sellerImage": seller_image(image)}
             if from_url:
                 item["titleSource"] = "url"
@@ -272,10 +362,16 @@ def extract_listings(html):
             if previous is None or (previous.get("titleSource") == "url" and not from_url):
                 if previous is not None and not item.get("sellerImage"):
                     item["sellerImage"] = previous.get("sellerImage")
+                if previous is not None and not item.get("sellerUrl"):
+                    for k in ("seller", "sellerId", "sellerUrl"):
+                        item[k] = previous.get(k)
                 results[key] = item
             elif (previous["price"], previous["currency"]) == amount:
                 if not previous.get("sellerImage") and item.get("sellerImage"):
                     previous["sellerImage"] = item["sellerImage"]
+                if not previous.get("sellerUrl") and item.get("sellerUrl"):
+                    for k in ("seller", "sellerId", "sellerUrl"):
+                        previous[k] = item.get(k)
                 if item.get("buyerTotalSource") == "conflict":
                     previous["buyerTotalSource"] = "conflict"
                 elif previous.get("buyerTotalSource") != "conflict" and item.get("catalogTotal") is not None:
@@ -307,7 +403,9 @@ def extract_listings(html):
                         continue
                     add(product.get("url") or offer.get("url"), product.get("name"),
                         money(offer.get("price"), offer.get("priceCurrency")),
-                        image=product.get("image"))
+                        image=product.get("image"),
+                        seller=seller_info(offer.get("seller")
+                                           or product.get("seller")))
                     break
 
     for node in doc.root.walk():
@@ -342,7 +440,26 @@ def extract_listings(html):
             total = totals[0] if len(set(totals)) == 1 else None
             image = next((img_src(n.attrs) for n in descendants
                           if n.tag == "img" and img_src(n.attrs)), None)
-            add(url, title, prices[0], total, image=image)
+            # Säljarlänk i kortet (/member/<id>-<login>); flera olika
+            # säljare i samma wrapper = inget enskilt kort, ingen gissning.
+            members = {}
+            for n in descendants:
+                if n.tag != "a":
+                    continue
+                profile = member_url(n.attrs.get("href"))
+                if profile:
+                    text = " ".join(n.text().split()).lstrip("@")
+                    members[profile] = text.split()[0] if text else None
+            seller = None
+            if len(members) == 1:
+                profile, name = next(iter(members.items()))
+                seller = seller_info({"url": profile, "login": name})
+            add(url, title, prices[0], total, image=image, seller=seller)
+    # Flight-datan berikar annonser där DOM:en saknade säljarlänk.
+    for key, info in flight_sellers(html).items():
+        item = results.get(key)
+        if item is not None and not item.get("sellerUrl"):
+            item["seller"], item["sellerId"], item["sellerUrl"] = info
     return list(results.values())[:LIMIT]
 
 
@@ -474,7 +591,13 @@ def fetch_pages(pages, delay):
                 found[key] = item
                 new_ids += 1
             elif found[key].get("titleSource") == "url" and not item.get("titleSource"):
+                if not item.get("sellerUrl") and found[key].get("sellerUrl"):
+                    for k in ("seller", "sellerId", "sellerUrl"):
+                        item[k] = found[key].get(k)
                 found[key] = item
+            elif not found[key].get("sellerUrl") and item.get("sellerUrl"):
+                for k in ("seller", "sellerId", "sellerUrl"):
+                    found[key][k] = item.get(k)
         if not new_ids:
             note = "Vinted returnerade en sida utan nya annons-id:n; inga fler sidor hämtades."
             break
@@ -538,6 +661,14 @@ def build_cards(listings, cm, rate, db):
                       "variantNote": fetch.variant_note(title),
                       "shippingSek": None, "buyerProtectionSek": buyer_fee,
                       "priceChartingUrl": fetch.pricecharting_url(title, db)})
+    counts = {}
+    for c in cards:
+        key = c.get("sellerId") or (c.get("seller") or "").strip().lower()
+        if key:
+            counts[key] = counts.get(key, 0) + 1
+    for c in cards:
+        key = c.get("sellerId") or (c.get("seller") or "").strip().lower()
+        c["sellerCount"] = counts.get(key) if key else None
     return sorted(cards, key=lambda c: (c["diffPct"] is None, c["diffPct"] or 0))
 
 
@@ -558,7 +689,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "seller", "sellerId", "sellerUrl") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")

@@ -136,6 +136,18 @@ function cardKey(c){
 function listingUrl(c){
   return String(c.url || "").replace(/^http:\/\/(www\.)?tradera\.com\//, "https://www.tradera.com/");
 }
+// Vinted-säljarens garderob filtrerad på Pokémon (Robin: man ska
+// kunna se alla säljarens Pokémonkort via länken). Bara verifierad
+// member-URL på vinted.se; annars ingen länk.
+function sellerCardsUrl(c){
+  try {
+    const u = new URL(c?.sellerUrl || "");
+    if (u.protocol !== "https:" || !["www.vinted.se","vinted.se"].includes(u.hostname)
+        || !/^\/member\/\d+(?:-[^/]+)?\/?$/.test(u.pathname)) return null;
+    u.search = "?search_text=Pok%C3%A9mon";
+    return u.href;
+  } catch { return null; }
+}
 function markOf(c){ return marks[cardKey(c)] || ""; }
 function saveMarks(){
   syncStoresFromStorage();
@@ -1273,12 +1285,16 @@ function render(keepKey){
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
           ` · 35% profit före ev. försäljningsavgifter</div>`
         : `<div class="small">💡 Inget maxbud: ${noMaxReason}</div>`);
+    const sellerUrl = isVinted(c) ? sellerCardsUrl(c) : null;
     const sellerLine = c.seller
-      ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens auktioner">${esc(c.seller)}</button>` +
+      ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
         (c.sellerCount > 1
           ? ` · ${c.sellerCount} ${isVinted(c) ? "annonser" : "auktioner idag"}`
-          : ` · 1 ${isVinted(c) ? "annons" : "auktion idag"}`) + `</div>`
-      : "";
+          : ` · 1 ${isVinted(c) ? "annons" : "auktion idag"}`) +
+        (sellerUrl ? ` · <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a>` : "") + `</div>`
+      : sellerUrl
+        ? `<div class="small seller">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`
+        : "";
     const img = c.cardImage || c.thumbnail || c.sellerImage;
     const mark = markOf(c);
     // I Intresserade-listan blinkar kort med ≤5 min kvar (ram + badge).
