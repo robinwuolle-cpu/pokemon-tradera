@@ -24,6 +24,16 @@
   var downBtn = makeButton("scroll-arrow-down", "Scrolla längst ner", "M5 9l7 7 7-7");
   var upBtn = makeButton("scroll-arrow-up", "Scrolla längst upp", "M5 15l7-7 7 7");
 
+  // Upp-pilen ska ligga UNDER den sticky menyraden (knappar + sökfält),
+  // inte bakom söktextfältet. Menyradens höjd varierar (safe-area,
+  // sökrad, textstorlek), så mät den i stället för fast top i CSS.
+  function positionUp() {
+    var nav = document.querySelector(".market-tabs");
+    if (!nav) return;
+    var bottom = nav.getBoundingClientRect().bottom;
+    upBtn.style.top = Math.max(0, Math.round(bottom) + 8) + "px";
+  }
+
   var lastY = window.scrollY || 0;
   var acc = 0; // ackumulerad scroll åt senaste hållet
   var direction = 0; // 1 = neråt, -1 = uppåt, 0 = ingen än
@@ -35,6 +45,7 @@
   }
 
   function render() {
+    positionUp();
     var y = window.scrollY || 0;
     var showDown = !jumping && direction === 1 && maxY() - y > EDGE;
     var showUp = !jumping && direction === -1 && y > EDGE;
@@ -73,6 +84,10 @@
     }
   }, { passive: true });
   window.addEventListener("resize", render);
+  if (window.ResizeObserver) {
+    var navEl = document.querySelector(".market-tabs");
+    if (navEl) new ResizeObserver(positionUp).observe(navEl);
+  }
   // Användaren avbryter ett pilhopp genom att själv scrolla/ta tag.
   ["wheel", "touchstart"].forEach(function (ev) {
     window.addEventListener(ev, function () {

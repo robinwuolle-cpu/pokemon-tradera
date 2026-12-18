@@ -124,7 +124,7 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
   opacity:0;visibility:hidden;pointer-events:none;
   transition:opacity .2s ease,transform .2s ease,visibility .2s}
 .scroll-arrow-down{bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,10px)}
-.scroll-arrow-up{top:calc(76px + env(safe-area-inset-top));transform:translate(-50%,-10px)}
+.scroll-arrow-up{top:calc(150px + env(safe-area-inset-top)); /* fallback; scroll-arrows.js sätter exakt top under sticky-menyn */transform:translate(-50%,-10px)}
 .scroll-arrow.visible{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0)}
 .scroll-arrow:hover{filter:brightness(1.25)}
 .scroll-arrow:focus-visible{outline:2px solid #8ab8ff;outline-offset:3px}
