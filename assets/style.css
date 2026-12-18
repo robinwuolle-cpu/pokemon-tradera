@@ -59,6 +59,7 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .market-tabs a[aria-current=page]{border-color:var(--gold);color:var(--gold)}
 .market-tabs a[href="vinted.html"][aria-current=page]{border-color:#63d5cf;color:#63d5cf}
 .market-tabs a[href="mix.html"][aria-current=page]{border-color:#c4b5fd;color:#c4b5fd}
+.market-tabs a[href="marketplace.html"][aria-current=page]{border-color:#6aa6ff;color:#6aa6ff}
 /* Källmärke i mix-vyn: Tradera guld, Vinted turkos. */
 .badge.source{font-weight:700}
 .badge.source-tradera{color:#14161c;background:var(--gold);border-color:var(--gold)}
@@ -238,3 +239,27 @@ body.menu-open{overflow:hidden}
 .poke-search-list li{display:flex;gap:10px;align-items:center}
 .poke-search-list a{color:var(--txt)}
 @media (max-width:640px){.poke-search{padding-left:10px;padding-right:10px}.poke-search-card img,.poke-search-noimg{width:84px}}
+
+/* Facebook Marketplace-testsida (marketplace.html). */
+.fbtest{max-width:900px;margin:0 auto;padding:16px 20px 40px;display:grid;grid-template-columns:1fr;gap:16px}
+.fbtest-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.fbtest-card h2,.fbtest-card h3{margin:0 0 8px}
+.fbtest-h{margin:0}
+.fbtest-row{display:flex;gap:8px;flex-wrap:wrap}
+.fbtest-row input,.fbtest-card label input{width:100%;box-sizing:border-box;background:var(--bg,#14161c);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:16px;margin-top:4px}
+.fbtest-row>*{flex:1;min-width:140px}
+.fbtest-row button,.fbtest-primary{background:#1877f2;color:#fff;border:none;border-radius:12px;padding:12px 20px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}
+.fbtest-primary{width:100%;margin-top:12px}
+.fbtest-card label{display:block;margin-top:10px;color:var(--dim);font-size:14px}
+.fbtest-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.fbtest-chips .chip,.fbtest-head .chip{border:1px solid var(--line);border-radius:999px;padding:8px 14px;color:var(--txt);text-decoration:none;background:transparent;font:inherit;font-size:14px;cursor:pointer;min-height:40px}
+.fbtest-chips .chip.active{border-color:#6aa6ff;color:#6aa6ff}
+#fbList{display:grid;gap:16px}
+.fbtest-head{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.fbtest-match{display:flex;gap:14px;margin-top:12px}
+.fbtest-img{width:84px;height:117px;object-fit:cover;border-radius:8px;flex:none}
+.fbtest-good{color:#4ade80;font-weight:700}
+.fbtest-bad{color:#ff7b7b;font-weight:700}
+.fbtest a{color:#8ab8ff}
+#fbSearchForm input{flex:2}
+#fbSearchForm button{flex:0 0 auto}
