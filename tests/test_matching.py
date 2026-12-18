@@ -315,8 +315,10 @@ check("pc non-holo", fetch.pricecharting_query(
 check("pc shadowless psa", fetch.pricecharting_query(
     "Charizard 4/102 shadowless PSA 10", DB)
     == "Charizard 4/102 shadowless PSA 10")
-check("pc url", "q=Beautifly+219%2F217&" in fetch.pricecharting_url(
-    "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB))
+check("pc url direkt", fetch.pricecharting_url(
+    "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB)
+    == "https://www.pricecharting.com/game/pokemon-ascended-heroes/"
+       "beautifly-219")
 # Symboler översätts, skickas aldrig råa (Robins Mew Gold Star:
 # Cardmarket/setdb "Mew ☆ δ/Δ" sökte "Mew ☆ Δ 101/101", produkten
 # heter "Mew [Gold Star] #101").
@@ -342,20 +344,66 @@ check("pc name kön/delta", fetch.pc_name("Nidoran♂ δ") == "Nidoran M"
 # alternativen uteslutas. PriceChartings sökfilter
 # exclude-variants=true döljer alla variantprodukter, så det
 # sätts bara när annonsen inte självt är en variant.
-check("pc exclude shining",
-      "exclude-variants=true" in fetch.pricecharting_url(
-          "Shining Charizard 107/105 Holo Neo Destiny Pokemonkort", DB))
-check("pc exclude beautifly holo",
-      "exclude-variants=true" in fetch.pricecharting_url(
-          "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB))
-check("pc exclude celebi skyridge",
-      "exclude-variants=true" in fetch.pricecharting_url(
-          "Celebi 145/144 Skyridge", DB)
-      and "exclude-variants" not in fetch.pricecharting_url(
-          "Celebi 145/144 Skyridge reverse holo", DB))
-check("pc exclude unlimited",
-      "exclude-variants=true" in fetch.pricecharting_url(
-          "Charizard 4/102 Base Set unlimited holo", DB))
+# Säkert identifierat kort + känt set = direktlänk till produkten
+# (Robins Gengar 11/110 Legendary Collection), ingen sökning alls.
+check("pc direkt gengar", fetch.pricecharting_url(
+    "Pokémonkort Gengar 11/110 Legendary Collection Holo", DB)
+    == "https://www.pricecharting.com/game/"
+       "pokemon-legendary-collection/gengar-11")
+check("pc direkt reverse", fetch.pricecharting_url(
+    "Gengar 11/110 Legendary Collection reverse holo", DB)
+    .endswith("/gengar-reverse-holo-11"))
+check("pc direkt shining/celebi/unlimited",
+      fetch.pricecharting_url(
+          "Shining Charizard 107/105 Holo Neo Destiny Pokemonkort", DB)
+      .endswith("/pokemon-neo-destiny/shining-charizard-107")
+      and fetch.pricecharting_url("Celebi 145/144 Skyridge", DB)
+      .endswith("/pokemon-skyridge/celebi-145")
+      and fetch.pricecharting_url(
+          "Celebi 145/144 Skyridge reverse holo", DB)
+      .endswith("/pokemon-skyridge/celebi-reverse-holo-145")
+      and fetch.pricecharting_url(
+          "Charizard 4/102 Base Set unlimited holo", DB)
+      .endswith("/pokemon-base-set/charizard-4"))
+check("pc direkt varianter",
+      fetch.pricecharting_url(
+          "Charizard 4/102 Base Set 1st edition", DB)
+      .endswith("/charizard-1st-edition-4")
+      and fetch.pricecharting_url("Charizard 4/102 shadowless PSA 10", DB)
+      .endswith("/charizard-shadowless-4")
+      and fetch.pricecharting_url(
+          "Mew Gold Star 101/101 Dragon Frontiers", DB)
+      .endswith("/pokemon-dragon-frontiers/mew-gold-star-101")
+      and fetch.pricecharting_url(
+          "Umbreon 64/116 Plasma Freeze non-holo", DB)
+      .endswith("/pokemon-plasma-freeze/umbreon-non-holo-64"))
+check("pc direkt set-undantag",
+      fetch.pricecharting_url(
+          "Flareon TG01/TG30 Brilliant Stars Trainer Gallery", DB)
+      .endswith("/pokemon-brilliant-stars/flareon-tg01")
+      and fetch.pricecharting_url(
+          "Charizard GX SV49/SV94 Hidden Fates Shiny Vault", DB)
+      .endswith("/pokemon-hidden-fates/charizard-gx-sv49")
+      and fetch.pricecharting_url(
+          "Blaine's Charizard 2/132 Gym Challenge", DB)
+      .endswith("/pokemon-gym-challenge/blaine's-charizard-2")
+      and fetch.pricecharting_url(
+          "Reshiram & Charizard GX 20/214 Unbroken Bonds", DB)
+      .endswith("/reshiram-&-charizard-gx-20"))
+# Osäkerhet = sökfallback: promo-set, stamped, utländskt tryck,
+# vintage non-holo (basprodukten), nytrycksord mot annat set.
+check("pc fallback promo/stamped/utländsk",
+      "search-products" in fetch.pricecharting_url("Pikachu SVP 85", DB)
+      and "exclude-variants=true" in fetch.pricecharting_url(
+          "Pikachu SVP 85", DB)
+      and "search-products" in fetch.pricecharting_url(
+          "Gengar 11/110 Legendary Collection stamped", DB)
+      and "search-products" in fetch.pricecharting_url(
+          "Gengar 11/110 Legendary Collection Japanese", DB)
+      and "search-products" in fetch.pricecharting_url(
+          "Muk 28/62 Fossil non-holo", DB)
+      and "search-products" in fetch.pricecharting_url(
+          "Charizard 4/102 Classic Collection", DB))
 check("pc ingen exclude reverse",
       "exclude-variants" not in fetch.pricecharting_url(
           "Eevee 133/203 Evolving Skies reverse holo", DB))
@@ -408,15 +456,17 @@ check("pc vinted suffix reverse",
       and "exclude-variants" not in fetch.pricecharting_url(
           "Celebi 145/144 Skyridge reverse holo, varumärke: Pokémon, "
           "skick: Mycket bra, 160.20 kr, 175.71 kr", DB))
-check("pc vinted suffix exclude",
-      "exclude-variants=true" in fetch.pricecharting_url(
+check("pc vinted suffix direkt",
+      fetch.pricecharting_url(
           "Celebi 145/144 Skyridge, varumärke: Pokémon, skick: "
-          "Mycket bra, 160.20 kr, 175.71 kr", DB))
+          "Mycket bra, 160.20 kr, 175.71 kr", DB)
+      .endswith("/pokemon-skyridge/celebi-145"))
 check("pc vinted parentesnummer",
-      "q=Raticate+292%2F182" in fetch.pricecharting_url(
+      fetch.pricecharting_url(
           "Pokemon Team Rocket's Raticate - DRI (292/182), "
           "varumärke: Pokémon, skick: Ny utan prislapp, 64.34 kr, "
           "75.06 kr", DB)
+      .endswith("/pokemon-destined-rivals/team-rocket's-raticate-292")
       or "Raticate" in fetch.pricecharting_query(
           "Pokemon Team Rocket's Raticate - DRI (292/182), "
           "varumärke: Pokémon, skick: Ny utan prislapp, 64.34 kr, "

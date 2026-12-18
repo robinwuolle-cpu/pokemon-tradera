@@ -717,14 +717,125 @@ def pc_title(title):
                     flags=re.I)[0]
 
 
+# Direktlänk till produkten när kortet är säkert identifierat och
+# setet känt (Robins Gengar 11/110 Legendary Collection ska gå
+# direkt till produkten, inte till en sökning med 3 träffar):
+# /game/pokemon-<set>/<namn>[-variant]-<nummer>, t.ex.
+# pokemon-legendary-collection/gengar-11, gengar-reverse-holo-11,
+# pokemon-base-set/charizard-1st-edition-4, blaine's-charizard-2,
+# reshiram-&-charizard-gx-20, mew-gold-star-101. PriceCharting
+# redirectar slug-varianter (& bort/utskrivet, versaler), så
+# generisk slug ur setnamnet räcker med undantagen nedan.
+# Speglar pcDirectUrl i assets/pricecharting.js (klienten räknar
+# om så befintlig data + manuella matchningar rättas direkt).
+PC_SET_SLUG = {
+    "sv03.5": "scarlet-&-violet-151",  # setdb heter bara "151"
+    "ecard1": "expedition",  # inte expedition-base-set
+    "ex6": "fire-red-&-leaf-green",  # setdb: FireRed & LeafGreen
+    "hgss1": "heartgold-soulsilver",  # setdb saknar &
+    # Delset bor under huvudsetets konsol (TG01/GG/SV-nummer):
+    "sma": "hidden-fates", "swsh4.5sv": "shining-fates",
+    "swsh12.5gg": "crown-zenith", "swsh9tg": "brilliant-stars",
+    "swsh10tg": "astral-radiance", "swsh11tg": "lost-origin",
+    "swsh12tg": "silver-tempest",
+}
+# Set där direktlänk inte gissas: promos (SVP 085 heter
+# pikachu-with-grey-felt-hat-85, SWSH-promot bor ibland under
+# Celebrations), Classic Collection (tryckt nummer = originalets),
+# McDonald's, trainer kits, jumbo/sample/energi m.m. -> sökning.
+PC_NO_DIRECT = {
+    "basep", "bwp", "dpp", "hgssp", "mep", "np", "smp", "svp",
+    "swshp", "xyp", "wp", "bog", "cel25cc", "30th-c", "rc",
+    "jumbo", "sp", "fut2020", "ru1", "xya", "mfb", "ex5.5", "exu",
+    "mee", "sve", "2011bw", "2012bw", "2014xy", "2015xy", "2016xy",
+    "2017sm", "2018sm", "2019sm", "2021swsh", "2022swsh", "2023sv",
+    "2024sv"}
+# Variantord utan verifierad slugform -> sökning i stället.
+PC_UNMAPPED_VARIANT_RE = re.compile(
+    r"\b(stamped|staff|prerelease|pre-release|poke\s*ball|pokeball|"
+    r"master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|"
+    r"crosshatch|mirror\s*holo|winner|championship|prize\s*pack|"
+    r"jumbo)\b", re.I)
+
+
+def pc_slug(s):
+    s = pc_name(s).lower().replace(".", "")
+    return re.sub(r"-+", "-", re.sub(r"\s+", "-", s)).strip("-")
+
+
+def pc_direct_url(title, r):
+    """Direktlänk ur identifierat kort (resolve_card) eller None.
+
+    None = osäker identitet/variant/set -> sökfallback. Pris-
+    osäkerhet (1st edition m.m.) hindrar inte: varianten sätts i
+    sluggen. Utländska tryck har egna konsoler hos PriceCharting
+    och nytrycksord som pekar på annat set ger sökning."""
+    if not r:
+        return None
+    s, set_id = r["set"], r["set"]["id"]
+    if set_id in PC_NO_DIRECT or set_id.startswith("tk-"):
+        return None
+    if FOREIGN_RE.search(title) or PC_UNMAPPED_VARIANT_RE.search(title):
+        return None
+    if REPRINT_RE.search(title) and set_id not in {"cel25", "30th"}:
+        return None
+    name_pc = pc_name(r["name"])
+    if not name_pc or re.search(r"[!?#+]", name_pc):
+        return None
+    # Delta Species utan Gold/Prism Star är egen produkt hos
+    # PriceCharting ([Delta Species]) — slugformen overifierad.
+    if re.search(r"[δΔ]", r["name"]) and not re.search(
+            r"(gold|prism) star", name_pc, re.I):
+        return None
+    # Rubriken påstår Gold/Prism Star men namnet saknar det.
+    if re.search(r"\bgold\s*star\b|[☆★✦✧⭐]", title, re.I) \
+            and "gold star" not in name_pc.lower():
+        return None
+    if re.search(r"\bprism\s*star\b|[◇♢◆♦]", title, re.I) \
+            and "prism star" not in name_pc.lower():
+        return None
+    nm = re.match(r"^([A-Za-z]{1,3})?(\d{1,3})([a-z])?$",
+                  str(r["localId"]).strip())
+    if not nm:
+        return None
+    # Kodade nummer behåller nollor (TG01, SV49), rena nummer inte
+    # (018 -> 18, 053 -> 53).
+    num = (nm.group(1) + nm.group(2)).lower() if nm.group(1) \
+        else str(int(nm.group(2))) + (nm.group(3) or "")
+    frac = re.search(r"\b(\d{1,3})/\d{1,3}\b", title)
+    if frac and str(int(frac.group(1))) != num:
+        return None  # rubrikens nummer är ett annat kort
+    variants = []
+    if REVERSE_RE.search(title):
+        variants.append("reverse-holo")
+    if NON_HOLO_RE.search(title):
+        # [Non-Holo] som egen produkt finns i moderna set; vintage
+        # non-holo rare ÄR basprodukten (Muk #28 Fossil) -> sökning.
+        if not re.match(r"(bw|xy|sm|swsh|sv|me)\d", set_id) \
+                and set_id not in {"det1", "cel25", "g1"}:
+            return None
+        variants.append("non-holo")
+    if re.search(r"\bshadowless\b", title, re.I):
+        variants.append("shadowless")
+    if re.search(r"\b(1st edition|first edition|1:a upplagan|"
+                 r"första upplagan)\b", title, re.I):
+        variants.append("1st-edition")
+    if len(variants) > 1:
+        return None
+    set_slug = PC_SET_SLUG.get(set_id) or pc_slug(s["name"])
+    if not set_slug:
+        return None
+    return ("https://www.pricecharting.com/game/pokemon-" + set_slug
+            + "/" + pc_slug(r["name"])
+            + ("-" + variants[0] if variants else "") + "-" + num)
+
+
 def pricecharting_url(title, db=None):
     title = pc_title(title)
     r = resolve_card(title, db) if db else None
-    if r and r["set"]["id"] == "ecard2" and lid_key(r["localId"]) == "40":
-        slug = "tyranitar-reverse-holo-40" if REVERSE_RE.search(title) else "tyranitar-40"
-        return "https://www.pricecharting.com/game/pokemon-aquapolis/" + slug
-    if r and (r["set"]["id"], lid_key(r["localId"])) in CM_STANDARD_HOLO and r["method"] != "set+name" and not (REVERSE_RE.search(title) or NON_HOLO_RE.search(title) or VARIANT_RE.search(title) or FOREIGN_RE.search(title)):
-        return "https://www.pricecharting.com/game/pokemon-30th-celebration/pikachu-ex-" + lid_key(r["localId"])
+    direct = pc_direct_url(title, r)
+    if direct:
+        return direct
     q = pricecharting_query(title, db, r)
     params = {"q": q, "type": "prices"}
     if pc_exclude_variants(title, q):

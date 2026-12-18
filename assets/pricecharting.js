@@ -1,5 +1,8 @@
 // Prislänkar bredvid annonsen: PriceCharting + Cardmarket.
-// PriceCharting: sök på kortnamn + nummer, inte hela rubriken.
+// PriceCharting: direktlänk till produkten när kortet är säkert
+// identifierat och setet känt (Robins Gengar 11/110 Legendary
+// Collection ska gå direkt till produkten, inte till en sökning
+// med 3 träffar), annars sökning på kortnamn + nummer.
 // "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices" ska söka
 // "Beautifly 219/217". Finish: reverse holo/non-holo är egna
 // produkter på PriceCharting ([Reverse Holo]/[Non-Holo]) och tas
@@ -8,7 +11,7 @@
 // graderingsbolag+betyg tas med. Speglar pricecharting_query i
 // scripts/fetch.py; klienten räknar om så befintlig data rättas
 // direkt utan att vänta på nästa datahämtning. Verifierade
-// direktlänkar (/game/...) behålls som de är.
+// direktlänkar (/game/...) räknas om här, lagrad länk ignoreras.
 //
 // Symboler i kortnamnet översätts till PriceChartings format och
 // skickas aldrig råa (speglar pc_name i scripts/fetch.py): Robins
@@ -46,15 +49,111 @@ function pcName(name) {
 // säger det. Vanlig "holo" blockerar inte (basprodukt), inte
 // heller "unlimited". Speglar pc_exclude_variants i fetch.py.
 const PC_VARIANT_RE = /\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|staff|prerelease|pre-release|gold\s*star|prism\s*star|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship)\b|[☆★✦✧⭐◇♢◆♦]/i;
+// Direktlänk: /game/pokemon-<set>/<namn>[-variant]-<nummer>, t.ex.
+// pokemon-legendary-collection/gengar-11, gengar-reverse-holo-11,
+// pokemon-base-set/charizard-1st-edition-4, blaine's-charizard-2,
+// reshiram-&-charizard-gx-20, mew-gold-star-101. PriceCharting
+// redirectar slug-varianter (& bort/utskrivet, versaler), så
+// generisk slug ur setnamnet räcker med undantagen nedan.
+// Speglar pc_direct_url i scripts/fetch.py.
+const PC_SET_SLUG = {
+  "sv03.5": "scarlet-&-violet-151", // setdb heter bara "151"
+  "ecard1": "expedition", // inte expedition-base-set
+  "ex6": "fire-red-&-leaf-green", // setdb: FireRed & LeafGreen
+  "hgss1": "heartgold-soulsilver", // setdb saknar &
+  // Delset bor under huvudsetets konsol (TG01/GG/SV-nummer):
+  "sma": "hidden-fates", "swsh4.5sv": "shining-fates",
+  "swsh12.5gg": "crown-zenith", "swsh9tg": "brilliant-stars",
+  "swsh10tg": "astral-radiance", "swsh11tg": "lost-origin",
+  "swsh12tg": "silver-tempest",
+};
+// Set där direktlänk inte gissas: promos (SVP 085 heter
+// pikachu-with-grey-felt-hat-85, SWSH-promot bor ibland under
+// Celebrations), Classic Collection (tryckt nummer = originalets),
+// McDonald's, trainer kits, jumbo/sample/energi m.m. -> sökning.
+const PC_NO_DIRECT = new Set(["basep", "bwp", "dpp", "hgssp", "mep",
+  "np", "smp", "svp", "swshp", "xyp", "wp", "bog", "cel25cc",
+  "30th-c", "rc", "jumbo", "sp", "fut2020", "ru1", "xya", "mfb",
+  "ex5.5", "exu", "mee", "sve", "2011bw", "2012bw", "2014xy",
+  "2015xy", "2016xy", "2017sm", "2018sm", "2019sm", "2021swsh",
+  "2022swsh", "2023sv", "2024sv"]);
+const PC_FOREIGN_RE = /\b(japanese|japansk\w*|chinese|kinesisk\w*|korean|koreansk\w*|german|tysk\w*|deutsch|french|fransk\w*|fran[cç]ais|spanish|spansk\w*|italian|italiensk\w*|portuguese|portugisisk\w*|dutch|nederl[äa]ndsk\w*)\b|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:JP|KR|KO|CN)\b|[぀-ヿ㐀-鿿가-힯]/i;
+// Variantord utan verifierad slugform -> sökning i stället.
+const PC_UNMAPPED_VARIANT_RE = /\b(stamped|staff|prerelease|pre-release|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship|prize\s*pack|jumbo)\b/i;
+function pcSlug(s) {
+  return pcName(s).toLowerCase().replace(/\./g, "")
+    .replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+function pcDirectUrl(c, title, manual) {
+  const cm = c && c.cardmarket;
+  if (!cm || !cm.name || !cm.setId || !cm.cardNumber) return null;
+  // Identiteten ska vara säker: manuell matchning, eller matchad
+  // Cardmarket-produkt (idProduct). Osäkerhet om pris/finish
+  // (1st edition m.m.) hindrar inte — varianten sätts i sluggen —
+  // men misstänkt felmatchning, förseglat och lot gör det.
+  if (!manual && !(Number.isInteger(cm.idProduct) && cm.idProduct > 0))
+    return null;
+  if (c.suspect || c.kind === "sealed" || c.kind === "lot") return null;
+  const setId = String(cm.setId);
+  if (PC_NO_DIRECT.has(setId) || setId.startsWith("tk-")) return null;
+  if (PC_FOREIGN_RE.test(title) ||
+      PC_UNMAPPED_VARIANT_RE.test(title)) return null;
+  // Nytrycksord som pekar på annat set än det matchade.
+  if (/\b(classic collection|celebrations|30th)\b/i.test(title) &&
+      setId !== "cel25" && setId !== "30th") return null;
+  const namePc = pcName(cm.name);
+  if (!namePc || /[!?#+]/.test(namePc)) return null;
+  // Delta Species utan Gold/Prism Star är egen produkt hos
+  // PriceCharting ([Delta Species]) — slugformen overifierad.
+  if (/[δΔ]/.test(cm.name) && !/(gold|prism) star/i.test(namePc))
+    return null;
+  // Rubriken påstår Gold/Prism Star men matchade namnet saknar det:
+  // identiteten stämmer inte säkert.
+  if (/\bgold\s*star\b|[☆★✦✧⭐]/i.test(title) &&
+      !/gold star/i.test(namePc)) return null;
+  if (/\bprism\s*star\b|[◇♢◆♦]/i.test(title) &&
+      !/prism star/i.test(namePc)) return null;
+  const numTok = String(cm.cardNumber).split("/")[0].trim();
+  const nm = numTok.match(/^([A-Za-z]{1,3})?(\d{1,3})([a-z])?$/);
+  if (!nm) return null;
+  // Kodade nummer behåller nollor (TG01, SV49), rena nummer inte
+  // (018 -> 18, 053 -> 53).
+  const num = nm[1] ? (nm[1] + nm[2]).toLowerCase()
+    : String(parseInt(nm[2], 10)) + (nm[3] || "");
+  if (!manual) {
+    // Rubrikens nummerfraktion ska vara samma kort som matchningen.
+    const frac = title.match(/\b(\d{1,3})\/\d{1,3}\b/);
+    if (frac && String(parseInt(frac[1], 10)) !== num) return null;
+  }
+  const variants = [];
+  if (/\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo)\b/i.test(title))
+    variants.push("reverse-holo");
+  if (/\b(non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo)\b/i.test(title)) {
+    // [Non-Holo] som egen produkt finns i moderna set; vintage
+    // non-holo rare ÄR basprodukten (Muk #28 Fossil) -> sökning.
+    if (!/^(bw|xy|sm|swsh|sv|me)\d/.test(setId) &&
+        !["det1", "cel25", "g1"].includes(setId)) return null;
+    variants.push("non-holo");
+  }
+  if (/\bshadowless\b/i.test(title)) variants.push("shadowless");
+  if (/\b(1st edition|first edition|1:a upplagan|första upplagan)\b/i.test(title))
+    variants.push("1st-edition");
+  if (variants.length > 1) return null;
+  const setSlug = PC_SET_SLUG[setId] || pcSlug(cm.setName || "");
+  if (!setSlug) return null;
+  return "https://www.pricecharting.com/game/pokemon-" + setSlug +
+    "/" + pcSlug(cm.name) +
+    (variants.length ? "-" + variants[0] : "") + "-" + num;
+}
 window.priceChartingUrl = function (c) {
-  const stored = c && c.priceChartingUrl;
   const cm0 = c && c.cardmarket;
   // Manuellt matchat kort: länken följer den manuella matchningen
   // (namn + manuellt kortnummer), inte rubrikens nummer eller en
-  // lagrad direktlänk till det felmatchade kortet.
+  // lagrad direktlänk till det felmatchade kortet. Lagrad länk
+  // används inte alls — klienten räknar alltid om, så befintlig
+  // data får direktlänk/fallback direkt vid omladdning.
   const manual = !!(cm0 && (cm0.method === "manual" ||
     cm0.productMatch === "manual"));
-  if (!manual && stored && stored.includes("/game/")) return stored;
   // Vinted-rubriker bär ett katalogsuffix (", varumärke: Pokémon,
   // skick: ..., 28.31 kr") som Tradera-rubriker saknar. Klipp det
   // så samma logik gäller båda sidorna — annars läckte suffixet in
@@ -62,6 +161,8 @@ window.priceChartingUrl = function (c) {
   // live-annonser) och variantord i suffixet kunde styra filtret.
   const title = ((c && c.title) || "")
     .split(/,\s*(?:varumärke|skick|storlek):/i)[0];
+  const direct = pcDirectUrl(c, title, manual);
+  if (direct) return direct;
   const extra = [];
   if (/\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo)\b/i.test(title))
     extra.push("reverse holo");
