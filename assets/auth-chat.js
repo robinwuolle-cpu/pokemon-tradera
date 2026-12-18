@@ -171,7 +171,10 @@ function isOnline(u) {
   return ms != null && Date.now() - ms < ONLINE_MS;
 }
 function openPm(uid, name) {
-  if (!user || uid === user.uid) return;
+  // Utan uid finns ingen mottagare: egen "(du)"-chip i online-raden
+  // saknar data-uid, och ett pmTo utan uid gav toUid: undefined vid
+  // skickning (Firestore invalid-argument).
+  if (!user || !uid || uid === user.uid) return;
   pmTo = {uid, name: name || "Okänd"};
   chatTab = "pm";
   panel.querySelectorAll("[data-chat-tab]").forEach(x =>
@@ -191,7 +194,9 @@ function userChip(u, unread) {
       n ? `<span class="chat-user-unread">${n}</span>` : ""}</button>`;
 }
 function bindUserChips(el) {
-  el.querySelectorAll(".chat-user").forEach(b =>
+  // Bara riktiga användarknappar med data-uid. Egen "(du)"-chip är
+  // en span.chat-user.self utan data-uid och ska inte öppna PM.
+  el.querySelectorAll("button.chat-user[data-uid]").forEach(b =>
     b.addEventListener("click", () => openPm(b.dataset.uid, b.dataset.name)));
 }
 function renderOnline() {
@@ -326,7 +331,7 @@ function startSubs() {
   unsubs.push(onSnapshot(
     query(collection(db, "users"), orderBy("lastSeen", "desc"), limit(50)),
     snap => {
-      usersCache = snap.docs.map(d => ({uid: d.id, ...d.data()}));
+      usersCache = snap.docs.map(d => ({...d.data(), uid: d.id}));
       renderOnline();
       renderUsers();
     }, () => {}));
@@ -390,18 +395,28 @@ panel.querySelector("#chatForm").addEventListener("submit", async e => {
   e.preventDefault();
   const text = inputEl.value.trim().slice(0, 500);
   if (!text || !db || !user) return;
-  if (chatTab === "pm" && !pmTo) return;
+  // Frys kanal + mottagare vid skickning: retry efter tokenförnyelse
+  // ska inte kunna byta mottagare om användaren hunnit klicka vidare,
+  // och ett PM utan giltig mottagare skickas aldrig (toUid undefined).
+  const channel = chatTab;
+  const to = pmTo && pmTo.uid ? {...pmTo} : null;
+  if (channel === "pm" && !to) {
+    const errEl0 = panel.querySelector("#chatErr");
+    errEl0.textContent = "Välj vem du vill PMa — tryck på ett namn ovan.";
+    errEl0.hidden = false;
+    return;
+  }
   inputEl.value = "";
   const {collection, addDoc, serverTimestamp} = fb;
   const name = user.displayName || user.email || "Okänd";
   const errEl = panel.querySelector("#chatErr");
-  const send = () => chatTab === "all"
+  const send = () => channel === "all"
     ? addDoc(collection(db, "chatMessages"),
         {uid: user.uid, name, text, ts: serverTimestamp()})
     : addDoc(collection(db, "whispers"), {
         fromUid: user.uid, fromName: name,
-        toUid: pmTo.uid, toName: pmTo.name,
-        participants: [user.uid, pmTo.uid],
+        toUid: to.uid, toName: to.name,
+        participants: [user.uid, to.uid],
         text, ts: serverTimestamp(),
       });
   try {
@@ -572,7 +587,7 @@ if (!cfg) {
           rememberAuthHint(false);
           stopPresence();
           clearSubs();
-          usersCache = []; allMsgs = []; pmMsgs = [];
+          usersCache = []; allMsgs = []; pmMsgs = []; pmTo = null;
           showGate(gateMessage);
         }
         renderChatState();
