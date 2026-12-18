@@ -94,6 +94,15 @@
     // huvudsetets nämnare (138/128) är huvudsetet.
     const qn0 = norm(q);
     const anniv30 = /\b(30th|30 (arsjubileum|ars|ar|anniversary))\b/.test(qn0);
+    // "30th Celebration" är paraplynamnet (PriceCharting/Cardmarket)
+    // för huvudsetet + Classic-nytrycken: "Lugia 149/147 30th
+    // celebration" ska ge alternativ att välja mellan (nytrycket
+    // 029/30 med tryckt 149/147, huvudsetets Lugia 121/128 och
+    // Aquapolis-originalet), inte ett enda tyst val — och utan
+    // nummer ska 30th-korten komma först, inte dyra original
+    // (Robin 2026-12-18). Syskonet "celebrations" likaså.
+    const celeb30 = /\b30th\s+celebration\b/.test(qn0);
+    const celebrations25 = !celeb30 && /\bcelebrations\b/.test(qn0);
     const classicPhrase = qn0.includes("classic collection");
     let classic = null;
     if (classicPhrase && anniv30) classic = "30th-c";
@@ -102,7 +111,7 @@
     else if (anniv30 && frac && parseInt(frac[2], 10) !== 128)
       classic = "30th-c";
     let name = q
-      .replace(/\b30th\s+classic\s+collection\b|\bcelebrations\s+classic\s+collection\b|\bclassic\s+collection\b|\b30th\b|\b30[-\s]?(årsjubileum|års|år|anniversary)\b/gi, " ")
+      .replace(/\b30th\s+celebration\b|\b30th\s+classic\s+collection\b|\bcelebrations\s+classic\s+collection\b|\bclassic\s+collection\b|\bcelebrations?\b|\b30th\b|\b30[-\s]?(årsjubileum|års|år|anniversary)\b/gi, " ")
       .replace(/\b\d{1,3}\s*\/\s*\d{1,3}\b/, " ")
       .replace(/reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|\bholo(?:foil)?\b/gi, " ")
       .replace(/\b(pokemon|pokémon|card|kort|tcg|trading|rare|ultra|secret|illustration|full art|alt art|near mint|mint|nm|english|engelsk\w*|japanese|japansk\w*)\b/gi, " ");
@@ -112,11 +121,13 @@
     // i stället för hela rubriken.
     const clean = [name,
       frac ? `${frac[1]}/${frac[2]}` : promo ? promo[0].toUpperCase() : null,
+      celeb30 ? "30th celebration" : celebrations25 ? "celebrations" : null,
       variant].filter(Boolean).join(" ");
     return {name, num: frac ? frac[1] : promo ? promo[2] : null,
       denom: frac ? frac[2] : null,
       promo: promo ? promo[1].toUpperCase() : null,
-      variant, variantLabel, classic, clean, raw: q.trim()};
+      variant, variantLabel, classic, celeb30, celebrations25,
+      clean, raw: q.trim()};
   }
 
   // Kandidater ur Cardmarket-indexet: namn + nummer (och nämnare
@@ -125,13 +136,31 @@
     if (!index || !index.cards) return [];
     const qn = norm(parsed.name);
     const out = [];
+    // Paraplynamn ("30th celebration"/"celebrations") omfattar
+    // huvudset + Classic-nytryck: båda ger alternativ. Ensamt
+    // "classic collection" behåller classic-beteendet nedan.
+    const scope = parsed.celeb30 ? ["30th", "30th-c"]
+      : (parsed.celebrations25 && !parsed.classic)
+        ? ["cel25", "cel25cc"] : null;
     for (const [key, e] of Object.entries(index.cards)) {
       const [name, setName, label, idProduct, trendEur, avg30Eur,
              trendHoloEur, avg30HoloEur, cardImage] = e;
       const lid = String(label || "").split("/")[0];
       const den = String(label || "").split("/")[1];
       const setId = key.split("|")[0];
-      if (parsed.classic) {
+      let original = false;
+      if (scope) {
+        if (!scope.includes(setId)) {
+          // Originaltrycket med exakt den tryckta fraktionen tas
+          // med som sista alternativ (Aquapolis 149/147 bredvid
+          // nytrycket), aldrig som tyst förstaval.
+          if (!(parsed.num != null && parsed.denom != null &&
+                lidKey(lid) === lidKey(parsed.num) && den != null &&
+                parseInt(den, 10) === parseInt(parsed.denom, 10)))
+            continue;
+          original = true;
+        }
+      } else if (parsed.classic) {
         // Nytryck: fraktionen är originalets nummer, så bara
         // classic-setets kort med namnet räknas (029/30, inte
         // 149/147). Ensamt "classic collection" = båda seten,
@@ -157,11 +186,38 @@
         else if (nn.includes(qn)) score = 0.5;
         else continue;
       }
+      // I paraplyomfånget räcker inte delsträng (Mew ska inte ge
+      // Mewtwo som alternativ); exakt/fras/prefix-suffix krävs.
+      if (scope && qn && score < 1) continue;
       const sn = norm(setName);
       const setMatch = sn && (" " + qn + " ").includes(" " + sn + " ") ? 1 : 0;
       out.push({key, setId: key.split("|")[0], name, setName, label,
         idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
-        cardImage, cardImageStandard: !!e[9], score, setMatch});
+        cardImage, cardImageStandard: !!e[9], score, setMatch, original});
+    }
+    if (scope) {
+      const isClassic = c => ["30th-c", "cel25cc"].includes(c.setId);
+      const labelNum = c => parseInt(c.label, 10) || 999;
+      // Exakt label i omfånget vinner ensam (Lugia 121/128,
+      // Pikachu ex 149/128, Lugia 29/30): fraktionen ÄR kortet.
+      const exact = out.filter(c => !c.original &&
+        parsed.num != null && parsed.denom != null &&
+        lidKey(String(c.label).split("/")[0]) === lidKey(parsed.num) &&
+        String(c.label).split("/")[1] != null &&
+        parseInt(String(c.label).split("/")[1], 10) ===
+          parseInt(parsed.denom, 10));
+      if (exact.length)
+        return exact.sort((a, b) => b.score - a.score ||
+          labelNum(a) - labelNum(b)).slice(0, 12);
+      // Tryckt originalfraktion (149/147): nytrycket först, sedan
+      // huvudsetets namne, originalet sist. Utan nummer: namnträff
+      // och lägst label först, så Classic-Pikachu 014/30 syns
+      // bland huvudsetets många Pikachu i stället för att kapas.
+      return out.sort((a, b) =>
+        (a.original - b.original) ||
+        (parsed.num != null ? isClassic(b) - isClassic(a) : 0) ||
+        b.score - a.score || labelNum(a) - labelNum(b) ||
+        (b.avg30Eur || 0) - (a.avg30Eur || 0)).slice(0, 12);
     }
     // Angav rubriken setet behålls bara kandidater ur det setet.
     const inSet = out.filter(c => c.setMatch);
@@ -468,8 +524,10 @@
     // Externa sök-länkar: identifierat kort ger exakt
     // namn+nummer+variant (t.ex. "Greninja ex 214/167 holo"),
     // annars den rensade söksträngen.
+    const candClassic = cand &&
+      ["30th-c", "cel25cc"].includes(cand.setId);
     const q = encodeURIComponent(cand
-      ? (parsed.classic && parsed.num != null && parsed.denom != null
+      ? (candClassic && parsed.num != null && parsed.denom != null
           // Nytryck säljs under originalets tryckta nummer + 30th.
           ? `${cand.name} ${parsed.num}/${parsed.denom} ${
               cand.setId === "cel25cc" ? "Celebrations" : "30th"}`
@@ -495,7 +553,7 @@
       const basis = priceBasisEur(trendEur, avg30Eur);
       const valueSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
       const cmCard = {title: `${cand.name} ${
-          parsed.classic && parsed.num != null && parsed.denom != null
+          candClassic && parsed.num != null && parsed.denom != null
             ? `${parsed.num}/${parsed.denom} ${
                 cand.setId === "cel25cc" ? "Celebrations" : "30th"}`
             : cand.label}` +

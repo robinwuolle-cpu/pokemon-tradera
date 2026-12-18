@@ -180,7 +180,13 @@ window.priceChartingUrl = function (c) {
   const frac = title.match(/\b\d{1,3}\/\d{1,3}\b/);
   let base = null;
   if (manual && cm.name && cm.cardNumber)
-    base = pcName(cm.name) + " " + cm.cardNumber;
+    // Classic-nytryck: PriceCharting numrerar produkten med
+    // originalets tryckta nummer (Lugia #149 Pokemon 30th
+    // Celebration), inte indexlabeln 029/30 — rubrikens fraktion
+    // vinner, som i fetch.py. Annars manuella namnet+numret.
+    base = pcName(cm.name) + " " +
+      ((cm.setId === "30th-c" || cm.setId === "cel25cc") && frac
+        ? frac[0] : cm.cardNumber);
   else if (cm && cm.name && (frac || cm.cardNumber))
     base = pcName(cm.name) + " " + (frac ? frac[0] : cm.cardNumber);
   else {
