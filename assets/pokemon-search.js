@@ -87,7 +87,22 @@
     let variant = null, variantLabel = null;
     for (const [re, v, label] of VARIANTS)
       if (re.test(q)) { variant = v; variantLabel = label; break; }
+    // Classic Collection-nytryck (Robin 2026-12-18): tryckt nummer
+    // är originalets och Pikachu-30-ikonen skiljer nytrycket från
+    // originalet — "Lugia 149/147 Holo 30th" är 30th Classic
+    // Collection 029/30, inte Aquapolis-originalet. Bara 30th med
+    // huvudsetets nämnare (138/128) är huvudsetet.
+    const qn0 = norm(q);
+    const anniv30 = /\b(30th|30 (arsjubileum|ars|ar|anniversary))\b/.test(qn0);
+    const classicPhrase = qn0.includes("classic collection");
+    let classic = null;
+    if (classicPhrase && anniv30) classic = "30th-c";
+    else if (classicPhrase && qn0.includes("celebrations")) classic = "cel25cc";
+    else if (classicPhrase) classic = "classic";
+    else if (anniv30 && frac && parseInt(frac[2], 10) !== 128)
+      classic = "30th-c";
     let name = q
+      .replace(/\b30th\s+classic\s+collection\b|\bcelebrations\s+classic\s+collection\b|\bclassic\s+collection\b|\b30th\b|\b30[-\s]?(årsjubileum|års|år|anniversary)\b/gi, " ")
       .replace(/\b\d{1,3}\s*\/\s*\d{1,3}\b/, " ")
       .replace(/reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|\bholo(?:foil)?\b/gi, " ")
       .replace(/\b(pokemon|pokémon|card|kort|tcg|trading|rare|ultra|secret|illustration|full art|alt art|near mint|mint|nm|english|engelsk\w*|japanese|japansk\w*)\b/gi, " ");
@@ -101,7 +116,7 @@
     return {name, num: frac ? frac[1] : promo ? promo[2] : null,
       denom: frac ? frac[2] : null,
       promo: promo ? promo[1].toUpperCase() : null,
-      variant, variantLabel, clean, raw: q.trim()};
+      variant, variantLabel, classic, clean, raw: q.trim()};
   }
 
   // Kandidater ur Cardmarket-indexet: namn + nummer (och nämnare
@@ -115,9 +130,20 @@
              trendHoloEur, avg30HoloEur, cardImage] = e;
       const lid = String(label || "").split("/")[0];
       const den = String(label || "").split("/")[1];
-      if (parsed.num != null && lidKey(lid) !== lidKey(parsed.num)) continue;
-      if (parsed.denom != null && den != null &&
-          parseInt(den, 10) !== parseInt(parsed.denom, 10)) continue;
+      const setId = key.split("|")[0];
+      if (parsed.classic) {
+        // Nytryck: fraktionen är originalets nummer, så bara
+        // classic-setets kort med namnet räknas (029/30, inte
+        // 149/147). Ensamt "classic collection" = båda seten,
+        // Charizard ger då två kandidater att välja mellan.
+        const targets = parsed.classic === "classic"
+          ? ["30th-c", "cel25cc"] : [parsed.classic];
+        if (!targets.includes(setId)) continue;
+      } else {
+        if (parsed.num != null && lidKey(lid) !== lidKey(parsed.num)) continue;
+        if (parsed.denom != null && den != null &&
+            parseInt(den, 10) !== parseInt(parsed.denom, 10)) continue;
+      }
       const nn = norm(name);
       let score = 0;
       if (qn) {
@@ -443,7 +469,12 @@
     // namn+nummer+variant (t.ex. "Greninja ex 214/167 holo"),
     // annars den rensade söksträngen.
     const q = encodeURIComponent(cand
-      ? `${cand.name} ${cand.label}${parsed.variant ? " " + parsed.variant : ""}`
+      ? (parsed.classic && parsed.num != null && parsed.denom != null
+          // Nytryck säljs under originalets tryckta nummer + 30th.
+          ? `${cand.name} ${parsed.num}/${parsed.denom} ${
+              cand.setId === "cel25cc" ? "Celebrations" : "30th"}`
+          : `${cand.name} ${cand.label}`) +
+        (parsed.variant ? " " + parsed.variant : "")
       : parsed.clean || parsed.raw);
     let html = `<div class="poke-search-head">
       <strong>🔍 ${esc(parsed.raw)}</strong>
@@ -463,7 +494,11 @@
       const avg30Eur = useHolo ? cand.avg30HoloEur : cand.avg30Eur;
       const basis = priceBasisEur(trendEur, avg30Eur);
       const valueSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
-      const cmCard = {title: `${cand.name} ${cand.label}` +
+      const cmCard = {title: `${cand.name} ${
+          parsed.classic && parsed.num != null && parsed.denom != null
+            ? `${parsed.num}/${parsed.denom} ${
+                cand.setId === "cel25cc" ? "Celebrations" : "30th"}`
+            : cand.label}` +
           (parsed.variantLabel ? ` ${parsed.variantLabel}` : ""),
         cardmarket: {name: cand.name, setName: cand.setName,
           setId: cand.setId, cardNumber: cand.label,

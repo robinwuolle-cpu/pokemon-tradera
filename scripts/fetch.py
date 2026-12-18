@@ -101,6 +101,27 @@ CM_VERIFIED = {
     ("30th", "54"): (907661, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907661"),
     ("30th", "149"): (907756, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907756"),
     ("30th", "150"): (907757, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907757"),
+    # 30th Classic Collection (Pikachu-30-ikonen, tryckt nummer =
+    # originalets, t.ex. Lugia 149/147): korten vars namn också
+    # finns i huvudsetet (samma Cardmarket-expansion 6604) tappades
+    # ur manual_index/matchningen för att namnet inte var unikt.
+    # ID:n verifierade mot Cardmarkets produktlista 2026-12-18:
+    # classic-blocket 908141-908170 (30 produkter) med originalets
+    # attacknamn i parentesen (Lugia [Crystal Type | Psychic |
+    # Steam Blast] = Aquapolis-kortet, huvudsetets Lugia är
+    # [Elemental Blast | 30]).
+    ("30th-c", "3"): (908151, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908151"),
+    ("30th-c", "4"): (908160, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908160"),
+    ("30th-c", "14"): (908141, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908141"),
+    ("30th-c", "17"): (908162, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908162"),
+    ("30th-c", "19"): (908156, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908156"),
+    ("30th-c", "20"): (908157, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908157"),
+    ("30th-c", "22"): (908152, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908152"),
+    ("30th-c", "25"): (908150, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908150"),
+    ("30th-c", "29"): (908147, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=908147"),
+    # Syskon: Celebrations Classic Collection Gardevoir ex δ
+    # tappades för att δ i produktnamnet inte matchar setdb-namnet.
+    ("cel25cc", "cc14"): (576784, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=576784"),
 }
 
 # Dessa fyra 30th Celebration Pikachu ex är holo i sitt standardtryck.
@@ -254,6 +275,56 @@ def _strict_name_lid(title, db, t):
             "method": "name+number", "setname_matched": bool(setnamed)}
 
 
+_ANNIV30_RE = re.compile(
+    r"\b(30th|30\s*(arsjubileum|ars|ar|anniversary))\b")
+
+
+def _classic_reprint(title, db, t, tc):
+    """Classic Collection-nytryck: tryckt nummer = originalets och
+    Pikachu-30-ikonen (30th) resp. Celebrations-stämpeln är det som
+    skiljer nytrycket från originalet (Robin 2026-12-18: "Lugia
+    149/147 Holo 30th Classic Collection" matchades mot Aquapolis-
+    originalet med fel pris). Säger rubriken classic collection
+    (med 30th/celebrations, eller ensamt när namnet bara finns i
+    ett av classic-seten) eller bara 30th med en fraktion som inte
+    är huvudsetets (149/147, inte 138/128) är kortet nytrycket
+    med det unika namnet i classic-setet — fraktionen är
+    originalets nummer, inte nytryckets (029/30). Flera träffar
+    (Charizard finns i båda classic-seten, Darkrai & Cresselia
+    LEGEND har två halvor) = ingen gissning."""
+    classic = "classic collection" in t
+    anniv = bool(_ANNIV30_RE.search(t))
+    celebr = "celebrations" in t
+    if classic and anniv:
+        targets = ["30th-c"]
+    elif classic and celebr:
+        targets = ["cel25cc"]
+    elif classic:
+        targets = ["30th-c", "cel25cc"]
+    elif anniv:
+        m = NUM_RE.search(title)
+        if not m or int(m.group(2)) == 128:
+            return None  # huvudsetets nummer (Lycanroc 138/128, 30th)
+        targets = ["30th-c"]
+    else:
+        return None
+    hits = []
+    for set_id in targets:
+        s = db["by_id"].get(set_id)
+        if not s:
+            continue
+        # Ordgräns, inte delsträng: enbokstavskortet "N" i 30th-c
+        # matchar annars varje rubrik och blockerar upplösningen.
+        hits += [(s, lid, name) for lid, name in s["cards"]
+                 if f" {_star_norm(norm(name))} " in f" {_star_norm(t)} "]
+    if len(hits) != 1:
+        return None
+    s, lid, name = hits[0]
+    return {"set": s, "localId": lid, "name": name,
+            "label": f"{lid}/{s['official']}" if s.get("official") else lid,
+            "method": "classic-reprint", "setname_matched": True}
+
+
 def resolve_card(title, db):
     """Identifierar exakt kort ur titeln. Returnerar dict eller None.
 
@@ -267,6 +338,9 @@ def resolve_card(title, db):
         s, lid, name = promo
         return {"set": s, "localId": lid, "name": name, "label": promo_label,
                 "method": "promo-code", "setname_matched": True}
+    classic = _classic_reprint(title, db, t, tc)
+    if classic:
+        return classic
     cand, method, label = [], None, None
     hm = HNUM_RE.search(title)
     m = NUM_RE.search(title)
@@ -476,7 +550,10 @@ def product_for_card(s, local_id, name, cm):
     same = [lid for lid, n in s["cards"] if compact(n) == compact(name)]
     override = CM_VERIFIED.get((s["id"], lid_key(local_id)))
     if override:
-        prod = next((p for p in prods if p["idProduct"] == override[0]), None)
+        # Sök i hela expansionen, inte bara namnfiltrerade: produkt-
+        # namnet kan bära δ/LV.X som setdb-namnet saknar (Metagross δ).
+        prod = next((p for p in cm[3].get(cm_expansion(s, cm), [])
+                     if p["idProduct"] == override[0]), None)
         return prod, prod is not None, len(prods)
     mapped = (s.get("cmProducts") or {}).get(local_id)
     if mapped:
@@ -554,7 +631,7 @@ def match_by_number(title, cm, db):
     match["idExpansion"] = expansion
     prods = [p for p in by_exp.get(expansion, [])
              if compact(cm_base_name(p["name"])) == compact(r["name"])]
-    if not prods:
+    if not prods and (s["id"], lid_key(r["localId"])) not in CM_VERIFIED:
         return match
     same = [lid for lid, n in s["cards"] if compact(n) == compact(r["name"])]
     match["candidates"] = len(prods)
@@ -564,7 +641,8 @@ def match_by_number(title, cm, db):
     if override:
         # Kontrollera också namn och expansion mot Cardmarkets aktuella
         # produktlista; ett saknat ID får aldrig ersättas med en gissning.
-        prod = next((p for p in prods if p["idProduct"] == override[0]), None)
+        prod = next((p for p in by_exp.get(expansion, [])
+                     if p["idProduct"] == override[0]), None)
         if not prod:
             match["reason"] = "Verifierat produkt-ID saknas i prisguiden"
             match["verifiedProductId"] = override[0]
@@ -723,7 +801,8 @@ PC_VARIANT_RE = re.compile(
     r"shadowless|stamped|staff|prerelease|pre-release|"
     r"gold\s*star|prism\s*star|poke\s*ball|pokeball|"
     r"master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|"
-    r"confetti|crosshatch|mirror\s*holo|winner|championship)\b"
+    r"confetti|crosshatch|mirror\s*holo|winner|championship|"
+    r"classic\s*collection|30th)\b"
     r"|[☆★✦✧⭐◇♢◆♦]", re.I)
 
 
@@ -906,6 +985,12 @@ def pricecharting_query(title, db=None, r=None):
         extra.append("shadowless")
     if re.search(r"\b(1st edition|first edition)\b", title, re.I):
         extra.append("1st edition")
+    # Classic-nytryck bär originalets nummer: utan jubileumsordet
+    # hittar sökningen originalet (Lugia 149/147 = Aquapolis).
+    if r and r["set"]["id"] == "30th-c":
+        extra.append("30th")
+    elif r and r["set"]["id"] == "cel25cc":
+        extra.append("Celebrations")
     g = re.search(r"\b(PSA|CGC|BGS|SGC|TAG|ACE)\s*(10|9\.5|9|8\.5|8|7|6|5|4|3|2|1)\b",
                   title, re.I)
     if g:

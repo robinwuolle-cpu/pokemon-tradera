@@ -48,7 +48,7 @@ function pcName(name) {
 // slippa 1st edition/reverse-alternativen när rubriken inte
 // säger det. Vanlig "holo" blockerar inte (basprodukt), inte
 // heller "unlimited". Speglar pc_exclude_variants i fetch.py.
-const PC_VARIANT_RE = /\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|staff|prerelease|pre-release|gold\s*star|prism\s*star|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship)\b|[☆★✦✧⭐◇♢◆♦]/i;
+const PC_VARIANT_RE = /\b(reverse[\s-]*(?:holo(?:foil)?|foil)|reversed?|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|no[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|staff|prerelease|pre-release|gold\s*star|prism\s*star|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship|classic\s*collection|30th)\b|[☆★✦✧⭐◇♢◆♦]/i;
 // Direktlänk: /game/pokemon-<set>/<namn>[-variant]-<nummer>, t.ex.
 // pokemon-legendary-collection/gengar-11, gengar-reverse-holo-11,
 // pokemon-base-set/charizard-1st-edition-4, blaine's-charizard-2,
@@ -170,6 +170,10 @@ window.priceChartingUrl = function (c) {
     extra.push("non-holo");
   if (/\bshadowless\b/i.test(title)) extra.push("shadowless");
   if (/\b(1st edition|first edition)\b/i.test(title)) extra.push("1st edition");
+  // Classic-nytryck bär originalets nummer: utan jubileumsordet
+  // hittar sökningen originalet (Lugia 149/147 = Aquapolis).
+  if (cm0 && cm0.setId === "30th-c") extra.push("30th");
+  else if (cm0 && cm0.setId === "cel25cc") extra.push("Celebrations");
   const g = title.match(/\b(PSA|CGC|BGS|SGC|TAG|ACE)\s*(10|9\.5|9|8\.5|8|7|6|5|4|3|2|1)\b/i);
   if (g) extra.push(g[1].toUpperCase() + " " + g[2]);
   const cm = c && c.cardmarket;

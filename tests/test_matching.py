@@ -613,3 +613,59 @@ idx = fetch.build_manual_index(pl4_cm, {"sets": [pl4]})["cards"]
 check("manual_index Salamence LV.X 98", "pl4|98" in idx, sorted(idx)[:5])
 check("manual_index Zapdos G 12", "pl4|12" in idx)
 check("manual_index Beedrill G 53", "pl4|53" in idx)
+
+# 30th Classic Collection (Robin 2026-12-18): nytrycken bär
+# originalets tryckta nummer + Pikachu-30-ikonen, så "Lugia
+# 149/147 Holo 30th Classic Collection" är 029/30-nytrycket, inte
+# Aquapolis-originalet (fel pris 3 178 kr i söken). Kort vars namn
+# också finns i huvudsetet (samma expansion) tappades dessutom ur
+# manual_index för att namnet inte var unikt.
+for title, set_id, lid in [
+        ("Lugia 149/147 Holo 30th Classic Collection Pokemon",
+         "30th-c", "029"),
+        ("Lugia 149/147 Holo 30th", "30th-c", "029"),
+        ("Gengar 94/102 Holo 30th Classic Collection", "30th-c", "018"),
+        ("Charizard 4/102 30th Classic Collection", "30th-c", "001"),
+        ("Blastoise 2/102 Celebrations Classic Collection",
+         "cel25cc", "CC001"),
+        ("Lugia 149/147 Aquapolis", "ecard2", "149"),
+        ("Lycanroc 138/128, 30th", "30th", "138")]:
+    r = fetch.resolve_card(title, DB)
+    check(f"classic-reprint {title}",
+          r and r["set"]["id"] == set_id and r["localId"] == lid, r)
+# Ensamt "Classic Collection" med Charizard i båda classic-seten
+# och Darkrai & Cresselia LEGEND med två halvor: ingen gissning.
+for title in ["Charizard 4/102 Classic Collection",
+              "Darkrai & Cresselia LEGEND 30th Classic Collection"]:
+    r = fetch.resolve_card(title, DB)
+    check(f"classic tvetydig {title}",
+          not r or r["method"] != "classic-reprint", r)
+classic_cm = ({}, {908147: {"trend": 72.13, "avg30": 75.4},
+                   908101: {"trend": 2.5, "avg30": 2.5},
+                   908151: {"trend": 4, "avg30": 7}}, None,
+              {6604: [
+                  {"idProduct": 908101,
+                   "name": "Lugia [Elemental Blast | 30]",
+                   "idExpansion": 6604},
+                  {"idProduct": 908147,
+                   "name": "Lugia [Crystal Type | Psychic | Steam Blast]",
+                   "idExpansion": 6604},
+                  {"idProduct": 908151,
+                   "name": "Metagross δ Delta Species [Delta Control]",
+                   "idExpansion": 6604}]})
+fetch._ALIGN_CACHE.clear()
+m = fetch.match_by_number(
+    "Lugia 149/147 Holo 30th Classic Collection Pokemon",
+    classic_cm, DB)
+check("classic Lugia exakt nytryckspris",
+      m and m["confidence"] == "exact" and m["setId"] == "30th-c"
+      and m["idProduct"] == 908147 and m["avg30Eur"] == 75.4, m)
+idx = fetch.build_manual_index(
+    classic_cm, {"sets": [DB["by_id"]["30th-c"]]})["cards"]
+check("manual_index classic Lugia+Metagross",
+      "30th-c|29" in idx and "30th-c|3" in idx, sorted(idx))
+check("pc classic sök med 30th, ingen exclude",
+      "Lugia+149%2F147+30th" in fetch.pricecharting_url(
+          "Lugia 149/147 Holo 30th Classic Collection", DB)
+      and "exclude-variants" not in fetch.pricecharting_url(
+          "Lugia 149/147 Holo 30th Classic Collection", DB))
