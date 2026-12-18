@@ -317,6 +317,38 @@ check("pc shadowless psa", fetch.pricecharting_query(
     == "Charizard 4/102 shadowless PSA 10")
 check("pc url", "q=Beautifly+219%2F217&" in fetch.pricecharting_url(
     "Beautifly 219/217 Holo Ascended Heroes Pokemon Prices", DB))
+# Symboler översätts, skickas aldrig råa (Robins Mew Gold Star:
+# Cardmarket/setdb "Mew ☆ δ/Δ" sökte "Mew ☆ Δ 101/101", produkten
+# heter "Mew [Gold Star] #101").
+check("pc mew gold star", fetch.pricecharting_query(
+    "Mew Gold Star 101/101 Dragon Frontiers", DB)
+    == "Mew Gold Star 101/101")
+check("pc mew symboler", fetch.pricecharting_query(
+    "Mew ☆ Δ 101/101 Dragon Frontiers", DB)
+    == "Mew Gold Star 101/101")
+check("pc name gold/delta", fetch.pc_name("Mew ☆ δ") == "Mew Gold Star"
+      and fetch.pc_name("Charizard ☆ δ") == "Charizard Gold Star"
+      and fetch.pc_name("Espeon ★") == "Espeon Gold Star"
+      and fetch.pc_name("Mew Gold Star ☆") == "Mew Gold Star")
+check("pc name prism", fetch.pc_name("Arceus ◇") == "Arceus Prism Star"
+      and fetch.pc_name("Dialga ♢") == "Dialga Prism Star")
+check("pc prism rubrik", fetch.pricecharting_query(
+    "Arceus ◇ 96/131 Forbidden Light", DB)
+    == "Arceus Prism Star 96/131")
+check("pc name kön/delta", fetch.pc_name("Nidoran♂ δ") == "Nidoran M"
+      and fetch.pc_name("Nidoran ♀") == "Nidoran F"
+      and fetch.pc_name("Pikachu δ") == "Pikachu")
+check("pc name övriga symboler",
+      fetch.pc_name("Flabébé") == "Flabebe"
+      and fetch.pc_name("Poké Ball") == "Poke Ball"
+      and fetch.pc_name("Farfetch’d") == "Farfetch'd"
+      and fetch.pc_name("Type: Null") == "Type Null"
+      and fetch.pc_name("Unown [A]") == "Unown A"
+      and fetch.pc_name("Unown !") == "Unown !"
+      and fetch.pc_name("Miracle Sphere α") == "Miracle Sphere Alpha"
+      and fetch.pc_name("ナッシー[Exeggutor]") == "Exeggutor"
+      and fetch.pc_name("Arceus & Dialga & Palkia GX")
+      == "Arceus & Dialga & Palkia GX")
 
 # 23. Cardmarket-länk: matchad produkt direkt via idProduct.
 check("cm url helper", fetch.cardmarket_product_url(123456)

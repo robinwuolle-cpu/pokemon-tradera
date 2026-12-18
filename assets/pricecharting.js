@@ -9,6 +9,35 @@
 // scripts/fetch.py; klienten räknar om så befintlig data rättas
 // direkt utan att vänta på nästa datahämtning. Verifierade
 // direktlänkar (/game/...) behålls som de är.
+//
+// Symboler i kortnamnet översätts till PriceChartings format och
+// skickas aldrig råa (speglar pc_name i scripts/fetch.py): Robins
+// "Mew Gold Star 101/101 Dragon Frontiers" sökte "Mew ☆ Δ 101/101"
+// eftersom Cardmarket-namnet är "Mew ☆ Δ", men produkten heter
+// "Mew [Gold Star] #101" — alltså ☆/★ -> "Gold Star". Delta
+// (δ/Δ) utelämnas, PriceChartings namn har det inte ("Nidoran M
+// #57"). Syskon: ◇/♢ -> "Prism Star", ♂/♀ -> M/F, α/β/γ/Ω skrivs
+// ut, é -> e, ’ -> ', — -> mellanslag, []()/kolon bort (Unown [A]
+// -> "Unown A", Type: Null -> "Type Null"); & ' . - ! ? # +
+// behålls, övrig icke-ASCII tas bort.
+function pcName(name) {
+  let s = name || "";
+  const gold = /\bgold\s*star\b/i.test(s) ? " " : " Gold Star ";
+  const prism = /\bprism\s*star\b/i.test(s) ? " " : " Prism Star ";
+  s = s.replace(/[☆★✦✧⭐]/g, gold)
+    .replace(/[◇♢◆♦]/g, prism)
+    .replace(/♂/g, " M ").replace(/♀/g, " F ")
+    .replace(/[δΔ]/g, " ")
+    .replace(/α/g, " Alpha ").replace(/β/g, " Beta ")
+    .replace(/γ/g, " Gamma ").replace(/[Ωω]/g, " Omega ")
+    .replace(/λ/g, " Lambda ")
+    .replace(/’/g, "'").replace(/[—–]/g, " ")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x00-\x7f]/g, " ")
+    .replace(/[\[\](){}:;"“”]/g, " ")
+    .replace(/\b(Gold Star|Prism Star)(?:\s+\1\b)+/gi, "$1");
+  return s.replace(/\s+/g, " ").trim();
+}
 window.priceChartingUrl = function (c) {
   const stored = c && c.priceChartingUrl;
   if (stored && stored.includes("/game/")) return stored;
@@ -26,16 +55,22 @@ window.priceChartingUrl = function (c) {
   const frac = title.match(/\b\d{1,3}\/\d{1,3}\b/);
   let base = null;
   if (cm && cm.name && (frac || cm.cardNumber))
-    base = cm.name + " " + (frac ? frac[0] : cm.cardNumber);
+    base = pcName(cm.name) + " " + (frac ? frac[0] : cm.cardNumber);
   else {
     const m = title.match(/(.+?)\s+(\d{1,3}\/\d{1,3})\b/);
     if (m) {
-      const words = m[1].replace(/\b(pokemon|pokémon|card|kort|tcg)\b/gi, " ")
-        .replace(/[^\w\s.'-]/g, " ").split(/\s+/).filter(Boolean).slice(-4);
+      const words = pcName(m[1].replace(/\b(pokemon|pokémon|card|kort|tcg)\b/gi, " "))
+        .split(/\s+/).filter(Boolean).slice(-4);
       base = words.concat(m[2]).join(" ");
     }
   }
   if (!base) return stored || "#";
+  // Säger rubriken Gold Star/Prism Star (ord eller ☆/◇) fast
+  // namnet saknar det ska varianten med; ingen dubblett annars.
+  if (/\bgold\s*star\b|[☆★✦✧⭐]/i.test(title) &&
+      !/gold star/i.test(base)) extra.push("Gold Star");
+  if (/\bprism\s*star\b|[◇♢◆♦]/i.test(title) &&
+      !/prism star/i.test(base)) extra.push("Prism Star");
   const q = [base].concat(extra).join(" ");
   return "https://www.pricecharting.com/search-products?q=" +
     encodeURIComponent(q).replace(/%20/g, "+") + "&type=prices";

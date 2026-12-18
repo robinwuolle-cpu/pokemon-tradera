@@ -518,6 +518,45 @@ def https_url(url):
     return str(url)
 
 
+def pc_name(name):
+    """Kortnamn i PriceChartings format: symboler översätts, skickas
+    aldrig råa. Robins exempel: Cardmarket/setdb heter "Mew ☆ δ"
+    (Δ i Cardmarket) men PriceChartings produkt är
+    "Mew [Gold Star] #101", så ☆/★ -> "Gold Star". Delta-tecknet
+    (δ/Δ, Delta Species) utelämnas: PriceChartings produktnamn har
+    det inte (t.ex. "Nidoran M #57" Dragon Frontiers), set/nummer
+    identifierar kortet ändå. Syskon ur setdb: ◇/♢ (Prism Star)
+    -> "Prism Star" ("Arceus Prism Star #96"), ♂/♀ -> M/F
+    ("Nidoran M"), α/β/γ/Ω skrivs ut, é -> e (Flabébé, Poké Ball),
+    ’ -> ', — -> mellanslag, hak-/rundparenteser och kolon bort
+    (Unown [A] -> "Unown A", Type: Null -> "Type Null"). & ' . -
+    ! ? # + behålls (TAG TEAM, Farfetch'd, Unown !, Poke Blower +).
+    Övriga icke-ASCII (t.ex. katakana i ナッシー[Exeggutor]) tas
+    bort så det latinska namnet blir kvar. Speglar pcName i
+    assets/pricecharting.js."""
+    s = name or ""
+    # Står varianten redan i ord ("Mew Gold Star ☆") ska symbolen
+    # inte ge en dubblett.
+    gold = " " if re.search(r"\bgold\s*star\b", s, re.I) else " Gold Star "
+    prism = " " if re.search(r"\bprism\s*star\b", s, re.I) else " Prism Star "
+    s = re.sub(r"[☆★✦✧⭐]", gold, s)
+    s = re.sub(r"[◇♢◆♦]", prism, s)
+    s = s.replace("♂", " M ").replace("♀", " F ")
+    s = re.sub(r"[δΔ]", " ", s)
+    for sym, word in (("α", " Alpha "), ("β", " Beta "),
+                      ("γ", " Gamma "), ("Ω", " Omega "),
+                      ("ω", " Omega "), ("λ", " Lambda ")):
+        s = s.replace(sym, word)
+    s = s.replace("’", "'").replace("—", " ").replace("–", " ")
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"[^\x00-\x7f]", " ", s)
+    s = re.sub(r"[\[\](){}:;\"“”]", " ", s)
+    s = re.sub(r"\b(Gold Star|Prism Star)(?:\s+\1\b)+", r"\1", s,
+               flags=re.I)
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def pricecharting_url(title, db=None):
     r = resolve_card(title, db) if db else None
     if r and r["set"]["id"] == "ecard2" and lid_key(r["localId"]) == "40":
@@ -540,11 +579,21 @@ def pricecharting_query(title, db=None, r=None):
     holo-kort (secret rares/illustration rares är alltid holo), och
     ordet drar in reverse-annonser i träffarna. Shadowless/1st
     edition och graderingsbolag+betyg är egna produkter/priser och
-    tas med."""
+    tas med. Symboler i kortnamnet översätts via pc_name
+    ("Mew ☆ δ" -> "Mew Gold Star"), och säger rubriken Gold
+    Star/Prism Star (ord eller ☆/◇) fast namnet saknar det tas
+    det med som variantord."""
     title = title or ""
     if r is None and db:
         r = resolve_card(title, db)
     extra = []
+    name_pc = pc_name(r["name"]) if r else ""
+    if (re.search(r"\bgold\s*star\b|[☆★✦✧⭐]", title, re.I)
+            and "gold star" not in name_pc.lower()):
+        extra.append("Gold Star")
+    if (re.search(r"\bprism\s*star\b|[◇♢◆♦]", title, re.I)
+            and "prism star" not in name_pc.lower()):
+        extra.append("Prism Star")
     if REVERSE_RE.search(title):
         extra.append("reverse holo")
     elif NON_HOLO_RE.search(title):
@@ -561,22 +610,22 @@ def pricecharting_query(title, db=None, r=None):
         # Numret ur rubriken vinner över label: vid set+name-matchning
         # är label ett annat tryck av samma namn, inte annonsens kort.
         frac = re.search(r"\b\d{1,3}/\d{1,3}\b", title)
-        base = f"{r['name']} {frac.group(0) if frac else r['label']}"
+        base = f"{name_pc} {frac.group(0) if frac else r['label']}"
     else:
         m = re.search(r"(.+?)\s+(\d{1,3}/\d{1,3})\b", title)
         if m:
             name = re.sub(r"\b(pokemon|pokémon|card|kort|tcg)\b", " ",
                           m.group(1), flags=re.I)
-            name = re.sub(r"[^\w\s.'-]", " ", name)
-            words = name.split()[-4:]
+            words = pc_name(name).split()[-4:]
             base = " ".join(words + [m.group(2)])
         else:
             base = re.sub(r"\b(pokemon|pokémon)\s+(prices|card|kort|tcg)\b",
                           " ", title, flags=re.I)
             base = re.sub(r"\bholo(?:foil)?\b", " ", base, flags=re.I)
-            base = re.sub(r"\s+", " ", base).strip()[:80]
+            base = pc_name(base)[:80]
             # Variantorden står redan kvar i rubriken här.
             return base
+    extra = [e for e in extra if e.lower() not in base.lower()]
     return " ".join([base] + extra)
 
 
