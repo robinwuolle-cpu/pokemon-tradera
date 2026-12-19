@@ -432,6 +432,39 @@ function pcLoadSection() {
     })
     .catch(() => { pcSection = {prices: {}}; pcFillPlaceholders(); });
 }
+// Snittvärde Cardmarket+PriceCharting (Robin 2026-12-19, valde
+// snitt i stället för varning): när båda priserna finns för ett
+// exakt matchat ograderat kort utan variantpåstående räknas
+// värde/maxbud på snittet av Cardmarket-standardpriset och
+// PriceChartings ograderade pris i SEK. Saknas PC-pris (setet
+// inte roterat in) eller är det variant/graderat/osäkert används
+// Cardmarket som förut — aldrig ett gissat snitt.
+window.pcSetSection = function (sec) {
+  if (!sec || !sec.prices) return;
+  pcSection = sec;
+  try {
+    sessionStorage.setItem("poketradera-pc-section", JSON.stringify(sec));
+  } catch {}
+  pcFillPlaceholders();
+};
+window.pcBlendedSek = function (c) {
+  const cm = c && c.cardmarket;
+  if (!pcSection || !cm || c.kind !== "ungraded" || c.suspect ||
+      c.priceUncertain || cm.priceUncertain ||
+      cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
+      !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
+        cm.productMatch === "manual") ||
+      !Number.isFinite(c.normalPriceSek) || c.normalPriceSek <= 0 ||
+      pcVariantLabel(c))
+    return null;
+  const key = pcCardKey(c);
+  const price = key && pcSection.prices ? pcSection.prices[key] : null;
+  if (!price || price[0] == null || !pcSection.usdSek) return null;
+  const pcSek = Math.round(price[0] * pcSection.usdSek);
+  if (!(pcSek > 0)) return null;
+  return {value: Math.round((c.normalPriceSek + pcSek) / 2),
+          cmSek: c.normalPriceSek, pcSek};
+};
 // show = exakt matchning (verifierad jämförelse eller graderat
 // exakt); osäker/felaktig matchning får aldrig ett pris som ser
 // exakt ut. Returnerar färdig rad, platshållare medan priserna

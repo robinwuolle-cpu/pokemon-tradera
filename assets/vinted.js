@@ -82,8 +82,10 @@
   const CONDITION_LABEL=Object.fromEntries(CONDITIONS.map(([v,l])=>[v,l]));
   const CONDITION_FACTOR=Object.fromEntries(CONDITIONS.map(([v,,f])=>[v,f]));
   const conditionOf=c=>CONDITION_LABEL[conditions[cardKey(c)]]?conditions[cardKey(c)]:"";
-  const effectivePriceSek=c=>c.normalPriceSek==null?null:
-    (conditionOf(c)?Math.round(c.normalPriceSek*CONDITION_FACTOR[conditionOf(c)]):c.normalPriceSek);
+  const basePriceSek=c=>{const b=window.pcBlendedSek?window.pcBlendedSek(c):null;
+    return b?b.value:c.normalPriceSek;};
+  const effectivePriceSek=c=>{const base=basePriceSek(c);
+    return base==null?null:(conditionOf(c)?Math.round(base*CONDITION_FACTOR[conditionOf(c)]):base);};
   const totalSek=c=>Number.isFinite(c.buyerTotalPriceSek)&&c.buyerTotalPriceSek>=c.currentPriceSek?c.buyerTotalPriceSek:null;
   const isMatched=c=>{const cm=c.cardmarket;
     return !!cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&
@@ -127,11 +129,12 @@
   // Manuellt matchat pris: uppdatera från färskt manual_index vid
   // varje hämtning i stället för fryst localStorage-pris.
   async function refreshManualPrices(){
-    if(!Object.keys(manualMatches).length) return;
     try{
       const r=await fetch("data/manual_index.json",{cache:"no-store"});
       if(!r.ok) return;
-      const idx=(await r.json()).cards||{}; let changed=false;
+      const data=await r.json();
+      if(window.pcSetSection) window.pcSetSection(data.pricecharting);
+      const idx=data.cards||{}; let changed=false;
       for(const m of Object.values(manualMatches)){
         if(!m||!m.setId) continue;
         const lid=String(m.label||"").split("/")[0];
@@ -637,6 +640,7 @@
         (cm.candidates===1||cm.productMatch==="verified-id"||
          cm.productMatch==="manual")&&c.kind==="graded"&&!c.suspect);
       const pcLine=window.pcPriceLine?window.pcPriceLine(c,pcShow):"";
+      const blend=show&&window.pcBlendedSek?window.pcBlendedSek(c):null;
       const sellerUrl=sellerCardsUrl(c);
       const sellerLine=c.seller
         ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
@@ -651,13 +655,13 @@
       const quickLine=`<div class="quick">`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
         (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`+
-        `<div><span>Värde${cond?" (skickpris)":""}</span><strong>${show?kr(eff):"–"}</strong>`+
-        (cond&&show?`<small>standard ${kr(c.normalPriceSek)}</small>`:"")+
+        `<div><span>Värde${cond?" (skickpris)":blend?" (snitt CM+PC)":""}</span><strong>${show?kr(eff):"–"}</strong>`+
+        (blend&&show?`<small>snitt Cardmarket ${kr(blend.cmSek)} · PriceCharting ${kr(blend.pcSek)}</small>`:"")+
         (diff?`<small>${diff} mot värde</small>`:"")+`</div>`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${mp?kr(mp):"–"}</strong>`+
         (mp?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
         `<div><span>Potentiell vinst</span><strong>${mp?kr(profit):"–"}</strong><small>före frakt</small></div></div>`+
-        (mp?`<div class="small">Maxpris = ${cond?"skickpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
+        (mp?`<div class="small">Maxpris = ${cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
            :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
       const markBadge=mark==="interested"?'<span class="badge interested">⭐ intressant</span>'

@@ -225,11 +225,14 @@ function applyManual(c){
 // Hämta färskt manual_index vid varje datahämtning och uppdatera de
 // sparade priserna, så maxbudet inte åldras tyst.
 async function refreshManualPrices(){
-  if (!Object.keys(manualMatches).length) return;
   try {
     const r = await fetch("data/manual_index.json", {cache:"no-store"});
     if (!r.ok) return;
-    const idx = (await r.json()).cards || {};
+    const data = await r.json();
+    // PriceCharting-sektionen laddas före render så snittvärdet
+    // (Cardmarket+PriceCharting) gäller direkt, utan omritning.
+    if (window.pcSetSection) window.pcSetSection(data.pricecharting);
+    const idx = data.cards || {};
     let changed = false;
     for (const m of Object.values(manualMatches)) {
       if (!m || !m.setId) continue;
@@ -407,11 +410,15 @@ function syncStoresFromStorage(){
 }
 // Skickjusterat marknadspris: trendpris x skickfaktor när betyg satt,
 // annars trendpriset som det är. Maxbud/vinst räknas på detta pris.
+function basePriceSek(c){
+  const blend = window.pcBlendedSek ? window.pcBlendedSek(c) : null;
+  return blend ? blend.value : c.normalPriceSek;
+}
 function effectivePriceSek(c){
-  if (c.normalPriceSek == null) return null;
+  const base = basePriceSek(c);
+  if (base == null) return null;
   const cond = conditionOf(c);
-  return cond ? Math.round(c.normalPriceSek * CONDITION_FACTOR[cond])
-    : c.normalPriceSek;
+  return cond ? Math.round(base * CONDITION_FACTOR[cond]) : base;
 }
 function effectiveDiffPct(c){
   const price = effectivePriceSek(c);
@@ -434,7 +441,10 @@ function maxBidFor(c){
   const exclShip = mb ? (c.maxBidExclShipping || c.shippingSek == null)
     : c.shippingSek == null;
   if (!mb && exclShip) mb = Math.floor(eff / 1.35);
-  if (conditionOf(c)) mb = Math.floor(eff / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
+  // Skick eller snittvärde: serverns maxbud (bara Cardmarket)
+  // gäller inte — räkna om på det värde kortet visar.
+  if (conditionOf(c) || (window.pcBlendedSek && window.pcBlendedSek(c)))
+    mb = Math.floor(eff / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
   return mb > 0 ? {mb, exclShip: !!exclShip} : null;
 }
 // Potentiell vinst som kortet visar: (skickjusterat) marknadspris
@@ -1393,6 +1403,8 @@ function render(keepKey){
        cm.productMatch === "manual") &&
       c.kind === "graded" && !c.suspect);
     const pcLine = window.pcPriceLine ? window.pcPriceLine(c, pcShow) : "";
+    const blend = showPrice && window.pcBlendedSek
+      ? window.pcBlendedSek(c) : null;
     // Frakt alltid synlig; okänd visas ärligt, aldrig gissad.
     const shipLine = `<div class="small">🚚 Frakt: ` +
       (c.shippingSek != null ? (c.shippingSek === 0 ? "gratis" : kr(c.shippingSek))
@@ -1440,9 +1452,9 @@ function render(keepKey){
           : "Nuvarande bud"}` +
         `${nowBids != null ? ` (${nowBids} bud)` : ""}</span>` +
         `<strong>${kr(nowPrice)}</strong></div>` +
-      `<div><span>Värde${cond ? " (skickpris)" : ""}</span>` +
+      `<div><span>Värde${cond ? " (skickpris)" : blend ? " (snitt CM+PC)" : ""}</span>` +
         `<strong>${showPrice ? kr(effPrice) : "–"}</strong>` +
-        (cond && showPrice ? `<small>standard ${kr(c.normalPriceSek)}</small>` : "") +
+        (blend && showPrice ? `<small>snitt Cardmarket ${kr(blend.cmSek)} · PriceCharting ${kr(blend.pcSek)}</small>` : "") +
         (diff ? `<small>${diff} mot värde</small>` : "") + `</div>` +
       `<div class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
         `<strong>${mb ? kr(mb) : "–"}</strong>` +
@@ -1453,7 +1465,7 @@ function render(keepKey){
       `<div><span>Potentiell vinst</span><strong>${mb ? kr(profit) : "–"}</strong>` +
         (exclShip && mb ? `<small>före frakt</small>` : "") + `</div></div>` +
       (mb
-        ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${cond ? "skickpris" : "standardpris"}/1,35 ` +
+        ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
           ` · 35% profit före ev. försäljningsavgifter</div>`
         : `<div class="small">💡 Inget maxbud: ${noMaxReason}</div>`);
