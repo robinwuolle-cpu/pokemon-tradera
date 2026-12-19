@@ -318,11 +318,16 @@
     const pct=Math.round((cm.trendEur/cm.avg30Eur-1)*100);
     return `<div class="small trend-line">${pct>2?"↗":pct<-2?"↘":"→"} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; };
   const upgradeActions=c=>{ const cm=c.cardmarket,own=isOwned(c);
-    const photos=[...new Set([...(Array.isArray(c.sellerImages)?c.sellerImages:[]),
-      c.sellerImageLarge,c.sellerImage].map(sellerImageUrl).filter(Boolean))];
+    // Bara stora bilder i popupen: gridens lilla sellerImage läggs
+    // inte till efter sellerImages — samma foto suddigt som extra
+    // bild att bläddra till. Bara reserv om ingen stor bild finns.
+    const bigPhotos=[...new Set((Array.isArray(c.sellerImages)?c.sellerImages:[])
+      .map(sellerImageUrl).filter(Boolean))];
+    const photos=bigPhotos.length?bigPhotos:
+      [c.sellerImageLarge,c.sellerImage].map(sellerImageUrl).filter(Boolean).slice(0,1);
     const sellerImg=photos[0], n=photos.length+(c.cardImage?1:0);
     const compare=sellerImg&&(c.cardImage||photos.length>1)
-      ?`<button type="button" data-compare-card="${esc(c.cardImage||"")}" data-compare-seller="${esc(sellerImg)}" data-compare-seller-fallback="${esc(sellerImageUrl(c.sellerImage)||sellerImg)}" data-compare-seller-images="${esc(encodeURIComponent(JSON.stringify(photos)))}" aria-expanded="false">📷 Jämför skickfoto${n>2?` · ${n} bilder`:""}</button>`:"";
+      ?`<button type="button" data-compare-card="${esc(c.cardImage||"")}" data-compare-seller="${esc(sellerImg)}" data-compare-seller-images="${esc(encodeURIComponent(JSON.stringify(photos)))}" aria-expanded="false">📷 Jämför skickfoto${n>2?` · ${n} bilder`:""}</button>`:"";
     return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button>${compare}</div>`; };
   const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
     c.seller?"name:"+c.seller.trim().toLowerCase():"";

@@ -266,6 +266,12 @@ body.photo-gallery-open{overflow:hidden}
 .photo-gallery-dots span{width:8px;height:8px;border-radius:50%;background:var(--line)}
 .photo-gallery-dots span.active{background:var(--gold)}
 .photo-gallery-count{color:var(--dim);font-size:13px;text-align:center;padding-top:6px}
+.photo-gallery-stage.loading img{opacity:0}
+.photo-gallery-stage img{transition:opacity .15s}
+.photo-gallery-loading{position:absolute;inset:0 0 34px;display:none;flex-direction:column;gap:12px;align-items:center;justify-content:center;color:var(--dim);font-size:15px;background:#262b3a;border-radius:12px;z-index:1}
+.photo-gallery-stage.loading .photo-gallery-loading{display:flex}
+.photo-gallery-spinner{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--gold);animation:photo-spin .8s linear infinite}
+@keyframes photo-spin{to{transform:rotate(360deg)}}
 .collection-panel{max-width:1200px;margin:0 auto 16px;position:relative}
 .collection-close{position:absolute;top:10px;right:10px}
 .collection-set{margin-top:12px}

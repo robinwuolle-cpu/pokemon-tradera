@@ -19,7 +19,10 @@
   // large-fit-format (img.tradera.net/large-fit/...). Vinted-URL:er är
   // signerade och kan inte storleksändras — där skickas den större
   // signerade varianten med från hämtningen (sellerImageLarge).
-  // Faller stora bilden, visas originalet i stället.
+  // Robin 2026-12-19: visa aldrig suddiga thumbnails vid bläddring —
+  // bara stora bilder, alla förladdas vid öppning, och laddning visas
+  // tills den stora bilden är helt klar (ingen thumbnail-fallback,
+  // ingen halvladad bild).
   const largePhoto = src => {
     try {
       const u = new URL(src);
@@ -46,9 +49,25 @@
       cmp.dataset.compareSellerImages || "")) || []; } catch {}
     if (!Array.isArray(photos) || !photos.length)
       photos = [cmp.dataset.compareSeller].filter(Boolean);
-    photos = [...new Set(photos.filter(Boolean))];
+    // Samma foto i flera storlekar (stor + thumbnail) = EN bild,
+    // den största. Nyckeln struntar i storlekssegmentet i sökvägen.
+    const photoKey = src => { try { const u = new URL(src);
+      return u.hostname + u.pathname.replace(
+        /\/(thumbs|multithumb|medium|250-square|large-fit|f\d+|\d+x\d+)\//, "/");
+    } catch { return src; } };
+    const sizeScore = src =>
+      /large-fit|\/f(800|1024|1600)\//.test(src) ? 3
+      : /thumbs|multithumb|250-square|310x430/.test(src) ? 0 : 1;
+    const byPhoto = new Map();
+    for (const src of photos.filter(Boolean)) {
+      const big = largePhoto(src), k = photoKey(big);
+      if (!byPhoto.has(k) ||
+          sizeScore(big) > sizeScore(byPhoto.get(k)))
+        byPhoto.set(k, big);
+    }
+    photos = [...byPhoto.values()];
     const slides = photos.map((src, i) => ({
-      src: largePhoto(src), fallback: src, seller: true,
+      src, seller: true,
       label: photos.length > 1
         ? `Säljarens foto ${i + 1} av ${photos.length}` : "Säljarens foto",
       hint: "Kolla skick, kanter och yta"}));
@@ -78,6 +97,10 @@
           <button type="button" class="photo-gallery-arrow prev" aria-label="Föregående bild">‹</button>
           <figure>
             <img alt="" draggable="false">
+            <div class="photo-gallery-loading" role="status">
+              <span class="photo-gallery-spinner" aria-hidden="true"></span>
+              <span class="photo-gallery-loading-text">Laddar bild…</span>
+            </div>
             <figcaption><strong></strong><span></span></figcaption>
           </figure>
           <button type="button" class="photo-gallery-arrow next" aria-label="Nästa bild">›</button>
@@ -116,15 +139,40 @@
       if (scale === 1) { tx = 0; ty = 0; }
       applyZoom();
     };
+    const loading = overlay.querySelector(".photo-gallery-loading");
+    const loadingText =
+      overlay.querySelector(".photo-gallery-loading-text");
+    // Förladda ALLA stora bilder direkt vid öppning, så bläddringen
+    // aldrig väntar på nätet mer än första bilden.
+    const preloaded = new Map(slides.map(sl => {
+      const im = new Image();
+      im.src = sl.src;
+      const done = im.decode ? im.decode().catch(() => {}) :
+        new Promise(r => { im.onload = im.onerror = r; });
+      return [sl.src, done];
+    }));
+    let showToken = 0;
     const show = i => {
       index = (i + slides.length) % slides.length;
       resetZoom();
-      img.onerror = slides[index].fallback &&
-        slides[index].fallback !== slides[index].src
-        ? () => { img.onerror = null; img.src = slides[index].fallback; }
-        : null;
-      img.src = slides[index].src;
-      img.alt = slides[index].label;
+      const slide = slides[index], token = ++showToken;
+      // Dölj bilden och visa laddning tills den stora bilden är
+      // helt laddad/avkodad — aldrig suddig thumbnail under tiden.
+      stage.classList.add("loading");
+      loadingText.textContent = "Laddar bild…";
+      img.removeAttribute("src");
+      img.alt = slide.label;
+      const reveal = ok => {
+        if (token !== showToken) return;
+        if (ok) { img.src = slide.src; stage.classList.remove("loading"); }
+        else loadingText.textContent = "Bilden kunde inte laddas";
+      };
+      const probe = new Image();
+      probe.onload = () => (probe.decode ? probe.decode() : Promise.resolve())
+        .then(() => reveal(true), () => reveal(true));
+      probe.onerror = () => reveal(false);
+      probe.src = slide.src;
+      if (probe.complete && probe.naturalWidth) reveal(true);
       caption.textContent = slides[index].label;
       hint.textContent = slides[index].hint;
       count.textContent = `${index + 1} / ${slides.length} · ` +
@@ -136,11 +184,6 @@
         t.setAttribute("aria-selected", String(active));
       });
       dots.forEach((d, j) => d.classList.toggle("active", j === index));
-      // Förladda grannbilderna så bläddringen känns direkt.
-      for (const j of [index - 1, index + 1]) {
-        const s2 = slides[(j + slides.length) % slides.length];
-        if (s2 && s2.src !== slides[index].src) new Image().src = s2.src;
-      }
     };
     overlay.querySelector(".prev").addEventListener("click", () => show(index - 1));
     overlay.querySelector(".next").addEventListener("click", () => show(index + 1));

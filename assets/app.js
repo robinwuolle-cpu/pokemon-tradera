@@ -725,14 +725,22 @@ function sellerPhotos(c){
     return x.protocol==="https:"&&(x.hostname==="img.tradera.net"||
       x.hostname==="vinted.net"||x.hostname.endsWith(".vinted.net"))?x.href:null;
   }catch{return null;} };
-  const list=[...(Array.isArray(c.sellerImages)?c.sellerImages:[]),
-    c.sellerImageLarge,c.thumbnail,c.sellerImage].map(ok).filter(Boolean);
-  return [...new Set(list)]; }
+  // Bara stora bilder i popupen: finns sellerImages/sellerImageLarge
+  // läggs thumbnailen INTE till som extra bild — den är samma foto i
+  // litet format och blev en suddig bild att bläddra till. Thumbnail
+  // bara som enda reserv när ingen stor bild finns (popupen byter
+  // då Tradera-thumbs mot large-fit).
+  const big=(Array.isArray(c.sellerImages)?c.sellerImages:[])
+    .map(ok).filter(Boolean);
+  if(big.length) return [...new Set(big)];
+  const list=[c.sellerImageLarge,c.thumbnail,c.sellerImage]
+    .map(ok).filter(Boolean);
+  return list.length?[list[0]]:[]; }
 function upgradeActions(c){ const cm=c.cardmarket, own=isOwned(c);
   const photos=sellerPhotos(c), sellerPhoto=photos[0];
   const n=photos.length+(c.cardImage?1:0);
   const compare=sellerPhoto&&(c.cardImage||photos.length>1)&&sellerPhoto!==c.cardImage
-    ?`<button type="button" data-compare-card="${esc(c.cardImage||"")}" data-compare-seller="${esc(sellerPhoto)}" data-compare-seller-fallback="${esc(c.thumbnail||c.sellerImage||sellerPhoto)}" data-compare-seller-images="${esc(encodeURIComponent(JSON.stringify(photos)))}" aria-expanded="false">📷 Jämför skickfoto${n>2?` · ${n} bilder`:""}</button>`:"";
+    ?`<button type="button" data-compare-card="${esc(c.cardImage||"")}" data-compare-seller="${esc(sellerPhoto)}" data-compare-seller-images="${esc(encodeURIComponent(JSON.stringify(photos)))}" aria-expanded="false">📷 Jämför skickfoto${n>2?` · ${n} bilder`:""}</button>`:"";
   return `<div class="marks upgrade-actions">`+
     `<button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button>`+
     compare+`</div>`; }
