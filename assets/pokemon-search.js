@@ -627,6 +627,9 @@
           (near.length ? `<p class="chat-note">Närmaste annonser med
             samma namn:</p><ul class="poke-search-list">` +
             near.map(c => listingRow(c, source)).join("") + `</ul>` : "");
+    if (cand)
+      html += `<h3>🏁 Sålda med bud — slutpriser</h3><div id="pokeSoldTable">` +
+        `<p class="chat-note">Laddar sålda-arkivet…</p></div>`;
     html += `<h3><a class="poke-search-source" href="https://www.tradera.com/search?q=${q}">Tradera ↗</a> — dagens avslut (${tHits.length})</h3>` +
       section(tHits, tNear, "tradera",
         `Inga exakta annonser bland dagens avslut (${todayCards.length}
@@ -657,6 +660,18 @@
         mainImg.replaceWith(ph);
       }
     });
+    if (cand && window.SoldArchive) {
+      const title = `${cand.name} ${cand.label} · ${cand.setName}`;
+      window.SoldArchive.ensureNewest().then(async () => {
+        // Äldre månad också, så tabellen har historik bakåt.
+        if (window.SoldArchive.hasOlder())
+          await window.SoldArchive.loadOlder().catch(()=>{});
+        if (token !== renderToken) return;
+        const el = resultsEl.querySelector("#pokeSoldTable");
+        if (el) el.innerHTML = window.SoldArchive.tableHtml(
+          window.SoldArchive.rowsFor(cand), title);
+      }).catch(() => {});
+    }
     resultsEl.querySelectorAll("[data-cand]").forEach(b =>
       b.addEventListener("click", () => {
         current.chosen = Number(b.dataset.cand);

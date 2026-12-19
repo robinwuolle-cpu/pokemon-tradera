@@ -13,7 +13,7 @@ Skriver data/today.json. Utan nycklar (och utan MOCK) lämnas befintlig
 data/today.json orörd och skriptet avslutar med kod 0 + varning, så att
 sidan kan publiceras innan secrets är satta.
 """
-import collections, concurrent.futures, json, math, os, re, sys, time as time_module, unicodedata, urllib.error, urllib.parse, urllib.request
+import collections, concurrent.futures, json, math, os, re, subprocess, sys, time as time_module, unicodedata, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -1876,6 +1876,223 @@ def merge_final_prices(prev, sold_items, now=None):
             if (parse_dt((v or {}).get("endDate")) or now) >= cutoff}
 
 
+# --- Sålda-arkiv (Robin 2026-12-19: alla sålda sparas med faktiskt
+# slutpris, ingen kalender) -------------------------------------------
+# Varje avslutad auktion vi sett sparas kompakt i data/sold-YYYY-MM.json
+# (månadsfiler, laddas bara i Avslutade-fliken) med all annonsdata vi
+# har: titel/länk/bild/säljare/frakt/kind/Cardmarket-matchning/värde/
+# maxbud/sista bud. Slutpriset (pricing/sold-items) fylls i och
+# uppdateras vid senare körningar tills det finns — posten står som
+# väntande (finalPriceSek saknas) tills dess. Sålda med slutpris
+# rensas aldrig. Poster utan slutpris efter 14 dagar antas osålda
+# och rensas (annars växer arkivet med osålda). Äldre sålda som vi
+# bara har slutpris för (finalPrices-cachen) seedas som minimala
+# poster märkta finalPriceOnly — titel/matchning går inte att
+# återskapa för dem. Workflowen committar bara today/manual_index
+# och connectorn saknar workflow-behörighet, så i GitHub Actions
+# committar fetch.py själv arkivfilerna (se commit_sold_archive);
+# läggs data/sold*.json till i workflowens git add kan det tas bort.
+SOLD_PENDING_DAYS = 14
+_SOLD_FIELDS = ("id", "title", "url", "thumbnail", "seller", "sellerId",
+                "endDate", "kind", "grade", "variantNote", "shippingSek",
+                "pickupOnly", "buyItNowSek", "currentPriceSek", "bidCount",
+                "normalPriceSek", "maxBidSek", "maxBidExclShipping",
+                "diffPct", "suspect", "finalPriceSek", "finalBidCount",
+                "finalPriceOnly", "finalVerified", "finalFlag")
+_SOLD_CM_FIELDS = ("name", "setName", "setId", "cardNumber", "idProduct",
+                   "confidence", "method", "trendEur", "avg30Eur",
+                   "candidates", "productMatch", "finish")
+
+
+def _drop_empty(rec):
+    return {k: v for k, v in rec.items() if v is not None and v is not False}
+
+
+def sold_record(card):
+    """Kompakt arkivpost ur ett kort (null/false tappas för storlek)."""
+    rec = _drop_empty({k: card.get(k) for k in _SOLD_FIELDS})
+    cm = card.get("cardmarket") or {}
+    if cm:
+        rec["cardmarket"] = _drop_empty({k: cm.get(k) for k in _SOLD_CM_FIELDS})
+    return rec
+
+
+
+def verify_final_price(rec):
+    """Verifiera slutpris + kortidentitet innan det räknas i
+    per-kort-statistik (Robin: slutpris måste vara rätt, ibland fel).
+    Returnerar (verified, flag). Priset i sig kommer från Traderas
+    sold-items, men fel uppstår när: slutpriset ligger under sista
+    kända budet (omöjligt utan återtaget bud), budantalet krympt,
+    matchningen är osäker/misstänkt (fel kort), kortet är
+    graderat/förseglat/lot (annan prisnivå) eller priset avviker
+    kraftigt mot värdet (variant/skick/felmatchning). Flaggade
+    poster sparas och visas med varning men räknas aldrig i snitt."""
+    final = rec.get("finalPriceSek")
+    if final is None:
+        return False, None  # väntande, inte fel
+    if not isinstance(final, (int, float)) or final <= 0:
+        return False, "slutpris saknas/är 0"
+    if rec.get("finalPriceOnly"):
+        return False, "bara slutpris sparat — kortet okänt"
+    last_bid = rec.get("currentPriceSek")
+    if last_bid is not None and final < last_bid:
+        return False, "slutpris under sista kända bud — kontrollera"
+    if (rec.get("finalBidCount") is not None and rec.get("bidCount") is not None
+            and rec["finalBidCount"] < rec["bidCount"]):
+        return False, "budantalet krympte — kontrollera"
+    if rec.get("suspect"):
+        return False, "misstänkt felmatchning — kortet osäkert"
+    if rec.get("kind") not in (None, "ungraded"):
+        return False, f"{rec.get('kind')} — annan prisnivå än löst kort"
+    cm = rec.get("cardmarket") or {}
+    if cm.get("confidence") != "exact" or not cm.get("idProduct"):
+        return False, "osäker matchning — kortet osäkert"
+    value = rec.get("normalPriceSek")
+    if value and value >= 100 and (final > 5 * value or final < 0.05 * value):
+        return False, "avviker kraftigt mot värdet — kontrollera variant/skick"
+    return True, None
+
+def merge_sold_archive(prev_records, ended_cards, final_prices, now=None):
+    """Slå ihop arkiv + nyss avslutade + slutpriser. Slutpriset vinner
+    alltid (faktiskt sålt pris), full annonsdata vinner över minimal
+    seed-post, väntande utan slutpris >14 dagar rensas som osålda."""
+    now = now or datetime.now(TZ)
+    by_id = {}
+    for rec in prev_records or []:
+        if rec and rec.get("id") is not None:
+            by_id[str(rec["id"])] = dict(rec)
+    for card in ended_cards or []:
+        # Bara sålda med bud i arkivet (Robin 2026-12-19): annonser
+        # utan bud (osålda/köp-nu utan budgivning) sparas inte.
+        if not card or card.get("id") is None or not (
+                card.get("bidCount") or card.get("finalBidCount")):
+            continue
+        key = str(card["id"])
+        old = by_id.get(key) or {}
+        rec = sold_record(card)
+        # Bevara redan hämtat slutpris om kortet saknar det.
+        for f in ("finalPriceSek", "finalBidCount"):
+            if rec.get(f) is None and old.get(f) is not None:
+                rec[f] = old[f]
+        if rec.get("title"):
+            rec.pop("finalPriceOnly", None)
+        by_id[key] = rec
+    for key, f in (final_prices or {}).items():
+        if not f or f.get("soldPriceSek") is None or not f.get("bidCount"):
+            continue  # bara sålda med bud
+        rec = by_id.get(str(key))
+        if rec is None:
+            rec = {"id": int(key) if str(key).isdigit() else key,
+                   "url": f"https://www.tradera.com/item/{key}",
+                   "endDate": f.get("endDate"), "finalPriceOnly": True}
+            by_id[str(key)] = rec
+        rec["finalPriceSek"] = f["soldPriceSek"]
+        if f.get("bidCount") is not None:
+            rec["finalBidCount"] = f["bidCount"]
+        if not rec.get("endDate") and f.get("endDate"):
+            rec["endDate"] = f["endDate"]
+    for rec in by_id.values():
+        verified, flag = verify_final_price(rec)
+        rec["finalVerified"] = verified or None
+        rec["finalFlag"] = flag
+    cutoff = now - timedelta(days=SOLD_PENDING_DAYS)
+    out = []
+    for rec in by_id.values():
+        if not (rec.get("finalBidCount") or rec.get("bidCount")):
+            continue  # bara sålda med bud — rensa även gamla poster
+        if rec.get("finalPriceSek") is None:
+            end = parse_dt(rec.get("endDate"))
+            if end is not None and end < cutoff:
+                continue  # aldrig såld (inget slutpris) — rensa
+        out.append(_drop_empty(rec))
+    out.sort(key=lambda r: r.get("endDate") or "", reverse=True)
+    return out
+
+
+def previous_sold_records(root=ROOT):
+    """Alla arkivposter ur data/sold-YYYY-MM.json (månadsfiler)."""
+    records = []
+    for path in sorted((root / "data").glob("sold-*.json")):
+        try:
+            records += json.loads(path.read_text(encoding="utf-8")).get("cards") or []
+        except Exception:
+            continue
+    return records
+
+
+def previous_cards(root=ROOT):
+    try:
+        return json.loads((root / "data/today.json").read_text(
+            encoding="utf-8")).get("cards") or []
+    except Exception:
+        return []
+
+
+def write_sold_archive(records, now=None, root=ROOT):
+    """Skriv månadsfiler + index (data/sold.json). Månadsfilerna har
+    ingen tidsstämpel, så oförändrade månader ger ingen git-diff."""
+    now = now or datetime.now(TZ)
+    months = {}
+    for rec in records:
+        month = str(rec.get("endDate") or "")[:7]
+        if not re.fullmatch(r"\d{4}-\d{2}", month):
+            month = now.strftime("%Y-%m")
+        months.setdefault(month, []).append(rec)
+    data_dir = root / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    index_months = []
+    for month in sorted(months, reverse=True):
+        cards = months[month]
+        with_final = sum(1 for r in cards if r.get("finalPriceSek") is not None)
+        (data_dir / f"sold-{month}.json").write_text(json.dumps(
+            {"month": month, "count": len(cards),
+             "withFinalPrice": with_final, "cards": cards},
+            ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        index_months.append({"month": month, "file": f"data/sold-{month}.json",
+                             "count": len(cards), "withFinalPrice": with_final})
+    for path in data_dir.glob("sold-*.json"):
+        if path.name[5:-5] not in months:
+            path.unlink()
+    total_final = sum(m["withFinalPrice"] for m in index_months)
+    index = {"generatedAt": now.isoformat(timespec="seconds"),
+             "total": len(records), "withFinalPrice": total_final,
+             "pending": len(records) - total_final, "months": index_months}
+    (data_dir / "sold.json").write_text(
+        json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
+    return index
+
+
+def commit_sold_archive(root=ROOT):
+    """Committa arkivet i GitHub Actions (workflowens git add tar bara
+    today/manual_index; connectorn kan inte ändra workflowen).
+    Misslyckad push loggas — nästa körning bygger om ur today.json +
+    finalPrices (14 dagar) och försöker igen."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return False
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=root,
+                              capture_output=True, text=True, timeout=120)
+    try:
+        git("config", "user.name", "github-actions[bot]")
+        git("config", "user.email",
+            "41898282+github-actions[bot]@users.noreply.github.com")
+        git("add", "data/sold.json", "data/sold-*.json")
+        if git("diff", "--cached", "--quiet").returncode == 0:
+            return False
+        if git("commit", "-m", "Data: sålda-arkiv med slutpriser").returncode:
+            raise RuntimeError("git commit misslyckades")
+        push = git("push")
+        if push.returncode:
+            raise RuntimeError(push.stderr.strip()[-300:])
+        print("Sålda-arkiv committat.")
+        return True
+    except Exception as e:
+        print(f"VARNING: kunde inte committa sålda-arkivet: {e}",
+              file=sys.stderr)
+        return False
+
+
 def previous_final_prices():
     """Slutpriscache + förra genereringstid ur data/today.json."""
     try:
@@ -1934,13 +2151,17 @@ def fetch_final_prices(app_id, app_key):
     prev, prev_at = previous_final_prices()
     now = datetime.now(TZ)
     if prev and prev_at:
-        sold_from = max(now - timedelta(days=2), prev_at - timedelta(hours=1))
+        # Missade körningar (GitHub-schemat tappas timmar/dygn) ska
+        # inte tappa slutpriser: backfilla upp till 14 dagar, samma
+        # fönster som arkivets väntande poster lever.
+        sold_from = max(now - timedelta(days=SOLD_PENDING_DAYS),
+                        prev_at - timedelta(hours=1))
     else:
-        sold_from = now - timedelta(days=2)
+        sold_from = now - timedelta(days=SOLD_PENDING_DAYS)
     headers = {"X-App-Id": str(app_id).strip(), "X-App-Key": str(app_key).strip()}
     sold, cursor, pages = [], None, 0
     try:
-        while pages < 12:
+        while pages < 40:
             q = {"query": "pokemon", "soldFrom": sold_from.isoformat(timespec="seconds")}
             if cursor:
                 q["cursor"] = cursor
@@ -2046,6 +2267,19 @@ def main():
     flagged = sum(1 for c in cards if c.get("suspect"))
     if flagged:
         print(f"{flagged} kort flaggade som misstänkt felmatchning.")
+    # Sålda-arkiv: alla avslutade vi sett (förra + denna körnings
+    # kort) med slutpriset uppdaterat från sold-items. Mock skriver
+    # aldrig arkiv (testdata ska inte förorena det riktiga).
+    if not mock:
+        now = datetime.now(TZ)
+        ended = [c for c in previous_cards() + cards
+                 if (parse_dt(c.get("endDate")) or now) <= now]
+        records = merge_sold_archive(previous_sold_records(), ended,
+                                     final_prices, now)
+        index = write_sold_archive(records, now)
+        print(f"Sålda-arkiv: {index['total']} poster, "
+              f"{index['withFinalPrice']} med slutpris, "
+              f"{index['pending']} väntande.")
     out = {
         "generatedAt": datetime.now(TZ).isoformat(timespec="seconds"),
         "date": datetime.now(TZ).date().isoformat(),
@@ -2083,6 +2317,8 @@ def main():
         print(f"Manuellt matchningsindex: {len(index['cards'])} kort.")
     matched = sum(1 for c in cards if c["normalPriceSek"])
     print(f"{len(cards)} auktioner slutar idag, {matched} med Cardmarket-jämförelse.")
+    if not mock:
+        commit_sold_archive()
     return 0
 
 

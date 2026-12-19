@@ -1,0 +1,14 @@
+{
+ "generatedAt": "2026-12-19T12:35:42+01:00",
+ "total": 3348,
+ "withFinalPrice": 3348,
+ "pending": 0,
+ "months": [
+  {
+   "month": "2026-12",
+   "file": "data/sold-2026-12.json",
+   "count": 3348,
+   "withFinalPrice": 3348
+  }
+ ]
+}

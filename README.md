@@ -104,6 +104,22 @@ python3 -m http.server 8000       # öppna http://localhost:8000
   Poor 25 %, Played 40 %, Light Played 55 %, Good 70 %,
   Excellent 85 %, Near Mint 95 %, Mint 100 %. Diff, sortering samt
   maxbud/potentiell vinst räknas på skickpriset.
+- Sålda-arkiv: alla sålda **med bud** sparas server-side i
+  `data/sold-YYYY-MM.json` (index `data/sold.json`, laddas lat i
+  Avslutade/söken) med all annonsdata vi har och faktiskt slutpris
+  från Traderas pricing/sold-items, uppdaterat vid senare körningar
+  tills det landat. Slutpriset verifieras: under sista kända bud,
+  krympt budantal, osäker/misstänkt matchning, graderat/förseglat/
+  lot eller kraftig avvikelse mot värdet flaggas och räknas aldrig
+  i per-kort-snittet. Per kort (t.ex. Pikachu 6/12 i söken eller
+  Avslutade-sök) visas tabell datum/slutpris/bud/säljare/mot värde
+  + snittvärde/median/senaste/prisnivå, bara verifierade i snittet.
+  Sålda med slutpris rensas aldrig; väntande utan slutpris rensas
+  efter 14 dagar som osålda. Äldre sålda som bara har slutpris
+  (finalPrices-cachen) är minimala poster märkta som sådana.
+  Workflowen committar bara today/manual_index, så fetch.py
+  committar själv arkivfilerna i GitHub Actions tills
+  `data/sold*.json` läggs till i workflowens git add.
 - Avslutade-fliken: märkta avslutade sparas som kopia i webbläsaren
   och ligger kvar efter att de lämnat datan, tills de avmarkeras.
   Slutpris hämtas via Traderas `pricing/sold-items` (itemId +

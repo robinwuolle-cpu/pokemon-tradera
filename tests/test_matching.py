@@ -324,6 +324,69 @@ check("final prices merge", merged.get("3", {}).get("soldPriceSek") == 350
       and merged.get("2", {}).get("soldPriceSek") == 200, merged)
 check("final prices prune 14d", "1" not in merged and "4" not in merged, merged)
 
+# 18b. Sålda-arkiv: alla sålda sparas, slutpris uppdateras, osålda rensas.
+ended_card = {"id": 10, "title": "Pinsir 9/64", "url": "https://www.tradera.com/item/1/10/x",
+              "endDate": now.isoformat(), "kind": "ungraded", "currentPriceSek": 100,
+              "bidCount": 3, "shippingSek": 49, "seller": "s1",
+              "normalPriceSek": 237, "maxBidSek": 126,
+              "cardmarket": {"name": "Pinsir", "setName": "Jungle",
+                             "cardNumber": "9/64", "idProduct": 1,
+                             "confidence": "exact", "trendEur": 29.04}}
+arch = fetch.merge_sold_archive(
+    [{"id": 11, "title": "Gammal", "endDate": (now - timedelta(days=60)).isoformat(),
+      "finalPriceSek": 500, "finalBidCount": 9},
+     {"id": 12, "title": "Osåld", "endDate": (now - timedelta(days=20)).isoformat()}],
+    [ended_card],
+    {"10": {"soldPriceSek": 180, "bidCount": 7, "endDate": now.isoformat()},
+     "13": {"soldPriceSek": 90, "bidCount": 2,
+            "endDate": (now - timedelta(days=1)).isoformat()}}, now)
+by_id = {r["id"]: r for r in arch}
+check("sold archive final price updated", by_id[10]["finalPriceSek"] == 180
+      and by_id[10]["finalBidCount"] == 7 and by_id[10]["title"] == "Pinsir 9/64"
+      and by_id[10]["cardmarket"]["name"] == "Pinsir", by_id.get(10))
+check("sold archive keeps old sold forever", by_id[11]["finalPriceSek"] == 500, by_id)
+check("sold archive prunes unsold pending", 12 not in by_id, by_id)
+check("sold archive seeds finalPriceOnly", by_id[13].get("finalPriceOnly") is True
+      and by_id[13]["finalPriceSek"] == 90, by_id.get(13))
+# Andra körningen: väntande post får slutpris, full data behålls.
+arch2 = fetch.merge_sold_archive(
+    [{"id": 10, "title": "Pinsir 9/64", "endDate": now.isoformat(),
+      "currentPriceSek": 100}], [],
+    {"10": {"soldPriceSek": 210, "bidCount": 8, "endDate": now.isoformat()}}, now)
+check("sold archive pending gets final later",
+      arch2[0]["finalPriceSek"] == 210 and arch2[0]["title"] == "Pinsir 9/64", arch2)
+# Månadsfiler + index skrivs och läses tillbaka.
+import tempfile
+with tempfile.TemporaryDirectory() as td:
+    root = fetch.Path(td)
+    idx = fetch.write_sold_archive(arch, now, root=root)
+    back = fetch.previous_sold_records(root=root)
+    check("sold archive month files roundtrip",
+          idx["total"] == len(arch) and len(back) == len(arch)
+          and idx["withFinalPrice"] == 3 and idx["pending"] == 0, idx)
+
+# 18c. Bara sålda med bud + verifierat slutpris.
+nobid = fetch.merge_sold_archive([], [
+    {"id": 20, "title": "Utan bud", "endDate": now.isoformat(), "bidCount": 0},
+    {"id": 21, "title": "Med bud", "endDate": now.isoformat(), "bidCount": 2,
+     "currentPriceSek": 50, "kind": "ungraded",
+     "cardmarket": {"name": "Pikachu", "cardNumber": "6/12",
+                    "idProduct": 99, "confidence": "exact"}}],
+    {"20": {"soldPriceSek": 10, "bidCount": 0, "endDate": now.isoformat()},
+     "21": {"soldPriceSek": 80, "bidCount": 3, "endDate": now.isoformat()},
+     "22": {"soldPriceSek": 10, "bidCount": 0, "endDate": now.isoformat()}}, now)
+check("sold archive only with bids", [r["id"] for r in nobid] == [21]
+      and nobid[0]["finalVerified"] is True, nobid)
+wrong = fetch.merge_sold_archive([], [
+    {"id": 23, "title": "Fel pris", "endDate": now.isoformat(), "bidCount": 5,
+     "currentPriceSek": 500, "kind": "ungraded", "normalPriceSek": 600,
+     "cardmarket": {"name": "Pikachu", "cardNumber": "6/12",
+                    "idProduct": 99, "confidence": "exact"}}],
+    {"23": {"soldPriceSek": 100, "bidCount": 6, "endDate": now.isoformat()}}, now)
+check("sold archive flags final under last bid",
+      wrong[0].get("finalVerified") is None
+      and "under sista" in (wrong[0].get("finalFlag") or ""), wrong)
+
 # 19. Manuellt matchningsindex: setdb-kort -> Cardmarket-produkt/pris.
 idx = fetch.build_manual_index(fake_cm(), DB)
 check("manual index charizard", "base1|4" in idx["cards"]

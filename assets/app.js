@@ -97,6 +97,49 @@ function endTime(c){
 // Slutpriser per annons-id från Tradera pricing/sold-items
 // (data/today.json: finalPrices), för avslutade kort.
 let finalPrices = {};
+// Sålda-arkiv (Robin 2026-12-19): alla sålda MED BUD, faktiskt
+// slutpris verifierat, per kort med tabell (assets/sold.js).
+let soldIndex = null;
+let soldArchive = [];
+let soldLoadedMonths = new Set();
+let soldLoading = false;
+async function loadSoldIndex(){
+  if (!window.SoldArchive) return;
+  soldIndex = await window.SoldArchive.loadIndex();
+  if (soldIndex) updateMarkCounts();
+}
+function syncSold(){
+  if (!window.SoldArchive) return;
+  soldIndex = window.SoldArchive.index;
+  soldArchive = window.SoldArchive.records();
+  soldLoadedMonths = window.SoldArchive.loadedMonths;
+}
+async function ensureSoldArchive(){
+  if (soldLoading || !window.SoldArchive) return;
+  soldLoading = true;
+  try {
+    await window.SoldArchive.ensureNewest();
+    syncSold();
+    if (view === "ended") render();
+  } catch {} finally { soldLoading = false; }
+}
+async function loadOlderSoldMonth(){
+  if (soldLoading || !window.SoldArchive) return;
+  soldLoading = true;
+  try { await window.SoldArchive.loadOlder(); syncSold(); render(); }
+  catch {} finally { soldLoading = false; }
+}
+// Avslutade = hela sålda-arkivet (laddade månader) + märkta avslutade
+// som ännu inte nått arkivet. Arkivposten vinner (den har slutpriset);
+// märkning/skick ligger i egna stores och följer med ändå.
+function endedMergedList(allVisible){
+  const byId = new Map();
+  for (const c of soldArchive) byId.set(String(c.id), applyManual({...c}));
+  for (const c of allVisible)
+    if (markOf(c) && isEndedCard(c) && !byId.has(String(c.id)))
+      byId.set(String(c.id), c);
+  return [...byId.values()];
+}
 const PAGE = 60;
 let shown = PAGE;
 
@@ -865,13 +908,15 @@ function endedStatsPanel(list){
     const final = c.finalPriceSek ??
       (isVinted(c) ? null : finalPrices[String(c.id)]?.soldPriceSek ?? null);
     const mb = maxBidFor(c);
-    if (final != null && mb && effectivePriceSek(c))
+    const verified = window.SoldArchive ? window.SoldArchive.isVerified(c)
+      : final != null;
+    if (final != null && verified && mb && effectivePriceSek(c))
       rows.push({final, mb:mb.mb, value:effectivePriceSek(c),
         title:c.title, url:listingUrl(c), end:c.endDate});
   }
   if (!rows.length) return `<div class="panel"><strong>📊 Träffsäkerhet</strong>` +
     `<div class="small">Inga avslutade med både slutpris och maxbud än — ` +
-    `statistik visas när slutpriser hämtats för märkta avslutade.</div></div>`;
+    `statistik visas när verifierade slutpriser finns i arkivet.</div></div>`;
   const hits = rows.filter(r => r.final <= r.mb).length;
   const avgVsValue = Math.round(rows.reduce((s,r) =>
     s + (r.final / r.value - 1) * 100, 0) / rows.length);
@@ -889,7 +934,7 @@ function endedStatsPanel(list){
     `<div><span>Snitt slutpris vs maxbud</span><strong>${avgVsMax>0?"+":""}${avgVsMax}%</strong></div>` +
     `<div><span>Median slutpris</span><strong>${kr(median)}</strong></div>` +
     `<div><span>Totalt slutpris / värde</span><strong>${kr(totalFinal)} / ${kr(totalValue)}</strong></div></div>` +
-    `<div class="small">Bara exakt matchade märkta avslutade med hämtat slutpris räknas.</div>` +
+    `<div class="small">Bara exakt matchade sålda i laddade arkivet med slutpris räknas.</div>` +
     // Sålda-historik per kort (punkt 8): slutpris mot värde.
     `<div class="small sold-history"><strong>Sålda — slutpris mot värde:</strong><ul>` +
     [...rows].sort((a,b)=>new Date(b.end||0)-new Date(a.end||0)).slice(0,10)
@@ -943,7 +988,7 @@ function updateMarkCounts(){
   }
   $("nInterested").textContent = ni;
   $("nUninterested").textContent = nu;
-  $("nEnded").textContent = ne;
+  $("nEnded").textContent = soldIndex ? soldIndex.total : ne;
   $("nMismatched").textContent = nm;
   $("nFavorites").textContent = favorites.length;
 }
@@ -1270,11 +1315,12 @@ function render(keepKey){
   // i tomläget i stället för "Inga kort matchar filtret."
   const activeCount = allVisible.filter(c => !isEndedCard(c)).length;
   const allEnded = cards.length > 0 && activeCount === 0;
-  let list = allVisible.filter(c =>
-    // Huvudlistan döljer ointressanta och alla avslutade (märkta
-    // avslutade syns bara i Avslutade); märkta vyer visar bara sina egna.
+  const sourceList = view === "ended" ? endedMergedList(allVisible) : allVisible;
+  let list = sourceList.filter(c =>
+    // Huvudlistan döljer ointressanta och alla avslutade (avslutade
+    // syns bara i Avslutade-arkivet); märkta vyer visar bara sina egna.
     (view === "all" ? markOf(c) !== "uninterested" && !isEndedCard(c)
-      : view === "ended" ? !!markOf(c) && isEndedCard(c)
+      : view === "ended" ? isEndedCard(c)
       : view === "mismatched" ? !!(c.suspect || manualOf(c))
       : view === "favorites" ? isFavorite(c) && !isEndedCard(c)
       : markOf(c) === view && !isEndedCard(c)) &&
@@ -1351,7 +1397,42 @@ function render(keepKey){
   // Paneler ovanför listan: samfrakt (vald säljare / intressanta hos
   // samma säljare) och träffsäkerhet i Avslutade.
   let panels = "";
-  if (view === "ended") panels += endedStatsPanel(list);
+  if (view === "ended") {
+    panels += endedStatsPanel(list);
+    if (soldIndex) {
+      const older = (soldIndex.months || []).some(m => !soldLoadedMonths.has(m.month));
+      panels += `<div class="panel"><strong>🏁 Sålda-arkiv</strong>` +
+        `<div class="small">${soldIndex.total} sålda med bud sparade · ` +
+        `${soldIndex.withFinalPrice} med faktiskt slutpris` +
+        (soldIndex.pending ? ` · ${soldIndex.pending} väntar på slutpris` : "") +
+        ` · visar ${soldArchive.length} laddade (senaste månaden först). ` +
+        `Sökfältet söker i laddade arkivet.</div>` +
+        (older ? `<button type="button" id="loadOlderSold">Ladda äldre månad</button>` : "") +
+        `</div>`;
+    } else if (soldLoading)
+      panels += `<div class="panel"><div class="small">Laddar sålda-arkivet…</div></div>`;
+    // Per kort (t.ex. sök Pikachu 6/12): tabell datum/slutpris/bud/
+    // säljare/mot värde + snittvärde, bara verifierade i snittet.
+    if (q && window.SoldArchive && soldArchive.length) {
+      const groups = new Map();
+      for (const r of soldArchive) {
+        const cm = r.cardmarket || {};
+        if (!cm.idProduct || !cm.name) continue;
+        const label = `${cm.name} ${cm.cardNumber || ""} ${cm.setName || ""}`;
+        if (!normText(label).includes(normText(q)) &&
+            !r.title.toLowerCase().includes(q)) continue;
+        if (!groups.has(cm.idProduct))
+          groups.set(cm.idProduct, {cand:{name:cm.name, label:cm.cardNumber,
+            setId:cm.setId, idProduct:cm.idProduct}, title:
+            `${cm.name} ${cm.cardNumber || ""} · ${cm.setName || ""}`});
+      }
+      for (const g of [...groups.values()].slice(0, 3)) {
+        const rows = window.SoldArchive.rowsFor(g.cand);
+        if (rows.length)
+          panels += `<div class="panel">${window.SoldArchive.tableHtml(rows, g.title)}</div>`;
+      }
+    }
+  }
   if (seller && list.length)
     panels += combinedShippingPanel(list,
       list.find(c => c.seller)?.seller || "vald säljare");
@@ -1526,6 +1607,10 @@ function render(keepKey){
         <div class="title"><a href="${esc(listingUrl(c))}">${esc(c.title)}</a></div>
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickLine}
+        ${isEnded && final == null && !isVinted(c)
+          ? `<div class="small">⏳ Slutpris hämtas från Tradera — uppdateras automatiskt, sista bud ovan tills dess.</div>` : ""}
+        ${c.finalPriceOnly
+          ? `<div class="small">Bara slutpriset sparat (äldre såld annons — titel/matchning saknas i arkivet).</div>` : ""}
         ${bidHistoryLine(c)}
         ${priceTrendLine(c)}
         ${cmLine}
@@ -1540,7 +1625,8 @@ function render(keepKey){
           ? `<a class="bid-btn" href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
           : `<a href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
         <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
-        <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
+        <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a>${isEnded && cm?.idProduct && cm?.name
+          ? `<button type="button" data-sold-card="${esc(cm.name + " " + (cm.cardNumber || ""))}">📊 Sålda för kortet</button>` : ""}</div>
       </div></article>`;
   }).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
@@ -1549,7 +1635,8 @@ function render(keepKey){
         : view === "uninterested"
         ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         : view === "ended"
-        ? "Inga märkta avslutade auktioner än — intressanta/ointressanta som avslutas hamnar här."
+        ? (soldLoading ? "Laddar sålda-arkivet…"
+          : "Inga sålda i arkivet än — avslutade auktioner sparas här med faktiskt slutpris.")
         : view === "mismatched"
         ? "Inga felmatchade kort — misstänkta felmatchningar och manuellt korrigerade kort hamnar här."
         : view === "favorites"
@@ -1559,6 +1646,13 @@ function render(keepKey){
         : "Inga kort matchar filtret."}</div>`);
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
+  const olderBtn = $("loadOlderSold");
+  if (olderBtn) olderBtn.addEventListener("click", loadOlderSoldMonth);
+  document.querySelectorAll("[data-sold-card]").forEach(b =>
+    b.addEventListener("click", () => {
+      $("q").value = b.dataset.soldCard; shown = PAGE; render();
+      window.scrollTo({top:0, behavior:"smooth"});
+    }));
   restoreAnchor(anchor);
   document.querySelectorAll("[data-seller]").forEach(b =>
     b.addEventListener("click", () => filterSeller(b.dataset.seller)));
@@ -1648,6 +1742,7 @@ window.poketraderaApplyLiveBids = function(items){
 document.querySelectorAll("[data-view]").forEach(b =>
   b.addEventListener("click", () => {
     view = b.dataset.view; shown = PAGE;
+    if (view === "ended") ensureSoldArchive();
     document.querySelectorAll("[data-view]").forEach(x =>
       x.classList.toggle("active", x === b));
     render();
@@ -1765,6 +1860,8 @@ async function loadData(){
   }
   fillSellers();
   render();
+  loadSoldIndex();
+  if (view === "ended") ensureSoldArchive();
   if (tickerStarted) return;
   tickerStarted = true;
   // Uppdatera bara tidsbadgarna varje sekund — full omritning laddade om
