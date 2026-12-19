@@ -1200,6 +1200,29 @@ def http_json(url, headers=None, body=None, timeout=60):
     raise last
 
 
+def _budget_deadline(env_name, default_seconds):
+    """Tidsbudget för detaljberikning: körningen ska alltid hinna
+    skriva/committa data (Robin 2026-12-19: slutpris/bud stod still
+    i timmar när berikningen drog ut). 0 = ingen budget."""
+    try:
+        secs = float(os.environ.get(env_name) or default_seconds)
+    except ValueError:
+        secs = default_seconds
+    return time_module.monotonic() + secs if secs > 0 else None
+
+
+def _as_completed_budget(futs, deadline):
+    if deadline is None:
+        yield from concurrent.futures.as_completed(futs)
+        return
+    try:
+        yield from concurrent.futures.as_completed(
+            futs, timeout=max(0.0, deadline - time_module.monotonic()))
+    except concurrent.futures.TimeoutError:
+        print("Tidsbudget slut: resten av berikningen nästa körning.",
+              file=sys.stderr)
+
+
 def fetch_window_end(now):
     """Slut för hämtfönstret (svensk tid): alltid imorgon 23:59.
 
@@ -1836,10 +1859,11 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                     parse_seller_images(obj))
 
     done = errors = 0
+    deadline = _budget_deadline("SHIPPING_BUDGET_SECONDS", 420)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
     try:
-        for fut in concurrent.futures.as_completed(
-                [pool.submit(fetch_one, c) for c in todo]):
+        for fut in _as_completed_budget(
+                [pool.submit(fetch_one, c) for c in todo], deadline):
             try:
                 (card, (shipping_sek, pickup_only), (seller, seller_id),
                  images) = fut.result()
@@ -2110,10 +2134,11 @@ def fill_pending_finals(records, app_id, app_key, cap=None,
             return json.loads(resp.read().decode("utf-8"))
     fetch_item = fetch_item or default_fetch
     done = 0
+    deadline = _budget_deadline("SOLD_FINAL_BUDGET_SECONDS", 180)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
     try:
         futs = {pool.submit(fetch_item, r): r for r in todo}
-        for fut in concurrent.futures.as_completed(futs):
+        for fut in _as_completed_budget(futs, deadline):
             rec = futs[fut]
             try:
                 obj = fut.result()
@@ -2180,10 +2205,11 @@ def enrich_sold_records(records, app_id, app_key, cm=None, rate=11.0,
             return json.loads(resp.read().decode("utf-8"))
     fetch_item = fetch_item or default_fetch
     done = failed = 0
+    deadline = _budget_deadline("SOLD_ENRICH_BUDGET_SECONDS", 300)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
     try:
         futs = {pool.submit(fetch_item, r): r for r in todo}
-        for fut in concurrent.futures.as_completed(futs):
+        for fut in _as_completed_budget(futs, deadline):
             rec = futs[fut]
             try:
                 obj = fut.result()
@@ -2318,22 +2344,30 @@ def commit_sold_archive(root=ROOT):
         git("config", "user.name", "github-actions[bot]")
         git("config", "user.email",
             "41898282+github-actions[bot]@users.noreply.github.com")
-        git("add", "data/today.json", "data/manual_index.json",
-            "data/sold.json", "data/sold-*.json")
+        # Lägg till fil för fil: en saknad pathspec får inte fälla
+        # hela adden (git avbryter då utan att stagea något).
+        for path in ("data/today.json", "data/manual_index.json",
+                     "data/sold.json", "data/sold-*.json"):
+            git("add", path)
         if git("diff", "--cached", "--quiet").returncode == 0:
             return False
         if git("commit", "-m",
                "Data: auktioner som slutar idag + sålda-arkiv").returncode:
             raise RuntimeError("git commit misslyckades")
+        # Main rör sig ofta under körningen (kodpushar): prova push,
+        # rebase och push igen några gånger. Konflikter kan bara
+        # gälla datafilerna i den här committen — vår nyhämtade data
+        # vinner (-X theirs i rebase = committen som spelas upp).
         push = git("push")
-        if push.returncode:
-            # Main rörde sig under körningen: rebase och prova igen.
-            if git("pull", "--rebase").returncode:
+        for _ in range(3):
+            if not push.returncode:
+                break
+            if git("pull", "--rebase", "-X", "theirs").returncode:
                 git("rebase", "--abort")
                 raise RuntimeError(push.stderr.strip()[-300:])
             push = git("push")
-            if push.returncode:
-                raise RuntimeError(push.stderr.strip()[-300:])
+        if push.returncode:
+            raise RuntimeError(push.stderr.strip()[-300:])
         print("Data committad (today + manual_index + sålda-arkiv).")
         return True
     except Exception as e:
@@ -2460,6 +2494,60 @@ def make_pricing(app_id, app_key):
     return pricing
 
 
+
+def write_today(cards, final_prices, source, rate, rate_src, cm_created):
+    out = {
+        "generatedAt": datetime.now(TZ).isoformat(timespec="seconds"),
+        "date": datetime.now(TZ).date().isoformat(),
+        "source": source, "eurSek": rate, "eurSekSource": rate_src,
+        "cardmarketCreatedAt": cm_created, "count": len(cards),
+        "cards": cards, "finalPrices": final_prices,
+    }
+    (ROOT / "data/today.json").write_text(
+        json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    return out
+
+
+def sold_archive_step(cards, final_prices, app_id, app_key, cm, rate,
+                      db, enrich):
+    """Sålda-arkiv: alla avslutade vi sett (förra + denna körnings
+    kort) med slutpriset uppdaterat från sold-items/detalj-API.
+    Körs tidigt (enrich=False) så slutpriser landar även om den
+    långa berikningen senare dör, och igen efter berikningen."""
+    now = datetime.now(TZ)
+    ended = [c for c in previous_cards() + cards
+             if (parse_dt(c.get("endDate")) or now) <= now]
+    records = merge_sold_archive(previous_sold_records(), ended,
+                                 final_prices, now)
+    if app_id and app_key and os.environ.get("SKIP_SOLD_FINAL") != "1":
+        filled = fill_pending_finals(records, app_id, app_key, now=now)
+        if filled:
+            records = merge_sold_archive(records, [], {}, now)
+            print(f"Sålda-arkiv: {filled} väntande fick slutpris "
+                  f"från detalj-API:t.")
+            # finalPrices-cachen (Avslutade märkta) får samma
+            # slutpriser så sista bud stämmer även där.
+            for r in records:
+                if r.get("finalPriceSek") is not None:
+                    final_prices[str(r["id"])] = {
+                        "soldPriceSek": r["finalPriceSek"],
+                        "bidCount": r.get("finalBidCount"),
+                        "endDate": r.get("endDate")}
+    if enrich and app_id and app_key \
+            and os.environ.get("SKIP_SOLD_ENRICH") != "1":
+        done, failed = enrich_sold_records(records, app_id, app_key,
+                                           cm, rate, db)
+        if done or failed:
+            records = merge_sold_archive(records, [], {}, now)
+            print(f"Sålda-berikning: {done} äldre poster fick "
+                  f"titel/bild, {failed} gick ej att berika.")
+    index = write_sold_archive(records, now)
+    print(f"Sålda-arkiv: {index['total']} poster, "
+          f"{index['withFinalPrice']} med slutpris, "
+          f"{index['pending']} väntande.")
+    return records
+
+
 def main():
     mock = os.environ.get("MOCK") == "1"
     app_id, app_key = os.environ.get("TRADERA_APP_ID"), os.environ.get("TRADERA_APP_KEY")
@@ -2495,6 +2583,23 @@ def main():
     cards = build(items, cm, rate, db, pricing,
                   shipping_map=previous_shipping())
     attach_bid_history(cards, {} if mock else previous_bid_history())
+    # Slutpriser FÖRE den långa detaljberikningen, och tidig
+    # commit: Robin 2026-12-19 såg avslutad Charizard ex med
+    # "sista hämtade bud 111 kr" i timmar — körningen hann aldrig
+    # skriva data för att berikningen (1200 detalj + 800 sålda)
+    # låg före skrivningen och main rörde sig under tiden.
+    final_prices = {}
+    if app_id and app_key and not mock \
+            and os.environ.get("SKIP_FINAL_PRICES") != "1":
+        final_prices = fetch_final_prices(app_id, app_key)
+    else:
+        final_prices, _ = previous_final_prices()
+    if not mock:
+        sold_archive_step(cards, final_prices, app_id, app_key,
+                          cm, rate, db, enrich=False)
+        write_today(cards, final_prices, source, rate, rate_src,
+                    cm_created)
+        commit_sold_archive()
     if app_id and app_key and not mock \
             and os.environ.get("SKIP_SHIPPING") != "1":
         fetched = enrich_shipping(cards, app_id, app_key)
@@ -2504,61 +2609,18 @@ def main():
         checked = sum(1 for c in cards if c.get("imagesChecked"))
         print(f"Bilder: {checked}/{len(cards)} kontrollerade, "
               f"{multi} med flera säljarbilder.")
-    final_prices = {}
-    if app_id and app_key and not mock \
-            and os.environ.get("SKIP_FINAL_PRICES") != "1":
-        final_prices = fetch_final_prices(app_id, app_key)
-    else:
-        final_prices, _ = previous_final_prices()
     with_seller = sum(1 for c in cards if c.get("seller"))
     sellers = len({seller_key(c) for c in cards if seller_key(c)})
     print(f"Säljare: {with_seller}/{len(cards)} med namn, {sellers} unika.")
     flagged = sum(1 for c in cards if c.get("suspect"))
     if flagged:
         print(f"{flagged} kort flaggade som misstänkt felmatchning.")
-    # Sålda-arkiv: alla avslutade vi sett (förra + denna körnings
-    # kort) med slutpriset uppdaterat från sold-items. Mock skriver
-    # aldrig arkiv (testdata ska inte förorena det riktiga).
+    # Mock skriver aldrig arkiv (testdata ska inte förorena det
+    # riktiga).
     if not mock:
-        now = datetime.now(TZ)
-        ended = [c for c in previous_cards() + cards
-                 if (parse_dt(c.get("endDate")) or now) <= now]
-        records = merge_sold_archive(previous_sold_records(), ended,
-                                     final_prices, now)
-        if app_id and app_key and os.environ.get("SKIP_SOLD_FINAL") != "1":
-            filled = fill_pending_finals(records, app_id, app_key, now=now)
-            if filled:
-                records = merge_sold_archive(records, [], {}, now)
-                print(f"Sålda-arkiv: {filled} väntande fick slutpris "
-                      f"från detalj-API:t.")
-                # finalPrices-cachen (Avslutade märkta) får samma
-                # slutpriser så sista bud stämmer även där.
-                for r in records:
-                    if r.get("finalPriceSek") is not None:
-                        final_prices[str(r["id"])] = {
-                            "soldPriceSek": r["finalPriceSek"],
-                            "bidCount": r.get("finalBidCount"),
-                            "endDate": r.get("endDate")}
-        if app_id and app_key and os.environ.get("SKIP_SOLD_ENRICH") != "1":
-            done, failed = enrich_sold_records(records, app_id, app_key,
-                                               cm, rate, db)
-            if done or failed:
-                records = merge_sold_archive(records, [], {}, now)
-                print(f"Sålda-berikning: {done} äldre poster fick "
-                      f"titel/bild, {failed} gick ej att berika.")
-        index = write_sold_archive(records, now)
-        print(f"Sålda-arkiv: {index['total']} poster, "
-              f"{index['withFinalPrice']} med slutpris, "
-              f"{index['pending']} väntande.")
-    out = {
-        "generatedAt": datetime.now(TZ).isoformat(timespec="seconds"),
-        "date": datetime.now(TZ).date().isoformat(),
-        "source": source, "eurSek": rate, "eurSekSource": rate_src,
-        "cardmarketCreatedAt": cm_created, "count": len(cards), "cards": cards,
-        "finalPrices": final_prices,
-    }
-    (ROOT / "data/today.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+        sold_archive_step(cards, final_prices, app_id, app_key,
+                          cm, rate, db, enrich=True)
+    write_today(cards, final_prices, source, rate, rate_src, cm_created)
     if cm and db:
         index = build_manual_index(cm, db)
         # PriceCharting-priser till söken, hämtade här server-side

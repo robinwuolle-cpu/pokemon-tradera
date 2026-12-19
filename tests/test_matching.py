@@ -1049,3 +1049,33 @@ with tempfile.TemporaryDirectory() as _tmp:
         capture_output=True, text=True).stdout
     check("data-push en commit trots flyttad main",
           _ok and _remote_today == '{"v":2}', _remote_today)
+
+# Slutpris landar tidigt + tidsbudget (Robin 2026-12-19: avslutad
+# Charizard ex visade sista hämtade bud 111 kr i timmar).
+import time as _time
+_os.environ["SOLD_FINAL_BUDGET_SECONDS"] = "0.2"
+try:
+    _slow = [{"id": 9000 + i, "title": "Charizard ex 105/112",
+              "bidCount": 13, "finalPriceSek": None,
+              "endDate": "2026-12-19T13:00:00+01:00"}
+             for i in range(20)]
+    _t0 = _time.monotonic()
+    _filled = fetch.fill_pending_finals(
+        _slow, "id", "key",
+        fetch_item=lambda r: (_time.sleep(2),
+                              {"isEnded": True, "totalBids": 20,
+                               "maxBid": 1500})[1],
+        now=datetime(2026, 12, 19, 14, 0, tzinfo=fetch.TZ))
+    check("slutpris-fyllning stoppas av tidsbudget",
+          _time.monotonic() - _t0 < 1.5 and _filled == 0,
+          f"{_time.monotonic() - _t0:.2f}s filled={_filled}")
+finally:
+    _os.environ.pop("SOLD_FINAL_BUDGET_SECONDS", None)
+_src = (Path(fetch.__file__).read_text(encoding="utf-8"))
+_main = _src[_src.index("def main():"):]
+check("slutpris hämtas före detaljberikning i main",
+      _main.index("fetch_final_prices(app_id, app_key)")
+      < _main.index("enrich_shipping(cards"))
+check("tidig data-commit före detaljberikning i main",
+      _main.index("commit_sold_archive()")
+      < _main.index("enrich_shipping(cards"))

@@ -114,19 +114,47 @@ function syncSold(){
   soldArchive = window.SoldArchive.records();
   soldLoadedMonths = window.SoldArchive.loadedMonths;
 }
+// Slutpris ur sålda-arkivet synkas till märkta/avslutade kort,
+// inte bara finalPrices-cachen: arkivet kan ha slutpriset även
+// när today.json är gammal (Robin 2026-12-19: avslutad Charizard
+// ex visade sista hämtade bud 111 kr i timmar).
+function applyArchiveFinals(){
+  const byId = new Map(soldArchive
+    .filter(r => r.finalPriceSek != null)
+    .map(r => [String(r.id), r]));
+  if (!byId.size) return false;
+  let changed = false;
+  for (const c of [...cards, ...Object.values(markedCards)]) {
+    if (!c || isVinted(c) || c.finalPriceSek != null) continue;
+    const r = byId.get(String(c.id));
+    if (!r) continue;
+    c.finalPriceSek = r.finalPriceSek;
+    c.finalBidCount = r.finalBidCount ?? r.bidCount ?? null;
+    if (isEndedCard(c)) {
+      if (c.lastKnownBidSek == null && c.currentPriceSek != null &&
+          c.currentPriceSek !== c.finalPriceSek)
+        c.lastKnownBidSek = c.currentPriceSek;
+      c.currentPriceSek = c.finalPriceSek;
+      if (c.finalBidCount != null) c.bidCount = c.finalBidCount;
+    }
+    changed = true;
+  }
+  if (changed) saveMarks();
+  return changed;
+}
 async function ensureSoldArchive(){
   if (soldLoading || !window.SoldArchive) return;
   soldLoading = true;
   try {
     await window.SoldArchive.ensureNewest();
     syncSold();
-    if (view === "ended") render();
+    if (applyArchiveFinals() || view === "ended") render();
   } catch {} finally { soldLoading = false; }
 }
 async function loadOlderSoldMonth(){
   if (soldLoading || !window.SoldArchive) return;
   soldLoading = true;
-  try { await window.SoldArchive.loadOlder(); syncSold(); render(); }
+  try { await window.SoldArchive.loadOlder(); syncSold(); applyArchiveFinals(); render(); }
   catch {} finally { soldLoading = false; }
 }
 // Avslutade = hela sålda-arkivet (laddade månader) + märkta avslutade
@@ -1481,7 +1509,13 @@ function render(keepKey){
     const cond = conditionOf(c);
     const effPrice = effectivePriceSek(c);
     const effDiff = effectiveDiffPct(c);
-    const diff = (!showPrice || effDiff == null) ? "" :
+    // Avslutad men slutpris okänt: sista hämtade bud kan vara
+    // timmar gammalt — diff/under-maxbud/vinst mot det vore
+    // felaktiga siffror (Charizard ex 111 kr, -95% mot värde).
+    const endedPendingFinal = isEndedCard(c) && !isVinted(c) &&
+      c.finalPriceSek == null &&
+      finalPrices[String(c.id)]?.soldPriceSek == null;
+    const diff = (!showPrice || effDiff == null || endedPendingFinal) ? "" :
       `<span class="diff ${effDiff<0?"good":"bad"}">${effDiff>0?"+":""}${effDiff}%</span>`;
     const reason = cm && cm.method ? ` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}` : "";
     const cmLine = cm ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
@@ -1540,7 +1574,7 @@ function render(keepKey){
     // avgift; okänd total = neutralt, aldrig "under maxpriset" på
     // annonspriset ensamt.
     const priceComparable = !isVinted(c) || c.buyerTotalPriceSek != null;
-    const underMax = mb && priceComparable && nowPrice != null && nowPrice <= mb;
+    const underMax = mb && priceComparable && !endedPendingFinal && nowPrice != null && nowPrice <= mb;
     const noMaxReason = showPrice && c.shippingSek != null
       ? "frakten äter 35% marginal"
       : c.kind === "graded" ? "graderat — jämförs ej mot löst pris"
@@ -1549,7 +1583,7 @@ function render(keepKey){
       : c.suspect ? "misstänkt felmatchning — tryck ⚠️ för att rätta"
       : "osäker matchning — tryck ⚠️ för att rätta";
     const quickLine = `<div class="quick">` +
-      `<div data-live-cell class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
+      `<div data-live-cell class="${mb && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
           ? (final != null ? "Slutpris" : "Sista hämtade bud")
           : isVinted(c) ? (c.buyerTotalPriceSek != null ? "Pris inkl. avgift" : "Annonspris")
           : "Nuvarande bud"}` +
@@ -1560,14 +1594,17 @@ function render(keepKey){
         `<strong>${showPrice ? kr(effPrice) : "–"}</strong>` +
         (blend && showPrice ? `<small>${blend.detail}</small>` : "") +
         (diff ? `<small data-live-diff>${diff} mot värde</small>` : "") + `</div>` +
-      `<div data-live-maxcell class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
+      `<div data-live-maxcell class="${mb && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
         `<strong>${mb ? kr(mb) : "–"}</strong>` +
         (mb && !isEnded ? `<small data-live-maxnote>${!priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : "budet redan över ✕")}</small>`
           : mb && isEnded && final != null
-            ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>` : "") +
+            ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>`
+          : mb && endedPendingFinal
+            ? `<small>väntar slutpris</small>` : "") +
         `</div>` +
-      `<div><span>Potentiell vinst</span><strong>${mb ? kr(profit) : "–"}</strong>` +
-        (exclShip && mb ? `<small>före frakt</small>` : "") + `</div></div>` +
+      `<div><span>Potentiell vinst</span><strong>${mb && !endedPendingFinal ? kr(profit) : "–"}</strong>` +
+        (endedPendingFinal && mb ? `<small>väntar slutpris</small>`
+          : exclShip && mb ? `<small>före frakt</small>` : "") + `</div></div>` +
       (mb
         ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
@@ -1883,6 +1920,7 @@ async function loadData(){
   // bud stämde ej — snapshoten före avslut kan vara timmar gammal).
   // Synka currentPriceSek/bidCount till slutpriset på avslutade
   // kort + märkta kopior; gamla snapshoten sparas som lastKnown*.
+  applyArchiveFinals();
   const syncFinal = c => {
     if (!c || isVinted(c)) return;
     const f = finalPrices[rawCardKey(c)];
