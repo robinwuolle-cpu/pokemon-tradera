@@ -1,6 +1,11 @@
 const $ = id => document.getElementById(id);
 const kr = n => n == null ? "–" : n.toLocaleString("sv-SE") + " kr";
 const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:"Lot/samling", uncertain:"Osäkert"};
+// Icke-singel-kategorier (bulk/box/booster/tillbehör, category.js):
+// badge + filter, och aldrig värde/maxbud (Robin 2026-12-19).
+const catOf = c => window.PokeCategory?.categoryOf(c) || c.kind;
+const isNonSingle = c => !!window.PokeCategory?.isNonSingle(c);
+const kindLabel = c => window.PokeCategory?.label(c) || KIND[c.kind] || c.kind;
 const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", "name+number":"namn+nummer", name:"namn", manual:"manuellt av dig"};
 let cards = [];
 // Mix-vyn (mix.html): Tradera + Vinted blandade i samma lista.
@@ -1098,7 +1103,7 @@ function filterSeller(key){
 function verifiedComparison(c) {
   const cm=c.cardmarket;
   return !!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
-    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !c.suspect && !c.priceUncertain && !cm.priceUncertain;
+    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !isNonSingle(c) && !c.suspect && !c.priceUncertain && !cm.priceUncertain;
 }
 // --- Manuell ommatchning -------------------------------------------------
 // Inmatning: "4/102", "Base Set 4", "Charizard 4/102", "SVP 85",
@@ -1370,7 +1375,9 @@ function render(keepKey){
       (c.seller || "").toLowerCase().includes(q) ||
       normText([c.cardmarket?.name, c.cardmarket?.setName]
         .filter(Boolean).join(" ")).includes(normText(q))) &&
-    (!kind || c.kind === kind) &&
+    (!kind || (kind === "nonsingle" ? isNonSingle(c)
+      : kind === "lot" ? c.kind === "lot"
+      : catOf(c) === kind || c.kind === kind)) &&
     (!seller || sellerKey(c) === seller) &&
     (!condition || (condition === "unrated" ? !conditionOf(c)
       : conditionOf(c) === condition)) &&
@@ -1519,7 +1526,7 @@ function render(keepKey){
     const diff = (!showPrice || effDiff == null || endedPendingFinal) ? "" :
       `<span class="diff ${effDiff<0?"good":"bad"}">${effDiff>0?"+":""}${effDiff}%</span>`;
     const reason = cm && cm.method ? ` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}` : "";
-    const cmLine = cm ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
+    const cmLine = cm && !isNonSingle(c) ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
       (cm.setName?` · ${esc(cm.setName)}`:"") + reason +
       ((showPrice||c.priceUncertain) && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
       ((showPrice||c.priceUncertain) && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
@@ -1535,7 +1542,7 @@ function render(keepKey){
       Number.isInteger(cm.idProduct) &&
       (cm.candidates === 1 || cm.productMatch === "verified-id" ||
        cm.productMatch === "manual") &&
-      c.kind === "graded" && !c.suspect);
+      c.kind === "graded" && !isNonSingle(c) && !c.suspect);
     const pcLine = window.pcPriceLine ? window.pcPriceLine(c, pcShow) : "";
     // Sålda-snitt likt Cardmarket/PriceCharting-raderna (Robin
     // 2026-12-19), bara verifierade slutpriser ur sålda-arkivet.
@@ -1580,6 +1587,7 @@ function render(keepKey){
       ? "frakten äter 35% marginal"
       : c.kind === "graded" ? "graderat — jämförs ej mot löst pris"
       : c.kind === "sealed" ? "förseglat — jämförs ej mot löst pris"
+      : isNonSingle(c) ? `${kindLabel(c).replace(/^\S+\s/, "")} — inget uppskattat värde för icke-singel`
       : c.kind === "lot" ? "lot — inget exakt jämförelsepris"
       : c.suspect ? "misstänkt felmatchning — tryck ⚠️ för att rätta"
       : "osäker matchning — tryck ⚠️ för att rätta";
@@ -1661,7 +1669,7 @@ function render(keepKey){
       ${sellerFirst?`<div class="small imgcredit">Säljarens foto · <a href="${esc(listingUrl(c))}">öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]} ↗</a></div>`:""}
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
-        <div>${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
+        <div>${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>
         ${isVinted(c) ? `<span class="badge">Fast pris</span>`
           : `<span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
         <div class="title"><a href="${esc(listingUrl(c))}">${esc(c.title)}</a></div>
@@ -1679,7 +1687,7 @@ function render(keepKey){
         ${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
         ${shipLine}
         ${condLine}
-        ${condSelect}
+        ${isNonSingle(c) ? "" : condSelect}
         ${markBtns}
         ${upgradeActions(c)}
         <div class="links">${mb && underMax && !isEnded

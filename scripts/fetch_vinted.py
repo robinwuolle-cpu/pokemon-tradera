@@ -1299,7 +1299,10 @@ def build_cards(listings, cm, rate, db):
         total, total_source = observed_total(item)
         buyer_total = round(total[0] * factor, 2) if total else None
         buyer_fee = round(buyer_total - current, 2) if buyer_total is not None else None
-        match = fetch.match_by_number(title, cm, db) if cm and kind != "lot" else None
+        category = fetch.classify_category(title)
+        match = (fetch.match_by_number(title, cm, db)
+                 if cm and kind != "lot"
+                 and category not in fetch.NON_SINGLE_CATEGORIES else None)
         normal = diff = max_price = suspect = None
         if match and item.get("titleSource") == "url":
             # En slug kan tappa snedstreck, språk och variantsuffix. Ingen
@@ -1322,8 +1325,12 @@ def build_cards(listings, cm, rate, db):
                     if buyer_total is not None:
                         diff = round((buyer_total - normal) / normal * 100)
                     max_price = fetch.max_bid(normal, None, float(os.environ.get("SELL_FEE_PCT") or 0))
-        image, fallback, standard = fetch.card_images(title, db) if db and kind != "lot" else (None, None, False)
-        cards.append({**item, "kind": kind, "grade": grade, "currentPriceSek": current,
+        image, fallback, standard = (fetch.card_images(title, db)
+            if db and kind != "lot"
+            and category not in fetch.NON_SINGLE_CATEGORIES
+            else (None, None, False))
+        cards.append({**item, "kind": kind, "grade": grade,
+                      "category": category, "currentPriceSek": current,
                       "cardmarket": match, "normalPriceSek": normal, "diffPct": diff,
                       "maxPriceExclCostsSek": None, "maxTotalPriceExclShippingSek": max_price,
                       "buyerTotalPriceSek": buyer_total, "buyerTotalSource": total_source,

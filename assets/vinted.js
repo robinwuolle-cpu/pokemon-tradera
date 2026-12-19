@@ -7,6 +7,9 @@
   // localStorage-nycklar; favoritsökorden delas med Tradera-fliken.
   const $ = id => document.getElementById(id);
   const KIND = {ungraded:"Ograderat",graded:"Graderat",sealed:"Förseglat",lot:"Lot/samling"};
+  const catOf=c=>window.PokeCategory?.categoryOf(c)||c.kind;
+  const isNonSingle=c=>!!window.PokeCategory?.isNonSingle(c);
+  const kindLabel=c=>window.PokeCategory?.label(c)||KIND[c.kind]||"Osäkert";
   const METHOD = {"promo-code":"promo",number:"nummer/set",promo:"promo","set+number":"set+nummer","set+name":"set+namn", "name+number":"namn+nummer",name:"namn",manual:"manuellt av dig"};
   const kr = n => n == null || !Number.isFinite(n) ? "–" : Math.round(n).toLocaleString("sv-SE") + " kr";
   const format = (n, currency="SEK") => typeof n === "number" && Number.isFinite(n)
@@ -90,7 +93,7 @@
   const isMatched=c=>{const cm=c.cardmarket;
     return !!cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&
       (cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual")&&
-      c.kind==="ungraded"&&!c.suspect&&!c.priceUncertain&&!cm.priceUncertain&&Number.isFinite(c.normalPriceSek);};
+      c.kind==="ungraded"&&!isNonSingle(c)&&!c.suspect&&!c.priceUncertain&&!cm.priceUncertain&&Number.isFinite(c.normalPriceSek);};
   // Maxpris för 35 % profit: (skick)pris/1,35 EXKLUSIVE FRAKT (frakt
   // okänd på Vinted); jämförs mot total inkl. köparskydd.
   const maxPriceSek=c=>{ if(!isMatched(c)) return null;
@@ -562,7 +565,7 @@
         :markOf(c)===view)&&
       (!q||c.title.toLowerCase().includes(q)||(c.seller||"").toLowerCase().includes(q)||
         normText([c.cardmarket?.name,c.cardmarket?.setName].filter(Boolean).join(" ")).includes(normText(q)))&&
-      (!kind||c.kind===kind)&&(!seller||sellerKey(c)===seller)&&
+      (!kind||(kind==="nonsingle"?isNonSingle(c):kind==="lot"?c.kind==="lot":catOf(c)===kind||c.kind===kind))&&(!seller||sellerKey(c)===seller)&&
       (!condition||(condition==="unrated"?!conditionOf(c):conditionOf(c)===condition))&&
       (!only||isMatched(c))&&
       (!hideOver||!(maxPriceSek(c)!=null&&totalSek(c)!=null&&totalSek(c)>maxPriceSek(c)))&&
@@ -609,7 +612,7 @@
       const diff=(!show||diffPct==null)?"":
         `<span class="diff ${diffPct<0?"good":"bad"}">${diffPct>0?"+":""}${diffPct}%</span>`;
       const reason=cm&&cm.method?` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}`:"";
-      const cmLine=cm?`<div class="small">Cardmarket: ${esc(cm.name)}`+
+      const cmLine=cm&&!isNonSingle(c)?`<div class="small">Cardmarket: ${esc(cm.name)}`+
         (cm.setName?` · ${esc(cm.setName)}`:"")+reason+
         ((show||c.priceUncertain)&&cm.trendEur!=null?` · trend ${cm.trendEur} €`:"")+
         ((show||c.priceUncertain)&&cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"")+
@@ -623,7 +626,7 @@
       const pcShow=show||(!!cm&&cm.confidence==="exact"&&
         Number.isInteger(cm.idProduct)&&
         (cm.candidates===1||cm.productMatch==="verified-id"||
-         cm.productMatch==="manual")&&c.kind==="graded"&&!c.suspect);
+         cm.productMatch==="manual")&&c.kind==="graded"&&!isNonSingle(c)&&!c.suspect);
       const pcLine=window.pcPriceLine?window.pcPriceLine(c,pcShow):"";
       // Sålda-snitt (Tradera-arkivet) likt Cardmarket/PriceCharting.
       const soldLine=window.SoldArchive?.avgLine?window.SoldArchive.avgLine(c,show):"";
@@ -649,6 +652,7 @@
         (mp?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
         `<div><span>Potentiell vinst</span><strong>${mp?kr(profit):"–"}</strong><small>före frakt</small></div></div>`+
         (mp?`<div class="small">Maxpris = ${cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
+           :isNonSingle(c)?`<div class="small">💡 Inget maxpris: ${kindLabel(c)} — inget uppskattat värde för icke-singel.</div>`
            :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
       const markBadge=mark==="interested"?'<span class="badge interested">⭐ intressant</span>'
@@ -666,7 +670,7 @@
         ${sellerFirst?`<div class="small imgcredit">Säljarens foto · <a href="${esc(c.url)}">öppna annonsen på Vinted ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
-          <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
+          <div><span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
           <div class="title"><a href="${esc(c.url)}">${esc(c.title)}</a></div>
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickLine}
@@ -674,11 +678,11 @@
           ${cmLine}${pcLine}${soldLine}${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
-          <label class="condition-picker">Skick:
+          ${isNonSingle(c)?"":`<label class="condition-picker">Skick:
             <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
               <option value="">Ej bedömt</option>
               ${CONDITIONS.map(([v,label,f])=>`<option value="${v}"${v===cond?" selected":""}>${label} (${Math.round(f*100)}%)</option>`).join("")}
-            </select></label>
+            </select></label>`}
           <div class="marks">
             <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
             <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>

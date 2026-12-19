@@ -9,7 +9,7 @@ Miljövariabler:
   SHIPPING_MAX_PER_RUN             (tak för detaljhämtningar/körning, std 1200)
   SELL_FEE_PCT                     (försäljningsavgift % i maxbud, std 0)
 
-Skriver data/today.json. (Manuell körning triggad 2026-12-19 14:47 på Robins begäran.) Utan nycklar (och utan MOCK) lämnas befintlig
+Skriver data/today.json. Utan nycklar (och utan MOCK) lämnas befintlig
 data/today.json orörd och skriptet avslutar med kod 0 + varning, så att
 sidan kan publiceras innan secrets är satta.
 """
@@ -32,6 +32,56 @@ GRADE_RE = re.compile(r"\b(" + "|".join(GRADED_COMPANIES) + r")\s*(gem\s*mint\s*
 SLAB_RE = re.compile(r"\b(slab|graderad|graderat|graded|gem\s*mint|pristine)\b", re.I)
 SEALED_RE = re.compile(r"\b(förseglat|förseglad|sealed|oöppnad\w*|unopened|"
                        r"inplastad\w*)\b", re.I)
+
+# Kategorier för icke-singel (Robin 2026-12-19): bulk, boxar,
+# booster/paket och tillbehör är inte singelkort och får inget
+# uppskattat värde/maxbud. Klientkopian finns i assets/category.js
+# (kategoriserar även äldre data) — håll regexarna i synk.
+NON_SINGLE_CATEGORIES = ("bulk", "box", "booster", "accessory")
+ACCESSORY_RE = re.compile(
+    r"\b(sleeves?|toploaders?|top loaders?|deck ?box|playmat|spelmatt\w*|"
+    r"kortfickor|penny sleeves?|binder pages?|pärmblad|förvaringslåda|"
+    r"storage box|card case|akrylcase|display case)\b", re.I)
+BOX_RE = re.compile(
+    r"\b(elite trainer box|etb|booster box|display box|booster display|"
+    r"booster bundle|display|collection box|premium collection|"
+    r"special collection|trainer box|gift box|box set|tin box|"
+    r"collector'?s? (box|tin)|mystery box|surprise box)\b", re.I)
+TIN_RE = re.compile(r"\btin\b", re.I)
+BOOSTER_RE = re.compile(
+    r"\b(booster ?packs?|booster|blister( pack)?|sleeved booster|"
+    r"checklane|packs? (med|of) \d+|kortpaket)\b", re.I)
+BULK_RE = re.compile(
+    r"\b(bulk|lot|samling|collection lot|mystery (?:pack|lot|bag)|grab bag|"
+    r"mix(?:ed)? (?:lot|pack|kort|cards)|pärm|parm|binder|komplett set|"
+    r"complete set|master set|set komplett|alla kort|paket med kort|"
+    r"(\d+)\s*(st|kort|cards|pcs))\b", re.I)
+
+
+def classify_category(title):
+    """bulk/box/booster/accessory/sealed/single ur rubriken."""
+    t = title or ""
+    # Tillbehör först: "deck box" är en kortlåda, inte boosterbox.
+    if ACCESSORY_RE.search(t):
+        return "accessory"
+    if BOX_RE.search(t):
+        return "box"
+    # "tin" ensamt är en box, men "tin promo"-kort är singelkort.
+    if TIN_RE.search(t) and not re.search(r"\bpromo\b", t, re.I):
+        return "box"
+    if BOOSTER_RE.search(t) and not re.search(r"\bbooster (pack )?art\b", t, re.I):
+        return "booster"
+    m = BULK_RE.search(t)
+    if m:
+        # "1 kort"/"1 st" är ett singelkort, inte bulk.
+        if not m.group(2) or int(m.group(2)) >= 2:
+            return "bulk"
+    # Flera olika kortnummer i rubriken = flera kort = bulk.
+    if len(set(re.findall(r"\b\d{1,3}/\d{1,3}\b", t))) >= 3:
+        return "bulk"
+    if SEALED_RE.search(t):
+        return "sealed"
+    return "single"
 
 
 def norm(s):
@@ -1151,14 +1201,14 @@ def classify(item):
         return "graded", f"Grade {attr_grade.group(1)}"
     if SLAB_RE.search(text):
         return "graded", "Graderad"
-    # Förseglat (sealed promo/booster/tin): eget slag, jämförs aldrig rakt
-    # av mot löst kortpris — förseglat har eget premium.
+    # Icke-singel (bulk/box/booster/tillbehör): kind=lot för bakåt-
+    # kompatibilitet, category skiljer dem åt. Inget värde/maxbud.
+    if classify_category(title) in NON_SINGLE_CATEGORIES:
+        return "lot", None
+    # Förseglat (sealed promo): eget slag, jämförs aldrig rakt av
+    # mot löst kortpris — förseglat har eget premium.
     if SEALED_RE.search(title):
         return "sealed", None
-    if LOT_RE.search(title):
-        return "lot", None
-    if LOT_RE.search(title):
-        return "lot", None
     # Enskilt kort utan grade-spår: ograderat, men märkt som bedömning.
     return "ungraded", None
 
@@ -1198,29 +1248,6 @@ def http_json(url, headers=None, body=None, timeout=60):
                 buf = buf + partial if buf else partial
             time_module.sleep(2)
     raise last
-
-
-def _budget_deadline(env_name, default_seconds):
-    """Tidsbudget för detaljberikning: körningen ska alltid hinna
-    skriva/committa data (Robin 2026-12-19: slutpris/bud stod still
-    i timmar när berikningen drog ut). 0 = ingen budget."""
-    try:
-        secs = float(os.environ.get(env_name) or default_seconds)
-    except ValueError:
-        secs = default_seconds
-    return time_module.monotonic() + secs if secs > 0 else None
-
-
-def _as_completed_budget(futs, deadline):
-    if deadline is None:
-        yield from concurrent.futures.as_completed(futs)
-        return
-    try:
-        yield from concurrent.futures.as_completed(
-            futs, timeout=max(0.0, deadline - time_module.monotonic()))
-    except concurrent.futures.TimeoutError:
-        print("Tidsbudget slut: resten av berikningen nästa körning.",
-              file=sys.stderr)
 
 
 def fetch_window_end(now):
@@ -1634,8 +1661,9 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
         if current is None and not bid_count:
             current = it.get("nextBid") or it.get("openingBid") \
                 or it.get("buyItNowPrice")
+        category = classify_category(title)
         match = None
-        if cm and kind != "lot":
+        if cm and kind != "lot" and category not in NON_SINGLE_CATEGORIES:
             # Promo/nummer/set först (exakt kort). Namn-fallback bara om den
             # är entydig — en median av hundratals varianter är inget pris.
             match = match_by_number(title, cm, db)
@@ -1695,9 +1723,10 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             {"imageLinks": cached.get("sellerImages") or []})
         seller_images = (cached_images if len(cached_images) > len(parsed_images)
                          else parsed_images)
-        img, img_fallback, img_standard = (card_images(title, db)
-                                           if kind != "lot"
-                                           else (None, None, False))
+        img, img_fallback, img_standard = (
+            card_images(title, db)
+            if kind != "lot" and category not in NON_SINGLE_CATEGORIES
+            else (None, None, False))
         cards.append({
             "id": it.get("id"), "title": title,
             "thumbnail": it.get("thumbnailLink"),
@@ -1710,6 +1739,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "currentPriceSek": current, "bidCount": bid_count,
             "buyItNowSek": it.get("buyItNowPrice"),
             "endDate": it.get("endDate"), "kind": kind, "grade": grade,
+            "category": category,
             "cardmarket": match, "normalPriceSek": normal_sek,
             "diffPct": diff_pct,
             # Frakt synlig per auktion; None = okänd (visas ärligt så).
@@ -1859,11 +1889,10 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                     parse_seller_images(obj))
 
     done = errors = 0
-    deadline = _budget_deadline("SHIPPING_BUDGET_SECONDS", 420)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
     try:
-        for fut in _as_completed_budget(
-                [pool.submit(fetch_one, c) for c in todo], deadline):
+        for fut in concurrent.futures.as_completed(
+                [pool.submit(fetch_one, c) for c in todo]):
             try:
                 (card, (shipping_sek, pickup_only), (seller, seller_id),
                  images) = fut.result()
@@ -1939,7 +1968,8 @@ def merge_final_prices(prev, sold_items, now=None):
 # läggs data/sold*.json till i workflowens git add kan det tas bort.
 SOLD_PENDING_DAYS = 14
 _SOLD_FIELDS = ("id", "title", "url", "thumbnail", "seller", "sellerId",
-                "endDate", "kind", "grade", "variantNote", "shippingSek",
+                "endDate", "kind", "grade", "category", "variantNote",
+                "shippingSek",
                 "pickupOnly", "buyItNowSek", "currentPriceSek", "bidCount",
                 "normalPriceSek", "maxBidSek", "maxBidExclShipping",
                 "diffPct", "suspect", "finalPriceSek", "finalBidCount",
@@ -2134,11 +2164,10 @@ def fill_pending_finals(records, app_id, app_key, cap=None,
             return json.loads(resp.read().decode("utf-8"))
     fetch_item = fetch_item or default_fetch
     done = 0
-    deadline = _budget_deadline("SOLD_FINAL_BUDGET_SECONDS", 180)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
     try:
         futs = {pool.submit(fetch_item, r): r for r in todo}
-        for fut in _as_completed_budget(futs, deadline):
+        for fut in concurrent.futures.as_completed(futs):
             rec = futs[fut]
             try:
                 obj = fut.result()
@@ -2205,11 +2234,10 @@ def enrich_sold_records(records, app_id, app_key, cm=None, rate=11.0,
             return json.loads(resp.read().decode("utf-8"))
     fetch_item = fetch_item or default_fetch
     done = failed = 0
-    deadline = _budget_deadline("SOLD_ENRICH_BUDGET_SECONDS", 300)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
     try:
         futs = {pool.submit(fetch_item, r): r for r in todo}
-        for fut in _as_completed_budget(futs, deadline):
+        for fut in concurrent.futures.as_completed(futs):
             rec = futs[fut]
             try:
                 obj = fut.result()
@@ -2344,30 +2372,22 @@ def commit_sold_archive(root=ROOT):
         git("config", "user.name", "github-actions[bot]")
         git("config", "user.email",
             "41898282+github-actions[bot]@users.noreply.github.com")
-        # Lägg till fil för fil: en saknad pathspec får inte fälla
-        # hela adden (git avbryter då utan att stagea något).
-        for path in ("data/today.json", "data/manual_index.json",
-                     "data/sold.json", "data/sold-*.json"):
-            git("add", path)
+        git("add", "data/today.json", "data/manual_index.json",
+            "data/sold.json", "data/sold-*.json")
         if git("diff", "--cached", "--quiet").returncode == 0:
             return False
         if git("commit", "-m",
                "Data: auktioner som slutar idag + sålda-arkiv").returncode:
             raise RuntimeError("git commit misslyckades")
-        # Main rör sig ofta under körningen (kodpushar): prova push,
-        # rebase och push igen några gånger. Konflikter kan bara
-        # gälla datafilerna i den här committen — vår nyhämtade data
-        # vinner (-X theirs i rebase = committen som spelas upp).
         push = git("push")
-        for _ in range(3):
-            if not push.returncode:
-                break
-            if git("pull", "--rebase", "-X", "theirs").returncode:
+        if push.returncode:
+            # Main rörde sig under körningen: rebase och prova igen.
+            if git("pull", "--rebase").returncode:
                 git("rebase", "--abort")
                 raise RuntimeError(push.stderr.strip()[-300:])
             push = git("push")
-        if push.returncode:
-            raise RuntimeError(push.stderr.strip()[-300:])
+            if push.returncode:
+                raise RuntimeError(push.stderr.strip()[-300:])
         print("Data committad (today + manual_index + sålda-arkiv).")
         return True
     except Exception as e:
@@ -2494,60 +2514,6 @@ def make_pricing(app_id, app_key):
     return pricing
 
 
-
-def write_today(cards, final_prices, source, rate, rate_src, cm_created):
-    out = {
-        "generatedAt": datetime.now(TZ).isoformat(timespec="seconds"),
-        "date": datetime.now(TZ).date().isoformat(),
-        "source": source, "eurSek": rate, "eurSekSource": rate_src,
-        "cardmarketCreatedAt": cm_created, "count": len(cards),
-        "cards": cards, "finalPrices": final_prices,
-    }
-    (ROOT / "data/today.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    return out
-
-
-def sold_archive_step(cards, final_prices, app_id, app_key, cm, rate,
-                      db, enrich):
-    """Sålda-arkiv: alla avslutade vi sett (förra + denna körnings
-    kort) med slutpriset uppdaterat från sold-items/detalj-API.
-    Körs tidigt (enrich=False) så slutpriser landar även om den
-    långa berikningen senare dör, och igen efter berikningen."""
-    now = datetime.now(TZ)
-    ended = [c for c in previous_cards() + cards
-             if (parse_dt(c.get("endDate")) or now) <= now]
-    records = merge_sold_archive(previous_sold_records(), ended,
-                                 final_prices, now)
-    if app_id and app_key and os.environ.get("SKIP_SOLD_FINAL") != "1":
-        filled = fill_pending_finals(records, app_id, app_key, now=now)
-        if filled:
-            records = merge_sold_archive(records, [], {}, now)
-            print(f"Sålda-arkiv: {filled} väntande fick slutpris "
-                  f"från detalj-API:t.")
-            # finalPrices-cachen (Avslutade märkta) får samma
-            # slutpriser så sista bud stämmer även där.
-            for r in records:
-                if r.get("finalPriceSek") is not None:
-                    final_prices[str(r["id"])] = {
-                        "soldPriceSek": r["finalPriceSek"],
-                        "bidCount": r.get("finalBidCount"),
-                        "endDate": r.get("endDate")}
-    if enrich and app_id and app_key \
-            and os.environ.get("SKIP_SOLD_ENRICH") != "1":
-        done, failed = enrich_sold_records(records, app_id, app_key,
-                                           cm, rate, db)
-        if done or failed:
-            records = merge_sold_archive(records, [], {}, now)
-            print(f"Sålda-berikning: {done} äldre poster fick "
-                  f"titel/bild, {failed} gick ej att berika.")
-    index = write_sold_archive(records, now)
-    print(f"Sålda-arkiv: {index['total']} poster, "
-          f"{index['withFinalPrice']} med slutpris, "
-          f"{index['pending']} väntande.")
-    return records
-
-
 def main():
     mock = os.environ.get("MOCK") == "1"
     app_id, app_key = os.environ.get("TRADERA_APP_ID"), os.environ.get("TRADERA_APP_KEY")
@@ -2583,23 +2549,6 @@ def main():
     cards = build(items, cm, rate, db, pricing,
                   shipping_map=previous_shipping())
     attach_bid_history(cards, {} if mock else previous_bid_history())
-    # Slutpriser FÖRE den långa detaljberikningen, och tidig
-    # commit: Robin 2026-12-19 såg avslutad Charizard ex med
-    # "sista hämtade bud 111 kr" i timmar — körningen hann aldrig
-    # skriva data för att berikningen (1200 detalj + 800 sålda)
-    # låg före skrivningen och main rörde sig under tiden.
-    final_prices = {}
-    if app_id and app_key and not mock \
-            and os.environ.get("SKIP_FINAL_PRICES") != "1":
-        final_prices = fetch_final_prices(app_id, app_key)
-    else:
-        final_prices, _ = previous_final_prices()
-    if not mock:
-        sold_archive_step(cards, final_prices, app_id, app_key,
-                          cm, rate, db, enrich=False)
-        write_today(cards, final_prices, source, rate, rate_src,
-                    cm_created)
-        commit_sold_archive()
     if app_id and app_key and not mock \
             and os.environ.get("SKIP_SHIPPING") != "1":
         fetched = enrich_shipping(cards, app_id, app_key)
@@ -2609,18 +2558,61 @@ def main():
         checked = sum(1 for c in cards if c.get("imagesChecked"))
         print(f"Bilder: {checked}/{len(cards)} kontrollerade, "
               f"{multi} med flera säljarbilder.")
+    final_prices = {}
+    if app_id and app_key and not mock \
+            and os.environ.get("SKIP_FINAL_PRICES") != "1":
+        final_prices = fetch_final_prices(app_id, app_key)
+    else:
+        final_prices, _ = previous_final_prices()
     with_seller = sum(1 for c in cards if c.get("seller"))
     sellers = len({seller_key(c) for c in cards if seller_key(c)})
     print(f"Säljare: {with_seller}/{len(cards)} med namn, {sellers} unika.")
     flagged = sum(1 for c in cards if c.get("suspect"))
     if flagged:
         print(f"{flagged} kort flaggade som misstänkt felmatchning.")
-    # Mock skriver aldrig arkiv (testdata ska inte förorena det
-    # riktiga).
+    # Sålda-arkiv: alla avslutade vi sett (förra + denna körnings
+    # kort) med slutpriset uppdaterat från sold-items. Mock skriver
+    # aldrig arkiv (testdata ska inte förorena det riktiga).
     if not mock:
-        sold_archive_step(cards, final_prices, app_id, app_key,
-                          cm, rate, db, enrich=True)
-    write_today(cards, final_prices, source, rate, rate_src, cm_created)
+        now = datetime.now(TZ)
+        ended = [c for c in previous_cards() + cards
+                 if (parse_dt(c.get("endDate")) or now) <= now]
+        records = merge_sold_archive(previous_sold_records(), ended,
+                                     final_prices, now)
+        if app_id and app_key and os.environ.get("SKIP_SOLD_FINAL") != "1":
+            filled = fill_pending_finals(records, app_id, app_key, now=now)
+            if filled:
+                records = merge_sold_archive(records, [], {}, now)
+                print(f"Sålda-arkiv: {filled} väntande fick slutpris "
+                      f"från detalj-API:t.")
+                # finalPrices-cachen (Avslutade märkta) får samma
+                # slutpriser så sista bud stämmer även där.
+                for r in records:
+                    if r.get("finalPriceSek") is not None:
+                        final_prices[str(r["id"])] = {
+                            "soldPriceSek": r["finalPriceSek"],
+                            "bidCount": r.get("finalBidCount"),
+                            "endDate": r.get("endDate")}
+        if app_id and app_key and os.environ.get("SKIP_SOLD_ENRICH") != "1":
+            done, failed = enrich_sold_records(records, app_id, app_key,
+                                               cm, rate, db)
+            if done or failed:
+                records = merge_sold_archive(records, [], {}, now)
+                print(f"Sålda-berikning: {done} äldre poster fick "
+                      f"titel/bild, {failed} gick ej att berika.")
+        index = write_sold_archive(records, now)
+        print(f"Sålda-arkiv: {index['total']} poster, "
+              f"{index['withFinalPrice']} med slutpris, "
+              f"{index['pending']} väntande.")
+    out = {
+        "generatedAt": datetime.now(TZ).isoformat(timespec="seconds"),
+        "date": datetime.now(TZ).date().isoformat(),
+        "source": source, "eurSek": rate, "eurSekSource": rate_src,
+        "cardmarketCreatedAt": cm_created, "count": len(cards), "cards": cards,
+        "finalPrices": final_prices,
+    }
+    (ROOT / "data/today.json").write_text(
+        json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     if cm and db:
         index = build_manual_index(cm, db)
         # PriceCharting-priser till söken, hämtade här server-side

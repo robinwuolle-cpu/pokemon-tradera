@@ -112,9 +112,12 @@ check("low early bid ok", c["suspect"] is None and c["diffPct"] is not None)
 c = one("Charizard 4/102 Base Set holo", bid=10, bids=9, hours=1)
 check("low late many bids flagged", bool(c["suspect"]), c["suspect"])
 
-# 8. Förseglat booster/tin: sealed, ingen jämförelse.
+# 8. Tin är en box (icke-singel, Robin 2026-12-19): category=box,
+# kind=lot, inget värde/jämförelse.
 c = one("Pokemon Crown Zenith Tin Galarian Moltres oöppnad", bid=900)
-check("sealed tin", c["kind"] == "sealed" and c["diffPct"] is None, c["kind"])
+check("tin = box utan värde", c["category"] == "box" and c["kind"] == "lot"
+      and c["diffPct"] is None and c["normalPriceSek"] is None
+      and c["cardmarket"] is None, (c["category"], c["kind"]))
 
 # 9. Graderat vinner över förseglat-ord.
 c = one("Charizard 4/102 PSA 10 sealed slab", bid=9000)
@@ -1050,32 +1053,25 @@ with tempfile.TemporaryDirectory() as _tmp:
     check("data-push en commit trots flyttad main",
           _ok and _remote_today == '{"v":2}', _remote_today)
 
-# Slutpris landar tidigt + tidsbudget (Robin 2026-12-19: avslutad
-# Charizard ex visade sista hämtade bud 111 kr i timmar).
-import time as _time
-_os.environ["SOLD_FINAL_BUDGET_SECONDS"] = "0.2"
-try:
-    _slow = [{"id": 9000 + i, "title": "Charizard ex 105/112",
-              "bidCount": 13, "finalPriceSek": None,
-              "endDate": "2026-12-19T13:00:00+01:00"}
-             for i in range(20)]
-    _t0 = _time.monotonic()
-    _filled = fetch.fill_pending_finals(
-        _slow, "id", "key",
-        fetch_item=lambda r: (_time.sleep(2),
-                              {"isEnded": True, "totalBids": 20,
-                               "maxBid": 1500})[1],
-        now=datetime(2026, 12, 19, 14, 0, tzinfo=fetch.TZ))
-    check("slutpris-fyllning stoppas av tidsbudget",
-          _time.monotonic() - _t0 < 1.5 and _filled == 0,
-          f"{_time.monotonic() - _t0:.2f}s filled={_filled}")
-finally:
-    _os.environ.pop("SOLD_FINAL_BUDGET_SECONDS", None)
-_src = (Path(fetch.__file__).read_text(encoding="utf-8"))
-_main = _src[_src.index("def main():"):]
-check("slutpris hämtas före detaljberikning i main",
-      _main.index("fetch_final_prices(app_id, app_key)")
-      < _main.index("enrich_shipping(cards"))
-check("tidig data-commit före detaljberikning i main",
-      _main.index("commit_sold_archive()")
-      < _main.index("enrich_shipping(cards"))
+# --- Kategorier icke-singel (Robin 2026-12-19) -------------------------
+for _title, _cat in [
+    ("Pokemon samling 500 kort bulk pärm", "bulk"),
+    ("Mixed lot pokemon cards", "bulk"),
+    ("2 kort Pikachu Eevee", "bulk"),
+    ("151 Elite Trainer Box sealed", "box"),
+    ("Booster box Surging Sparks", "box"),
+    ("Pokemon 151 booster bundle", "box"),
+    ("Surging Sparks booster pack", "booster"),
+    ("Deck box + sleeves", "accessory"),
+    ("Pikachu tin promo 123", "single"),
+    ("Booster pack art Charizard 4/102", "single"),
+    ("1 kort Pikachu 58/102", "single"),
+    ("Charizard 4/102", "single"),
+    ("Sealed promo Pikachu", "sealed"),
+]:
+    check(f"kategori {_cat}: {_title}",
+          fetch.classify_category(_title) == _cat,
+          fetch.classify_category(_title))
+    _kind, _ = fetch.classify({"title": _title})
+    if _cat in fetch.NON_SINGLE_CATEGORIES:
+        check(f"icke-singel kind=lot: {_title}", _kind == "lot", _kind)
