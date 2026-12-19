@@ -34,12 +34,16 @@ try {
 /* Login-sidan först: inget innehåll syns före Google-inloggning.
    Kritisk CSS inline så det gäller redan vid första målningen,
    innan style.css/auth-chat.js hunnit laddas. */
+html{background:#14161c}
 html.auth-pending{background:#14161c}
 html.auth-pending body>*:not(#authGate){display:none!important}
 html.auth-pending body{overflow:hidden}
 #authGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#14161c;color:#eef0f6;padding:20px;font:16px/1.45 system-ui,sans-serif}
 #authGate[hidden]{display:none}
 html:not(.auth-pending) #authGate{display:none}
+.auth-card{text-align:center;max-width:340px;width:100%;background:#1e212b;border:1px solid #30364a;border-radius:16px;padding:28px 24px}
+.auth-ball{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;border:3px solid #14161c;background:linear-gradient(#e3350d 0 46%,#14161c 46% 54%,#fff 54% 100%);position:relative}
+.auth-ball::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:4px solid #14161c}
 
 /* Laddskärm: snurrande pokeboll tills datan renderats (Robin
    2026-12-19). Kritisk CSS inline så bollen syns redan vid första
@@ -50,7 +54,9 @@ html:not(.auth-pending) #authGate{display:none}
    Vid auth-pending (ej inloggad) döljs den av login-regeln
    ovan — login-sidan visas i stället. */
 #loadingScreen{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#14161c;color:#eef0f6;font:16px/1.45 system-ui,sans-serif;transition:opacity .3s ease}
-#loadingScreen.done{opacity:0;pointer-events:none}
+/* Visa direkt utan toning (aldrig halvsvart), tona bara bort. */
+#loadingScreen{transition:none}
+#loadingScreen.done{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .3s ease,visibility 0s .3s}
 .loading-inner{text-align:center;padding:20px}
 .loading-ball{width:96px;height:96px;margin:0 auto 18px;border-radius:50%;border:4px solid #0b0c10;background:linear-gradient(#e3350d 0 46%,#14161c 46% 54%,#fff 54% 100%);position:relative;box-shadow:0 10px 34px rgba(227,53,13,.35);animation:loading-spin 1.1s linear infinite}
 .loading-ball::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:5px solid #14161c}
@@ -59,7 +65,8 @@ html:not(.auth-pending) #authGate{display:none}
 .loading-sub{color:#9aa3b8;font-size:14px;margin-top:4px}
 @media (prefers-reduced-motion:reduce){.loading-ball{animation:loading-pulse 1.6s ease-in-out infinite}@keyframes loading-pulse{50%{transform:scale(1.07)}}}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261219ingenzoom">
+<link rel="stylesheet" href="assets/style.css?v=20261219ingenzoom" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="assets/style.css?v=20261219ingenzoom"></noscript>
 </head>
 <body>
 <div id="loadingScreen" role="status" aria-label="Laddar PokéScalperGang">
@@ -70,25 +77,50 @@ html:not(.auth-pending) #authGate{display:none}
   </div>
 </div>
 <script>
-/* Dölj laddskärmen när första datan renderats (poke-data-ready
-   från app.js/vinted.js), men visa den minst 600 ms så bollen
-   hinner snurra i stället för att blinka till. Säkerhetsnät:
-   dölj ändå efter 12 s om något gått fel, så sidan aldrig låses
-   bakom laddskärmen. */
+/* Laddskärmen (Robin 2026-12-19): syns direkt vid första
+   målningen och döljs när första datan renderats
+   (poke-data-ready från app.js/vinted.js), minst 600 ms så
+   bollen hinner snurra. Den tas ALDRIG bort ur DOM:en: när
+   appen tabbas ur (visibilitychange hidden/pagehide) visas
+   den igen direkt, så skärmbilden i appväxlaren och första
+   målningen vid återöppning är pokebollen — aldrig svart
+   skärm medan sidan vaknar/laddar om. Vid återkomst med
+   datan redan renderad tonas den bort efter en kort stund;
+   laddas sidan om (gammal data) fortsätter nya sidans
+   laddskärm sömlöst. Säkerhetsnät: dölj ändå efter 12 s vid
+   första laddningen om något gått fel. */
 (function () {
-  var start = Date.now(), done = false;
-  function hide() {
-    if (done) return; done = true;
-    var wait = Math.max(0, 600 - (Date.now() - start));
-    setTimeout(function () {
-      var el = document.getElementById("loadingScreen");
-      if (!el) return;
-      el.classList.add("done");
-      setTimeout(function () { el.remove(); }, 350);
-    }, wait);
+  var start = Date.now(), dataReady = false, hideTimer = null;
+  function el() { return document.getElementById("loadingScreen"); }
+  function show() {
+    var e = el(); if (!e) return;
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    e.classList.remove("done");
   }
-  window.addEventListener("poke-data-ready", hide);
-  setTimeout(hide, 12000);
+  function hideAfter(ms) {
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      hideTimer = null;
+      var e = el(); if (e) e.classList.add("done");
+    }, ms);
+  }
+  window.__pokeShowLoading = show;
+  window.addEventListener("poke-data-ready", function () {
+    dataReady = true;
+    hideAfter(Math.max(0, 600 - (Date.now() - start)));
+  });
+  setTimeout(function () { if (!dataReady) hideAfter(0); }, 12000);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") {
+      if (dataReady) show();
+    } else if (dataReady) {
+      hideAfter(450);
+    }
+  });
+  window.addEventListener("pagehide", function () { if (dataReady) show(); });
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted && dataReady) { show(); hideAfter(450); }
+  });
 })();
 </script>
 <div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéScalperGang">
@@ -160,10 +192,10 @@ html:not(.auth-pending) #authGate{display:none}
 <script src="assets/scroll-arrows.js?v=20261218scrollarrow"></script>
 <script>
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261219rattningssystem").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261219ladddirekt").catch(() => {});
 </script>
 <script src="assets/menu-panel.js?v=20261218searchnav"></script>
-<script src="assets/stale-refresh.js?v=20261219rolling"></script>
+<script src="assets/stale-refresh.js?v=20261219ladddirekt"></script>
 <script src="assets/firebase-config.js?v=20261219scalpergang"></script>
 <script type="module" src="assets/auth-chat.js?v=20261219rattningssystem"></script>
 </body>

@@ -139,6 +139,8 @@
         });
         if (newer) {
           setMsg("Ny data hittad — laddar om med senaste buden…");
+          // Laddskärmen direkt, ingen svart skärm under omladdningen.
+          if (window.__pokeShowLoading) window.__pokeShowLoading();
           location.reload();
           return;
         }

@@ -2,7 +2,7 @@
 // alltid färskt från nätet — cacha aldrig priser/bud.
 // OBS: riktig push med stängd app kräver en push-server; den här
 // workern visar notiser som sidan själv triggar medan den är öppen.
-const CACHE = "pokescalpergang-v108";
+const CACHE = "pokescalpergang-v109";
 const SHELL = ["index.html", "vinted.html", "mix.html", "assets/style.css",
   "assets/category.js", "assets/corrections.js", "assets/android-bridge.js", "assets/app.js", "assets/vinted.js", "assets/firebase-config.js", "assets/auth-chat.js", "assets/scroll-arrows.js", "assets/menu-panel.js", "assets/stale-refresh.js", "assets/proxy-config.js", "assets/realtime-bids.js", "assets/pricecharting.js", "assets/pokemon-search.js", "assets/card-scan.js", "assets/sold.js", "assets/upgrades10.js", "assets/icon.svg?v=20261217pokeball2",
   "assets/icon-maskable.svg?v=20261217pokeball2", "assets/favicon.svg?v=20261217pokeball2",
@@ -33,11 +33,28 @@ self.addEventListener("fetch", e => {
     }).catch(() => caches.match(e.request, {ignoreSearch: true})));
     return;
   }
-  e.respondWith(fetch(e.request).then(res => {
-    const copy = res.clone();
-    caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
-    return res;
-  }).catch(() => caches.match(e.request)));
+  // Skal (HTML/CSS/JS/ikoner): cache först, uppdatera i
+  // bakgrunden (stale-while-revalidate). Vid återöppning målas
+  // sidan — med laddskärmen — direkt ur cachen i stället för
+  // svart skärm medan nätet svarar (Robin 2026-12-19). Ny
+  // version slår igenom vid nästa laddning; data ovan hämtas
+  // fortfarande alltid färskt från nätet.
+  // Exakt träff först (cache-bustad ?v=), annars samma fil utan
+  // query (precachade skalet) så första målningen aldrig väntar.
+  e.respondWith(caches.match(e.request)
+    .then(exact => exact || caches.match(e.request, {ignoreSearch: true}))
+    .then(cached => {
+    const network = fetch(e.request).then(res => {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      return res;
+    });
+    if (cached) {
+      e.waitUntil(network.catch(() => {}));
+      return cached;
+    }
+    return network;
+  }));
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
