@@ -620,3 +620,9 @@
 ## 2026-12-19 – Muse: Centrera raden typ + tid + Följer
 - Robin 17:05: centrera hela raden (typ + tid/Fast pris + ⭐ Följer). Primärraden (.badge-row-primary) har nu justify-content:center på Tradera/Vinted/Mix; nowrap och Följer bredvid tiden oförändrat.
 - Cache-bust ?v=20261219centreradrad, SW v100. Testat headless mobilvy 390x844 med riktig style.css (Tradera, Mix med källbadge, Vinted Fast pris): innehållsmitten exakt på radmitten (195/195) alla tre, samma rad, hela testsuiten grön, node --check grön. Skärmbild: workspace/pokemon-tradera-centreradrad/centrerad-rad.png.
+
+## 2026-12-19 – ChatGPT: Vinted-stabilitet och delresultat
+- Felsökt Actions 50496932327: 1 200 annonser från 25 sidor sparades, men HTTP-omdirigering stoppade detaljfasen; exit 2 var avsiktligt. Aktuell snapshot var fortfarande pausad trots senare gröna omprisningar. Exakt redirect-mål ej verifierat; ingen spärr kringgås.
+- Katalogavbrott sparar verifierade delresultat med uttrycklig status (utan nya annonser bevaras tidigare snapshot). Katalogen skrivs atomärt före separat detaljfas; utförda detaljanrop räknas även vid avbrott. HTTP 404/410 för enskild detalj ger 24 h omhämtningspaus, övriga åtkomstspärrar stoppar alla anrop; 429-paus kan inte kortas med resume_token.
+- Återanvänder robots.txt/crawl-delay i båda faserna, gemensam tidsbudget; fotocache bara vid verifierat identiskt huvudfoto. Tom detaljbild får tillfällig omhämtningspaus i stället för permanent verifierad cache. Actions-sammanfattning skiljer paus, prisomräkning och ny hämtning.
+- Offline: 32 Vinted-tester gröna (4 nya), befintliga test_matching.py och test_pricecharting.py gröna, Python-syntaxkontroll grön. Inga Vinted-anrop gjorda, ingen ändring av resume_token eller tillstånd. Ändringar i scripts/fetch_vinted.py, tests/test_vinted.py, README.md och denna logg.

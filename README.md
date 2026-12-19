@@ -198,6 +198,27 @@ körningar minst 24 timmar eller längre enligt Retry-After. Vid HTTP
 pausad tills tillståndet kontrollerats och `resume_token` höjts. Höj
 inte token som ett sätt att kringgå en spärr.
 
+### Stabilitet och status
+
+Katalogens verifierade annonser sparas atomärt före detaljfasen. Om kataloghämtningen
+avbryts efter några sidor visas endast de nya, verifierade delresultaten med
+tydlig status; utan nya annonser behålls föregående snapshot. En omdirigering
+(loggad med HTTP-kod och sökväg), verifieringshinder eller nekad åtkomst
+stoppar alla Vinted-anrop, även i detaljfasen. Ingen omdirigering följs.
+Vid HTTP 404/410 på en enskild detaljsida används katalogens bild och
+detaljen får 24 timmars omhämtningspaus. Tom bilddata räknas inte som verifierad
+cache. Fotocache återanvänds endast vid samma identifierbara huvudfoto.
+Detaljfasen återanvänder katalogens robots.txt och väntetider; gemensam
+tidsbudget lämnar marginal för skrivning och publicering.
+
+Nya statusfält: `catalogComplete`, `failureStage`, `detailRequests`,
+`detailUnavailable` och `detailBudgetReached`. GitHub Actions visar en
+sammanfattning som skiljer färsk hämtning, avbrott, redan aktiv paus och
+prisomräkning utan Vinted-anrop. Exit 2 innebär fortfarande ett verkligt
+avbrott; en aktiv paus vid nästa körning gör inga Vinted-anrop och ger exit 0.
+En tidsbestämd 429-paus kan inte kortas genom att ändra resume_token.
+
+
 För att stänga av, sätt `"authorized": false` i konfigurationsfilen eller GitHub Actions repository variable `VINTED_SCRAPING_AUTHORIZED` till `0` (överordnad avstängning).
 Tradera-workflowen påverkas inte. Observera att avstängning inte tar bort
 tidigare hämtad data; äldre data märks som inaktuella efter två timmar.

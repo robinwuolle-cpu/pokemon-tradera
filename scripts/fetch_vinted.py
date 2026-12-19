@@ -1036,7 +1036,7 @@ def extract_listings(html):
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise PauseScrape("Omdirigering från Vinted — hämtningen pausas tills åtkomsten kontrollerats.")
+        raise PauseScrape(f"Omdirigering från Vinted (HTTP {code}, {urllib.parse.urlsplit(req.full_url).path}) — hämtningen pausas tills åtkomsten kontrollerats.")
 
 
 def get_text(url):
@@ -1135,7 +1135,20 @@ def catalog_url(page, search_text="Pokémon"):
     return url + "&page=" + str(page)
 
 
-def fetch_pages(pages, delay, searches=(), search_pages=1):
+def robots_delay(robots_text, delay):
+    robots = urllib.robotparser.RobotFileParser()
+    robots.parse(robots_text.splitlines())
+    delay = max(delay, robots.crawl_delay(USER_AGENT) or 0)
+    rate = robots.request_rate(USER_AGENT)
+    if rate and rate.requests > 0:
+        delay = max(delay, rate.seconds / rate.requests)
+    # Vid orimligt lång väntetid ska vi hellre avstå än överskrida gränsen.
+    if delay > 300:
+        raise PauseScrape("robots.txt kräver längre pauser än workflowen stöder.")
+    return delay
+
+
+def fetch_pages(pages, delay, searches=(), search_pages=1, context=None, deadline=None):
     """Hämta riktade sökningar först, sedan huvudflödet, tak MAX_LISTINGS.
 
     Riktade sökord (Charizard/PSA/sealed ...) hämtas före huvudflödet så
@@ -1150,65 +1163,67 @@ def fetch_pages(pages, delay, searches=(), search_pages=1):
     if len(searches) > MAX_SEARCHES or not 1 <= search_pages <= 3:
         raise ValueError("Ogiltiga riktade sökningar.")
     robots_text = catalog_text(BASE + "/robots.txt")
-    robots = urllib.robotparser.RobotFileParser()
-    robots.parse(robots_text.splitlines())
-    delay = max(delay, robots.crawl_delay(USER_AGENT) or 0)
-    rate = robots.request_rate(USER_AGENT)
-    if rate and rate.requests > 0:
-        delay = max(delay, rate.seconds / rate.requests)
-    # Vid orimligt lång väntetid ska vi hellre avstå än överskrida gränsen.
-    if delay > 300:
-        raise PauseScrape("robots.txt kräver längre pauser än workflowen stöder.")
+    delay = robots_delay(robots_text, delay)
+    if context is not None:
+        context.update(robots_text=robots_text, delay=delay)
     found = {}
     fetched = 0
     notes = []
     # (söktext, antal sidor): riktade först, huvudflödet sist.
     plan = [(s, search_pages) for s in searches] + [("Pokémon", pages)]
-    for search_text, page_count in plan:
-        for page in range(1, page_count + 1):
-            if len(found) >= MAX_LISTINGS:
-                break
-            url = catalog_url(page, search_text)
-            if not allowed_by_robots(robots_text, url):
-                raise PauseScrape("robots.txt tillåter inte kataloghämtning för den begärda sidan.")
-            time.sleep(delay)  # respektera också pausen efter robots.txt
-            html = catalog_text(url)
-            items = extract_listings(html)
-            fetched += 1
-            if not items:
-                if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
-                    raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
-                if not found and search_text == "Pokémon":
-                    raise RuntimeError("Inga verifierbara annonser i HTML. Sidan kan vara tom eller ha ändrad layout.")
-                notes.append(f"Inga verifierbara annonser för sökningen {search_text!r} sida {page}; den sökningen avslutades.")
-                break
-            new_ids = 0
-            for item in items:
-                key = item["id"]
-                if key not in found:
-                    if len(found) >= MAX_LISTINGS:
-                        break
-                    found[key] = item
-                    new_ids += 1
-                elif found[key].get("titleSource") == "url" and not item.get("titleSource"):
-                    merge_seller_fields(item, found[key])
-                    item["sellerImages"] = merge_seller_images(
-                        item.get("sellerImages"), found[key].get("sellerImages"))
-                    if not item.get("sellerImageLarge"):
-                        item["sellerImageLarge"] = found[key].get("sellerImageLarge")
-                    found[key] = item
-                else:
-                    # Fältvis: namn från en senare sida fylls även om
-                    # sellerUrl redan fanns från en tidigare.
-                    merge_seller_fields(found[key], item)
-                if key in found:
-                    found[key]["sellerImages"] = merge_seller_images(
-                        found[key].get("sellerImages"), item.get("sellerImages"))
-                    if not found[key].get("sellerImageLarge"):
-                        found[key]["sellerImageLarge"] = item.get("sellerImageLarge")
-            if not new_ids:
-                notes.append(f"Sökningen {search_text!r} gav en sida utan nya annons-id:n; inga fler sidor för den sökningen.")
-                break
+    try:
+        for search_text, page_count in plan:
+            for page in range(1, page_count + 1):
+                if len(found) >= MAX_LISTINGS:
+                    break
+                if deadline is not None and time.monotonic() + delay + 30 > deadline:
+                    raise RuntimeError("Tidsbudget nådd under kataloghämtning.")
+                url = catalog_url(page, search_text)
+                if not allowed_by_robots(robots_text, url):
+                    raise PauseScrape("robots.txt tillåter inte kataloghämtning för den begärda sidan.")
+                time.sleep(delay)  # respektera också pausen efter robots.txt
+                html = catalog_text(url)
+                items = extract_listings(html)
+                fetched += 1
+                if not items:
+                    if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
+                        raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
+                    if not found and search_text == "Pokémon":
+                        raise RuntimeError("Inga verifierbara annonser i HTML. Sidan kan vara tom eller ha ändrad layout.")
+                    notes.append(f"Inga verifierbara annonser för sökningen {search_text!r} sida {page}; den sökningen avslutades.")
+                    break
+                new_ids = 0
+                for item in items:
+                    key = item["id"]
+                    if key not in found:
+                        if len(found) >= MAX_LISTINGS:
+                            break
+                        found[key] = item
+                        new_ids += 1
+                    elif found[key].get("titleSource") == "url" and not item.get("titleSource"):
+                        merge_seller_fields(item, found[key])
+                        item["sellerImages"] = merge_seller_images(
+                            item.get("sellerImages"), found[key].get("sellerImages"))
+                        if not item.get("sellerImageLarge"):
+                            item["sellerImageLarge"] = found[key].get("sellerImageLarge")
+                        found[key] = item
+                    else:
+                        # Fältvis: namn från en senare sida fylls även om
+                        # sellerUrl redan fanns från en tidigare.
+                        merge_seller_fields(found[key], item)
+                    if key in found:
+                        found[key]["sellerImages"] = merge_seller_images(
+                            found[key].get("sellerImages"), item.get("sellerImages"))
+                        if not found[key].get("sellerImageLarge"):
+                            found[key]["sellerImageLarge"] = item.get("sellerImageLarge")
+                if not new_ids:
+                    notes.append(f"Sökningen {search_text!r} gav en sida utan nya annons-id:n; inga fler sidor för den sökningen.")
+                    break
+    except (OSError, RuntimeError, ValueError, RecursionError) as e:
+        # Bifoga verifierade delresultat utan att kostnaden för nya anrop ökar.
+        e.catalog_items = list(found.values())[:MAX_LISTINGS]
+        e.catalog_pages = fetched
+        raise
     return list(found.values())[:MAX_LISTINGS], fetched, (" ".join(notes) or None)
 
 
@@ -1224,11 +1239,17 @@ def merge_previous_photos(listings, old):
     kept = 0
     for item in listings:
         prev = previous.get(str(item.get("id")))
-        if not prev or not prev.get("imagesChecked"):
+        if not prev:
             continue
         main = photo_token(item.get("sellerImage"))
         prev_main = photo_token(prev.get("sellerImage"))
-        if main and prev_main and main != prev_main:
+        # Pausa omhämtning för samma annons-id även om huvudfoto saknas.
+        if prev.get("detailRetryAfter") and main == prev_main:
+            item["detailRetryAfter"] = prev["detailRetryAfter"]
+        # En saknad bildidentitet är inte bevis på oförändrad bild.
+        if not main or main != prev_main:
+            continue
+        if not prev.get("imagesChecked"):
             continue
         item["sellerImages"] = merge_seller_images(
             prev.get("sellerImages"), item.get("sellerImages"))
@@ -1274,7 +1295,7 @@ def merge_previous_sellers(listings, old):
     return filled
 
 
-def enrich_detail_photos(cards, delay, limit, deadline=None):
+def enrich_detail_photos(cards, delay, limit, deadline=None, robots_text=None, stats=None):
     """Hämta alla säljarfoton + säljarnamn från detaljsidan.
 
     Katalogen bär bara huvudfotot och inte alltid säljarnamn.
@@ -1292,15 +1313,28 @@ def enrich_detail_photos(cards, delay, limit, deadline=None):
     """
     if limit <= 0:
         return 0
+    stats = stats if stats is not None else {}
+    stats.update(done=0, attempted=0, gone=0)
+    now = datetime.now(fetch.TZ)
+
+    def deferred(card):
+        try:
+            return now < datetime.fromisoformat(card.get("detailRetryAfter", ""))
+        except (ValueError, TypeError):
+            return False
+
     todo = [c for c in cards
-            if not c.get("imagesChecked")
-            or (c.get("sellerId") and not c.get("seller")
-                and not c.get("sellerChecked"))][:limit]
+            if (not c.get("imagesChecked")
+                or (c.get("sellerId") and not c.get("seller")
+                    and not c.get("sellerChecked"))) and not deferred(c)][:limit]
     if not todo:
         return 0
     if os.environ.get("VINTED_SCRAPING_AUTHORIZED") != "1":
         raise RuntimeError("Automatisk hämtning är inte aktiverad. Vinted-tillstånd krävs.")
-    robots_text = catalog_text(BASE + "/robots.txt")
+    # Återanvänd samma robots.txt och crawl-delay från katalogfasen.
+    if robots_text is None:
+        robots_text = catalog_text(BASE + "/robots.txt")
+    delay = robots_delay(robots_text, delay)
     done = 0
     for card in todo:
         # Tidsbudget (utrett 2026-12-19): tak 200 detaljsidor à
@@ -1310,7 +1344,8 @@ def enrich_detail_photos(cards, delay, limit, deadline=None):
         # innan commit och bara omprisning landade. Bryt i tid
         # så katalogdatan + hunnna detaljer alltid sparas;
         # resten fylls nästa körning via cachen.
-        if deadline is not None and time.monotonic() + delay > deadline:
+        if deadline is not None and time.monotonic() + delay + 30 > deadline:
+            stats["budgetReached"] = True
             print(f"Vinted: tidsbudget nådd efter {done} "
                   "detaljhämtningar, resten nästa körning.")
             break
@@ -1325,7 +1360,18 @@ def enrich_detail_photos(cards, delay, limit, deadline=None):
         if not allowed_by_robots(robots_text, url):
             raise PauseScrape("robots.txt tillåter inte hämtning av annonsdetaljsidan.")
         time.sleep(delay)
-        html = catalog_text(url)
+        stats["attempted"] += 1
+        try:
+            html = catalog_text(url)
+        except urllib.error.HTTPError as e:
+            if e.code not in {404, 410}:
+                raise
+            # Explicit borttagen/otillgänglig annons, inte en åtkomstspärr.
+            # Försök inte igen i denna körning; använd katalogens foto.
+            card["detailRetryAfter"] = (now + timedelta(hours=24)).isoformat(timespec="seconds")
+            stats["gone"] += 1
+            continue
+        card.pop("detailRetryAfter", None)
         if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
             raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
         imgs = extract_item_photos(html, card.get("sellerImage"))
@@ -1338,7 +1384,11 @@ def enrich_detail_photos(cards, delay, limit, deadline=None):
             if same and image_size_score(same[0]) > image_size_score(
                     card.get("sellerImageLarge") or ""):
                 card["sellerImageLarge"] = same[0]
-        card["imagesChecked"] = True
+        if imgs:
+            card["imagesChecked"] = True
+        elif not card.get("imagesChecked"):
+            # Tom/ändrad detalj-HTML får inte bli permanent verifierad cache.
+            card["detailRetryAfter"] = (now + timedelta(hours=24)).isoformat(timespec="seconds")
         if not card.get("sellerFeedback") and card.get("sellerId"):
             fb = flight_seller_feedback(html).get(str(card["sellerId"]))
             if fb:
@@ -1362,14 +1412,16 @@ def enrich_detail_photos(cards, delay, limit, deadline=None):
                         if str(other.get("sellerId") or "") == str(card["sellerId"]):
                             other["sellerChecked"] = True
         done += 1
+        stats["done"] = done
     return done
 
 def pause_active(old, token, now):
-    if old.get("status") != "paused" or old.get("pauseToken") != token:
+    if old.get("status") != "paused":
         return False
     until = old.get("pauseUntil")
     if not until:
-        return True
+        return old.get("pauseToken") == token
+    # Retry-After får inte kringgås med resume_token.
     try:
         return now < datetime.fromisoformat(until)
     except (ValueError, TypeError):
@@ -1464,10 +1516,39 @@ def previous_data(path):
         return {"cards": [], "count": 0, "generatedAt": None}
 
 
+def report_status(data, operation):
+    """Synlig Actions-sammanfattning även när en redan aktiv paus ger exit 0."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    try:
+        # Inga externa URL:er eller HTML-fält i sammanfattningen.
+        status = data.get("status", "unknown")
+        stage = data.get("failureStage")
+        with open(path, "a", encoding="utf-8") as out:
+            out.write(f"### Vinted – {operation}\n")
+            out.write(f"- Status: {status if status in ('ok', 'partial', 'paused', 'error') else 'okänd'}\n")
+            if stage in ("catalog", "details"):
+                out.write(f"- Avbrott i: {stage}\n")
+            for label, key in (("Annonser", "count"), ("Katalogsidor", "pagesFetched"),
+                               ("Hämtade detaljer", "detailPhotosFetched"),
+                               ("Detaljanrop", "detailRequests"),
+                               ("Otillgängliga detaljer", "detailUnavailable")):
+                value = data.get(key)
+                if type(value) is int:
+                    out.write(f"- {label}: {value}\n")
+            if status == "paused":
+                out.write("- Inga nya Vinted-anrop får göras innan pausen enligt sparad status upphört.\n")
+            out.write("\n")
+    except OSError as e:
+        print(f"VARNING: kunde inte skriva Actions-sammanfattning: {e}", file=sys.stderr)
+
+
+
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "imagesChecked", "seller", "sellerId", "sellerUrl", "sellerChecked", "sellerFeedback") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "imagesChecked", "seller", "sellerId", "sellerUrl", "sellerChecked", "sellerFeedback", "detailRetryAfter") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")
@@ -1486,6 +1567,7 @@ def reprice_existing(path):
                 "repricedAt": datetime.now(fetch.TZ).isoformat(timespec="seconds")})
     write_data(path, old)
     print(f"Prisomräknat {len(cards)} sparade Vinted-annonser utan Vinted-anrop.")
+    report_status(old, "prisomräkning (inga Vinted-anrop)")
     return 0 if cm else 2
 
 
@@ -1507,6 +1589,10 @@ def main():
     searches = []
     delay = MIN_DELAY
     detail_limit = 0
+    context = {}
+    catalog_issue = None
+    # Reserv för prissättning, skrivning och workflowens git push (25 min).
+    deadline = time.monotonic() + 1200
     try:
         if args.html:
             listings = extract_listings(args.html.read_text(encoding="utf-8"))
@@ -1519,23 +1605,32 @@ def main():
                 return 0
             if pause_active(old, token, now):
                 print("Vinted-hämtning pausad. Gör inga nätverksanrop.")
+                report_status(old, "redan pausad (ingen ny hämtning)")
                 return 0
             searches = config.get("searches", [])
             detail_limit = config.get("detail_photo_limit", 0)
             listings, fetched, note = fetch_pages(
                 page_limit, delay, searches=searches,
-                search_pages=config.get("search_pages", 1))
-    except PauseScrape as e:
-        print(f"VARNING: Vinted: {e}", file=sys.stderr)
-        old.update({"status": "paused", "lastAttemptAt": stamp, "message": str(e),
-                    "pauseToken": token, "pauseUntil": e.until.isoformat(timespec="seconds") if e.until else None})
-        write_data(args.output, old)
-        return 2
+                search_pages=config.get("search_pages", 1),
+                context=context, deadline=deadline)
     except (OSError, RuntimeError, ValueError, RecursionError) as e:
-        print(f"VARNING: Vinted: {e}", file=sys.stderr)
-        old.update({"status": "error", "lastAttemptAt": stamp, "message": str(e)})
+        print(f"VARNING: Vinted katalog: {e}", file=sys.stderr)
+        listings = getattr(e, "catalog_items", [])
+        fetched = getattr(e, "catalog_pages", 0)
+        catalog_issue = e
+        paused = isinstance(e, PauseScrape)
+        old.update({"status": "paused" if paused else "error",
+                    "lastAttemptAt": stamp, "message": str(e),
+                    "failureStage": "catalog"})
+        if paused:
+            old.update(pauseToken=token,
+                       pauseUntil=e.until.isoformat(timespec="seconds") if e.until else None)
+        # Bevara tidigare snapshot och ev. paus även om prissättning senare faller.
         write_data(args.output, old)
-        return 2
+        if not listings:
+            report_status(old, "katalogavbrott (tidigare data kvar)")
+            return 2
+        note = f"Ofullständig katalog: {e} — endast verifierade annonser från denna körning visas."
     cm = None
     try:
         cm = fetch.fetch_cardmarket()
@@ -1546,43 +1641,59 @@ def main():
         merge_previous_photos(listings, old)
         merge_previous_sellers(listings, old)
     cards = build_cards(listings, cm, rate, fetch.load_setdb())
-    detail_done = 0
-    pause = None
-    if not args.html and detail_limit:
-        try:
-            budget = int(os.environ.get(
-                "VINTED_DETAIL_BUDGET_SECONDS") or 540)
-        except ValueError:
-            budget = 540
-        try:
-            detail_done = enrich_detail_photos(
-                cards, delay, detail_limit,
-                deadline=time.monotonic() + max(budget, 0))
-        except PauseScrape as e:
-            # Katalogen hann landas: spara färsk data men pausa framtida
-            # körningar som vid katalogblockering.
-            pause = e
-            print(f"VARNING: Vinted: {e}", file=sys.stderr)
+    pause = catalog_issue if isinstance(catalog_issue, PauseScrape) else None
+    failure_stage = "catalog" if catalog_issue else None
+    detail_stats = {}
     data = {"status": "paused" if pause else "partial" if note else "ok",
             "generatedAt": stamp, "lastAttemptAt": stamp,
             "pagesFetched": fetched, "pageLimit": page_limit, "searches": searches,
-            "listingLimit": MAX_LISTINGS,
-            "message": str(pause) if pause else note,
+            "listingLimit": MAX_LISTINGS, "catalogComplete": catalog_issue is None,
+            "message": note,
             "source": "lokal HTML" if args.html else "Vinted publik HTML",
             "eurSek": rate, "eurSekSource": rate_source, "cardmarketAvailable": bool(cm),
-            "detailPhotosFetched": detail_done,
-            "detailPhotosChecked": sum(1 for c in cards if c.get("imagesChecked")),
-            "sellerNames": sum(1 for c in cards if c.get("seller")),
-            "sellerIds": sum(1 for c in cards if c.get("sellerId")),
             "count": len(cards), "cards": cards}
-    if pause:
-        data.update({"pauseToken": token,
-                     "pauseUntil": pause.until.isoformat(timespec="seconds") if pause.until else None})
-    write_data(args.output, data)
+
+    def save_snapshot():
+        data.update(detailPhotosFetched=detail_stats.get("done", 0),
+                    detailRequests=detail_stats.get("attempted", 0),
+                    detailUnavailable=detail_stats.get("gone", 0),
+                    detailPhotosChecked=sum(1 for c in cards if c.get("imagesChecked")),
+                    sellerNames=sum(1 for c in cards if c.get("seller")),
+                    sellerIds=sum(1 for c in cards if c.get("sellerId")),
+                    failureStage=failure_stage)
+        if pause:
+            data.update(status="paused", pauseToken=token,
+                        pauseUntil=pause.until.isoformat(timespec="seconds") if pause.until else None)
+        write_data(args.output, data)
+
+    # Katalogen sparas atomärt före frivillig detaljhämtning.
+    save_snapshot()
+    if not args.html and detail_limit and not catalog_issue:
+        try:
+            budget = int(os.environ.get("VINTED_DETAIL_BUDGET_SECONDS") or 540)
+        except ValueError:
+            budget = 540
+        try:
+            enrich_detail_photos(
+                cards, context.get("delay", delay), detail_limit,
+                deadline=min(deadline, time.monotonic() + max(budget, 0)),
+                robots_text=context.get("robots_text"), stats=detail_stats)
+        except (OSError, RuntimeError, ValueError, RecursionError) as e:
+            failure_stage = "details"
+            if isinstance(e, PauseScrape):
+                pause = e
+            data.update(status="paused" if pause else "partial",
+                        message=f"Katalogen sparad; detaljhämtningen avbröts: {e}")
+            print(f"VARNING: Vinted detaljer: {e}", file=sys.stderr)
+        if detail_stats.get("budgetReached"):
+            data["detailBudgetReached"] = True
+        save_snapshot()
     print(f"Vinted: {len(cards)} unika annonser från {fetched} sida/sidor, "
-          f"{detail_done} detaljhämtade för alla säljarfoton."
-          + (f" {note}" if note else ""))
-    return 2 if pause else 0
+          f"{detail_stats.get('done', 0)} detaljhämtade; "
+          f"{detail_stats.get('gone', 0)} otillgängliga detaljer."
+          + (f" {data['message']}" if data["message"] else ""))
+    report_status(data, "hämtning")
+    return 2 if pause or failure_stage else 0
 
 
 if __name__ == "__main__":

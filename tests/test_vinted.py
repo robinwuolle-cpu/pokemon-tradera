@@ -602,7 +602,8 @@ class VintedTest(unittest.TestCase):
                              side_effect=[0, 100, 1000]):
             done = v.enrich_detail_photos(cards, 10, 3, deadline=500)
         self.assertEqual(done, 2)
-        self.assertTrue(cards[0]["imagesChecked"])
+        self.assertNotIn("imagesChecked", cards[0])
+        self.assertIn("detailRetryAfter", cards[0])
         self.assertNotIn("imagesChecked", cards[2])
 
     def test_failure_retains_previous_data(self):
@@ -615,6 +616,82 @@ class VintedTest(unittest.TestCase):
             self.assertEqual(result["status"],"error")
             self.assertEqual(result["generatedAt"],"old")
             self.assertEqual(result["cards"],[{"id":"1"}])
+
+    def test_catalog_partial_results_with_global_pause(self):
+        robots = "User-agent: *\nDisallow: /private"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)/"data.json"
+            with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), \
+                    patch.object(v, "get_text", side_effect=[robots, self.catalog_fixture(1,2), v.PauseScrape("redirect")]) as get, \
+                    patch.object(v.time, "sleep"), patch.object(v, "load_config", return_value=({"authorized":True,"detail_photo_limit":5},10,10,0)), \
+                    patch.object(v.fetch, "fetch_cardmarket", return_value=None), patch.object(v.fetch, "eur_sek", return_value=(11,"test")), \
+                    patch.object(sys, "argv", ["fetch","--output",str(out)]):
+                self.assertEqual(v.main(),2)
+                self.assertEqual(get.call_count,3)
+                data=json.loads(out.read_text())
+                self.assertEqual(data["status"],"paused")
+                self.assertFalse(data["catalogComplete"])
+                self.assertEqual(data["failureStage"],"catalog")
+                self.assertEqual({c["id"] for c in data["cards"]},{"1","2"})
+                self.assertEqual(data["pagesFetched"],1)
+                self.assertEqual(v.main(),0)
+                self.assertEqual(get.call_count,3)
+
+    def test_detail_partial_checkpoint_and_count(self):
+        robots = "User-agent: *\nDisallow: /private\nCrawl-delay: 20"
+        items=v.extract_listings(self.catalog_fixture(1,2))
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"data.json"
+            def fake_get(url):
+                self.assertTrue(out.exists(), "Katalogen måste sparas först")
+                self.assertEqual(json.loads(out.read_text())["count"],2)
+                if "/items/1-" in url:
+                    return "<html>tom detalj</html>"
+                raise v.PauseScrape("redirect")
+            def pages(*a, **kw):
+                kw["context"].update(robots_text=robots, delay=20)
+                return items,1,None
+            with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), \
+                    patch.object(v, "fetch_pages", side_effect=pages), patch.object(v,"catalog_text",side_effect=fake_get) as get, \
+                    patch.object(v.time,"sleep") as sleep, patch.object(v,"load_config",return_value=({"authorized":True,"detail_photo_limit":5},10,10,0)), \
+                    patch.object(v.fetch,"fetch_cardmarket",return_value=None), patch.object(v.fetch,"eur_sek",return_value=(11,"test")), \
+                    patch.object(sys,"argv",["fetch","--output",str(out)]):
+                self.assertEqual(v.main(),2)
+                self.assertEqual(get.call_count,2)  # samma robots.txt återanvänds
+                self.assertTrue(all(c.args[0]==20 for c in sleep.call_args_list))
+            data=json.loads(out.read_text())
+            self.assertEqual(data["status"],"paused")
+            self.assertEqual(data["failureStage"],"details")
+            self.assertTrue(data["catalogComplete"])
+            self.assertEqual(data["detailPhotosFetched"],1)
+            self.assertEqual(data["detailRequests"],2)
+            self.assertEqual(data["count"],2)
+
+    def test_gone_detail_cached_but_access_denial_stops(self):
+        robots="User-agent: *\nDisallow: /private"
+        cards=v.extract_listings(self.catalog_fixture(1,2,3))
+        gone=urllib.error.HTTPError(cards[0]["url"],404,"Gone",{},None)
+        blocked=urllib.error.HTTPError(cards[1]["url"],403,"Forbidden",{},None)
+        stats={}
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), \
+                patch.object(v,"get_text",side_effect=[gone,blocked]) as get, patch.object(v.time,"sleep"):
+            with self.assertRaises(v.PauseScrape):
+                v.enrich_detail_photos(cards,10,3,robots_text=robots,stats=stats)
+            self.assertEqual(get.call_count,2)
+        self.assertEqual(stats["gone"],1)
+        self.assertEqual(stats["attempted"],2)
+        self.assertIn("detailRetryAfter",cards[0])
+        fresh=v.extract_listings(self.catalog_fixture(1))
+        v.merge_previous_photos(fresh,{"cards":cards})
+        with patch.object(v,"get_text") as get:
+            self.assertEqual(v.enrich_detail_photos(fresh,10,3),0)
+            get.assert_not_called()
+
+    def test_retry_after_cannot_be_overridden_by_token(self):
+        now=datetime.now(fetch.TZ)
+        old={"status":"paused","pauseToken":0,"pauseUntil":(now+timedelta(days=1)).isoformat()}
+        self.assertTrue(v.pause_active(old,1,now))
+        self.assertFalse(v.pause_active(old,1,now+timedelta(days=2)))
 
 
 class SellerFeedbackTests(unittest.TestCase):
