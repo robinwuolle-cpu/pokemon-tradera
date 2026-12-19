@@ -352,3 +352,7 @@
 - 10 Export intressanta: 🔗-knapp delar/kopierar lista (titel, pris, värde, länk) + #lista=-länk som visar delad lista i appen.
 - Ny delad modul assets/upgrades10.js (samling/export/fotojämförelse/prislarm-knapp). Cache-bust ?v=20261218upgrades10, service worker-cache v59.
 - Testat: node --check grön, hela testsuiten grön, headless mobilvy 390×780 syntetiska kort Tradera+Vinted: dubblet-/larm-/äger-badges, budhistorik+budkrig, prisutveckling +20%, fotojämförelse öppnas, samling Base Set 1/2 med saknas-lista, snabbköp 3→2 kort, dubletter-bara-billigaste 2→1, export till urklipp med #lista=-länk, Vinted samfrakt-panel, ingen horisontell scroll, inga JS-fel, skärmbild kontrollerad.
+
+## 2026-12-19 – Muse: skickfoto som popup-galleri
+- Robin: finslipa nr 4 — skickfotot ska komma upp som en popup man kan bläddra mellan bilderna i. Den inline-jämförelsen sida vid sida är ersatt av en popup (`assets/upgrades10.js` + `assets/style.css`, Tradera+Vinted+Mix): öppnas med 📷-knappen, säljarens foto först, flikar Säljarens foto/Kortbild, pilar ‹ ›, svep på bilden, prickar + räknare 1/2, stäng med ✕, tryck utanför eller Escape, piltangenter på tangentbord, bakgrundsscroll låst medan popupen är öppen.
+- Cache-bust ?v=20261219photopopup, service worker-cache v60.

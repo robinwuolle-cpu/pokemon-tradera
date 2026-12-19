@@ -14,22 +14,106 @@
   const saveOwned = list => { try {
     localStorage.setItem(OWNED_KEY, JSON.stringify(list)); } catch {} };
 
-  // --- 4: skickfoto bredvid kortbilden -------------------------------
+  // --- 4: skickfoto som popup-galleri (bläddra/svep) ----------------
+  let gallery = null;
+  function closeGallery() {
+    if (!gallery) return;
+    gallery.overlay.remove();
+    document.body.classList.remove("photo-gallery-open");
+    gallery.opener?.focus();
+    gallery = null;
+  }
+  function openGallery(cmp) {
+    closeGallery();
+    const slides = [
+      {src: cmp.dataset.compareSeller, label: "Säljarens foto",
+       hint: "Kolla skick, kanter och yta"},
+      {src: cmp.dataset.compareCard, label: "Kortbild",
+       hint: "Så ska kortet se ut"}];
+    let index = 0;
+    const overlay = document.createElement("div");
+    overlay.className = "photo-gallery";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Jämför skickfoto");
+    overlay.innerHTML =
+      `<div class="photo-gallery-box">
+        <div class="photo-gallery-top">
+          <div class="photo-gallery-tabs" role="tablist">` +
+          slides.map((s, i) =>
+            `<button type="button" role="tab" data-gallery-tab="${i}">${esc(s.label)}</button>`).join("") +
+          `</div>
+          <button type="button" class="photo-gallery-close" aria-label="Stäng">✕</button>
+        </div>
+        <div class="photo-gallery-stage">
+          <button type="button" class="photo-gallery-arrow prev" aria-label="Föregående bild">‹</button>
+          <figure>
+            <img alt="">
+            <figcaption><strong></strong><span></span></figcaption>
+          </figure>
+          <button type="button" class="photo-gallery-arrow next" aria-label="Nästa bild">›</button>
+        </div>
+        <div class="photo-gallery-dots" aria-hidden="true">` +
+          slides.map(() => `<span></span>`).join("") +
+        `</div>
+        <div class="photo-gallery-count" aria-live="polite"></div>
+      </div>`;
+    document.body.append(overlay);
+    document.body.classList.add("photo-gallery-open");
+    gallery = {overlay, opener: cmp};
+    const img = overlay.querySelector("img");
+    const caption = overlay.querySelector("figcaption strong");
+    const hint = overlay.querySelector("figcaption span");
+    const count = overlay.querySelector(".photo-gallery-count");
+    const tabs = [...overlay.querySelectorAll("[data-gallery-tab]")];
+    const dots = [...overlay.querySelectorAll(".photo-gallery-dots span")];
+    const show = i => {
+      index = (i + slides.length) % slides.length;
+      img.src = slides[index].src;
+      img.alt = slides[index].label;
+      caption.textContent = slides[index].label;
+      hint.textContent = slides[index].hint;
+      count.textContent = `${index + 1} / ${slides.length} · svep eller använd pilarna`;
+      tabs.forEach((t, j) => {
+        t.classList.toggle("active", j === index);
+        t.setAttribute("aria-selected", String(j === index));
+      });
+      dots.forEach((d, j) => d.classList.toggle("active", j === index));
+    };
+    overlay.querySelector(".prev").addEventListener("click", () => show(index - 1));
+    overlay.querySelector(".next").addEventListener("click", () => show(index + 1));
+    tabs.forEach(t => t.addEventListener("click",
+      () => show(Number(t.dataset.galleryTab))));
+    overlay.querySelector(".photo-gallery-close")
+      .addEventListener("click", closeGallery);
+    overlay.addEventListener("click", e => {
+      if (e.target === overlay) closeGallery();
+    });
+    // Svep på bilden (touch + mus via pointer events).
+    let startX = null;
+    const stage = overlay.querySelector(".photo-gallery-stage");
+    stage.addEventListener("pointerdown", e => { startX = e.clientX; });
+    stage.addEventListener("pointerup", e => {
+      if (startX === null) return;
+      const dx = e.clientX - startX;
+      startX = null;
+      if (Math.abs(dx) >= 40) show(index + (dx < 0 ? 1 : -1));
+    });
+    stage.addEventListener("pointercancel", () => { startX = null; });
+    show(0);
+    overlay.querySelector(".photo-gallery-close").focus();
+  }
+  document.addEventListener("keydown", e => {
+    if (!gallery) return;
+    if (e.key === "Escape") closeGallery();
+    else if (e.key === "ArrowLeft")
+      gallery.overlay.querySelector(".prev").click();
+    else if (e.key === "ArrowRight")
+      gallery.overlay.querySelector(".next").click();
+  });
   document.addEventListener("click", e => {
     const cmp = e.target.closest("[data-compare-card]");
-    if (cmp) {
-      const card = cmp.closest(".card");
-      let box = card.querySelector(".photo-compare");
-      if (box) { box.remove(); cmp.setAttribute("aria-expanded", "false"); return; }
-      box = document.createElement("div");
-      box.className = "photo-compare";
-      box.innerHTML =
-        `<figure><img loading="lazy" src="${esc(cmp.dataset.compareCard)}" alt="Kortbild"><figcaption>Kortbild</figcaption></figure>` +
-        `<figure><img loading="lazy" src="${esc(cmp.dataset.compareSeller)}" alt="Säljarens foto"><figcaption>Säljarens foto — kolla skick, kanter, yta</figcaption></figure>`;
-      cmp.after(box);
-      cmp.setAttribute("aria-expanded", "true");
-      return;
-    }
+    if (cmp) { openGallery(cmp); return; }
     // --- 7: äger-markering -------------------------------------------
     const own = e.target.closest("[data-owned-key]");
     if (own) {
