@@ -32,7 +32,7 @@
   const sellerImageUrl=value=>{ try{const u=new URL(value);
       return u.protocol==="https:"&&(u.hostname==="vinted.net"||u.hostname.endsWith(".vinted.net"))&&!u.username&&!u.password?u.href:null;
     }catch{return null;} };
-  const PAGE=60; let shown=PAGE, cards=[], view="all", eurSek=11;
+  const PAGE=60; let shown=PAGE, cards=[], view="all", eurSek=11; const expandedCards=new Set();
   const store=(k,f)=>{ try{return JSON.parse(localStorage.getItem(k))||f;}catch{return f;} };
   const save=(k,v)=>{ try{localStorage.setItem(k,JSON.stringify(v));return true;}
     catch{ try{const slim={};for(const [kk,vv] of Object.entries(v||{})){
@@ -642,7 +642,7 @@
       // Under/över maxpris avgörs mot total inkl. avgift; okänd
       // total = neutralt, aldrig "under" på annonspriset ensamt.
       const underMax=mp&&tot!=null&&nowPrice<=mp;
-      const quickLine=`<div class="quick">`+
+      const quickGrid=`<div class="quick">`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
         (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`+
         `<div><span>Värde${cond?" (skickpris)":blend?` (${blend.label})`:""}</span><strong>${show?kr(eff):"–"}</strong>`+
@@ -650,8 +650,8 @@
         (diff?`<small>${diff} mot värde</small>`:"")+`</div>`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${mp?kr(mp):"–"}</strong>`+
         (mp?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
-        `<div><span>Potentiell vinst</span><strong>${mp?kr(profit):"–"}</strong><small>före frakt</small></div></div>`+
-        (mp?`<div class="small">Maxpris = ${cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
+        `<div><span>Potentiell vinst</span><strong>${mp?kr(profit):"–"}</strong><small>före frakt</small></div></div>`;
+      const quickNote=(mp?`<div class="small">Maxpris = ${cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
            :isNonSingle(c)?`<div class="small">💡 Inget maxpris: ${kindLabel(c)} — inget uppskattat värde för icke-singel.</div>`
            :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
@@ -666,13 +666,17 @@
         slides0=gallerySlides(c,sellerImg), img=slides0[0]?.src||null,
         sellerFirst=!!slides0[0]?.seller;
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
-        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
-        ${sellerFirst?`<div class="small imgcredit">Säljarens foto · <a href="${esc(c.url)}">öppna annonsen på Vinted ↗</a></div>`:""}
+        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div><span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
-          ${quickLine}
+          ${quickGrid}
+          <div class="links">${mp&&underMax?`<a class="bid-btn" href="${esc(c.url)}">🛒 Köp på Vinted · max ${kr(mp)} ↗</a>`:`<a href="${esc(c.url)}">Vinted ↗</a>`}
+</div>
+          <button type="button" class="card-more-btn" data-card-more="${esc(cardKey(c))}" aria-expanded="${expandedCards.has(cardKey(c))}">${expandedCards.has(cardKey(c))?"Visa mindre ⌃":"Visa mer ⌄"}</button>
+          <div class="card-details"${expandedCards.has(cardKey(c))?"":" hidden"}>
+          ${quickNote}
           ${priceTrendLine(c)}
           ${cmLine}${pcLine}${soldLine}${sellerLine}${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
@@ -688,9 +692,9 @@
           </div>
           ${upgradeActions(c)}
           ${cond&&show&&basePriceSek(c)!=null?`<div class="small">Skickpris: ${CONDITION_LABEL[cond]} ${Math.round(CONDITION_FACTOR[cond]*100)}% av ${kr(basePriceSek(c))} = <strong>${kr(eff)}</strong> — maxpris räknat på skickpriset</div>`:""}
-          <div class="links">${mp&&underMax?`<a class="bid-btn" href="${esc(c.url)}">🛒 Köp på Vinted · max ${kr(mp)} ↗</a>`:`<a href="${esc(c.url)}">Vinted ↗</a>`}
-          <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
+          <div class="links"><a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
           <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
+          </div>
         </div></article>`;
     }).join("")+(total>list.length
       ?`<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>`:"")
@@ -700,6 +704,11 @@
         :view==="favorites"?"Inga annonser matchar dina favoritsökord just nu."
         :cards.length?"Inga kort matchar filtret.":"Inga Vinted-annonser har hämtats ännu."}</div>`);
     const more=$("more"); if(more)more.addEventListener("click",()=>{shown+=PAGE;render();});
+    document.querySelectorAll("[data-card-more]").forEach(b=>b.addEventListener("click",()=>{
+      const details=b.parentElement.querySelector(".card-details"),open=details.hidden;
+      details.hidden=!open;b.setAttribute("aria-expanded",String(open));
+      b.textContent=open?"Visa mindre ⌃":"Visa mer ⌄";
+      if(open)expandedCards.add(b.dataset.cardMore);else expandedCards.delete(b.dataset.cardMore);}));
     restoreAnchor(anchor);
     const find=k=>visibleCards().find(x=>cardKey(x)===k);
     document.querySelectorAll("[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));

@@ -411,3 +411,21 @@ main{gap:18px;padding-bottom:32px}
    flyttad dit, inte dubblerad i kortkroppen. */
 .card-title-top{position:absolute;top:8px;left:8px;right:58px;z-index:2;background:rgba(16,18,24,.72);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:7px 10px;backdrop-filter:blur(3px)}
 .card-title-top a{color:#fff;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Kompakt kort (Robin 2026-12-19): rubrik en rad, säljarfoto-text
+   uppe på bilden, detaljer under Visa mer. */
+.card img.cardimg{height:clamp(210px,58vw,320px);aspect-ratio:auto;padding:6px}
+.noimg{height:clamp(210px,58vw,320px);aspect-ratio:auto}
+.body{padding:10px 12px 12px;gap:7px}
+.quick>div{min-height:82px;padding:8px 10px}
+.quick strong{font-size:23px}
+.card-title-top{padding:6px 9px;border-radius:10px}
+.card-title-top a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15.5px;line-height:1.25}
+.imgcredit-overlay{position:absolute;left:8px;bottom:8px;z-index:2;padding:4px 9px;border-radius:99px;background:rgba(16,18,24,.72);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:12px;line-height:1.35;backdrop-filter:blur(3px)}
+.imgcredit-overlay a{color:#8ab8ff}
+.card-more-btn{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);color:var(--txt);font:inherit;font-weight:600;cursor:pointer}
+.card-more-btn:hover{border-color:var(--gold)}
+.card-details{display:flex;flex-direction:column;gap:8px}
+.card-details[hidden]{display:none}
+.card-details>.small{border-top:1px solid rgba(255,255,255,.05);padding-top:8px}
+.gallery-count{left:auto;right:8px;transform:none}

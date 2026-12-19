@@ -8,6 +8,7 @@ const isNonSingle = c => !!window.PokeCategory?.isNonSingle(c);
 const kindLabel = c => window.PokeCategory?.label(c) || KIND[c.kind] || c.kind;
 const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", "name+number":"namn+nummer", name:"namn", manual:"manuellt av dig"};
 let cards = [];
+const expandedCards = new Set(); // Visa mer per kort, behålls vid omritning
 // Mix-vyn (mix.html): Tradera + Vinted blandade i samma lista.
 // Korten märks med source och nycklar prefixas (tradera:/vinted:)
 // så märkningar/skick/manuella matchningar läses och skrivs till
@@ -1591,7 +1592,7 @@ function render(keepKey){
       : c.kind === "lot" ? "lot — inget exakt jämförelsepris"
       : c.suspect ? "misstänkt felmatchning — tryck ⚠️ för att rätta"
       : "osäker matchning — tryck ⚠️ för att rätta";
-    const quickLine = `<div class="quick">` +
+    const quickGrid = `<div class="quick">` +
       `<div data-live-cell class="${mb && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
           ? (final != null ? "Slutpris" : "Sista hämtade bud")
           : isVinted(c) ? (c.buyerTotalPriceSek != null ? "Pris inkl. avgift" : "Annonspris")
@@ -1613,8 +1614,8 @@ function render(keepKey){
         `</div>` +
       `<div><span>Potentiell vinst</span><strong>${mb && !endedPendingFinal ? kr(profit) : "–"}</strong>` +
         (endedPendingFinal && mb ? `<small>väntar slutpris</small>`
-          : exclShip && mb ? `<small>före frakt</small>` : "") + `</div></div>` +
-      (mb
+          : exclShip && mb ? `<small>före frakt</small>` : "") + `</div></div>`;
+    const quickNote = (mb
         ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
           ` · 35% profit före ev. försäljningsavgifter</div>`
@@ -1665,15 +1666,21 @@ function render(keepKey){
       ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
     const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}>
-      <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
-      ${sellerFirst?`<div class="small imgcredit">Säljarens foto · <a href="${esc(listingUrl(c))}">öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]} ↗</a></div>`:""}
+      <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
         <div>${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>
         ${isVinted(c) ? `<span class="badge">Fast pris</span>`
           : `<span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
-        ${quickLine}
+        ${quickGrid}
+        <div class="links">${mb && underMax && !isEnded
+          ? `<a class="bid-btn" data-live-bidbtn href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
+          : `<a data-live-bidbtn href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
+</div>
+        <button type="button" class="card-more-btn" data-card-more="${esc(cardKey(c))}" aria-expanded="${expandedCards.has(cardKey(c))}">${expandedCards.has(cardKey(c)) ? "Visa mindre ⌃" : "Visa mer ⌄"}</button>
+        <div class="card-details"${expandedCards.has(cardKey(c)) ? "" : " hidden"}>
+        ${quickNote}
         ${isEnded && final == null && !isVinted(c)
           ? `<div class="small">⏳ Slutpris hämtas från Tradera — budet ovan är sista hämtade före avslut och kan ha höjts efteråt.</div>` : ""}
         ${c.finalPriceOnly
@@ -1689,12 +1696,10 @@ function render(keepKey){
         ${isNonSingle(c) ? "" : condSelect}
         ${markBtns}
         ${upgradeActions(c)}
-        <div class="links">${mb && underMax && !isEnded
-          ? `<a class="bid-btn" data-live-bidbtn href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
-          : `<a data-live-bidbtn href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
-        <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
+        <div class="links"><a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
         <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a>${cm?.idProduct && cm?.name && cm.confidence === "exact"
           ? `<button type="button" class="sold-table-btn" data-sold-card="${esc(cm.name + " " + (cm.cardNumber || ""))}">📊 Sålda för kortet — tabell</button>` : ""}</div>
+        </div>
       </div></article>`;
   }).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
@@ -1714,6 +1719,16 @@ function render(keepKey){
         : "Inga kort matchar filtret."}</div>`);
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
+  document.querySelectorAll("[data-card-more]").forEach(b =>
+    b.addEventListener("click", () => {
+      const key = b.dataset.cardMore;
+      const details = b.parentElement.querySelector(".card-details");
+      const open = details.hidden;
+      details.hidden = !open;
+      b.setAttribute("aria-expanded", String(open));
+      b.textContent = open ? "Visa mindre ⌃" : "Visa mer ⌄";
+      if (open) expandedCards.add(key); else expandedCards.delete(key);
+    }));
   const olderBtn = $("loadOlderSold");
   if (olderBtn) olderBtn.addEventListener("click", loadOlderSoldMonth);
   document.querySelectorAll("[data-sold-card]").forEach(b =>
