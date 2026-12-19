@@ -497,6 +497,157 @@
   document.addEventListener("touchend", endSwipe, {passive: true});
   document.addEventListener("touchcancel", endSwipe, {passive: true});
 
+
+  // --- 11-15 (Robin 2026-12-19) --------------------------------------
+  // 12 Säljarrisk: ärlig heuristik av det datan faktiskt bär
+  // (antal annonser, känd/okänd säljare) — INTE ett omdöme.
+  window.sellerRiskLine = c => {
+    if (!c) return "";
+    const n = c.sellerCount || 0;
+    if (!c.seller && !c.sellerId)
+      return `<div class="small">⚪ Säljarrisk: säljare okänd i datan — kolla omdömen på annonsen</div>`;
+    if (n >= 10)
+      return `<div class="small">🟢 Säljarrisk: låg — ${n} annonser ute (kolla ändå omdömen)</div>`;
+    if (n >= 3)
+      return `<div class="small">🟡 Säljarrisk: medel — ${n} annonser ute</div>`;
+    return `<div class="small">🟡 Säljarrisk: bara ${n || 1} annons ute — be om baksidesfoto vid dyrare kort</div>`;
+  };
+
+  const menuBtn = (id, label) => {
+    const anchor = document.getElementById("alarmBtn");
+    if (!anchor || document.getElementById(id)) return null;
+    const b = document.createElement("button");
+    b.type = "button"; b.id = id; b.className = "toolbtn";
+    b.textContent = label; anchor.after(b); return b;
+  };
+  const overlay = (title, bodyHtml) => {
+    const o = document.createElement("div");
+    o.className = "guide-overlay"; o.setAttribute("role", "dialog");
+    o.innerHTML = `<div class="guide-box"><strong>${title}</strong>` +
+      `<button type="button" class="toolbtn collection-close">Stäng</button>` +
+      bodyHtml + `</div>`;
+    document.body.appendChild(o);
+    o.querySelector(".collection-close").addEventListener("click", () => o.remove());
+    o.addEventListener("click", e => { if (e.target === o) o.remove(); });
+    return o;
+  };
+
+  // 11 Graderingsguide
+  menuBtn("gradeGuideBtn", "🎓 Graderingsguide")?.addEventListener("click", () =>
+    overlay("🎓 Graderingsguide — skick Poor till Mint",
+      `<div class="small">Kolla alltid: hörn (vita märken), kanter ` +
+      `(whitening), yta (repor/tryckmärken i ljus), centrering och ` +
+      `baksida. Be om baksidesfoto vid dyrare kort.</div><ul class="small">` +
+      `<li><strong>Mint (100%)</strong> — felfri, skarp, centrerad. PSA 10-kandidat.</li>` +
+      `<li><strong>Near Mint (95%)</strong> — minimalt slitage, knappt synligt.</li>` +
+      `<li><strong>Excellent (85%)</strong> — lätt kantslitage, inga veck.</li>` +
+      `<li><strong>Good (70%)</strong> — synligt slitage, lätt ytrepa.</li>` +
+      `<li><strong>Light Played (55%)</strong> — tydlig whitening/repor.</li>` +
+      `<li><strong>Played (40%)</strong> — veck, skador, men hel.</li>` +
+      `<li><strong>Poor (25%)</strong> — kraftigt skadad.</li></ul>` +
+      `<div class="small">Procenten är appens skickfaktorer mot ` +
+      `standardpriset — sätt skick på kortet så räknas maxbudet om.</div>`));
+
+  // 13 Prisbevakning per set + 15 delad bevakning
+  const SETWATCH_KEY = "pokemon-setwatch-v1";
+  const setWatches = () => load(SETWATCH_KEY, []);
+  const saveSetWatches = w => { try {
+    localStorage.setItem(SETWATCH_KEY, JSON.stringify(w)); } catch {} };
+  async function checkSetWatches(showPanel) {
+    const watches = setWatches();
+    if (!watches.length) return;
+    const get = u => fetch(u, {cache: "no-store"})
+      .then(r => r.ok ? r.json() : null).catch(() => null);
+    const [today, vinted] = await Promise.all(
+      [get("data/today.json"), get("data/vinted.json")]);
+    const cards = [...(today?.cards || []).map(c => ({...c, _src: "Tradera"})),
+                   ...(vinted?.cards || []).map(c => ({...c, _src: "Vinted"}))];
+    const normW = s => (s || "").toLowerCase();
+    const hits = [];
+    for (const w of watches)
+      for (const c of cards) {
+        const hay = normW([c.title, c.cardmarket?.setName,
+          c.cardmarket?.name].filter(Boolean).join(" "));
+        if (!hay.includes(normW(w.set))) continue;
+        const price = c.buyerTotalPriceSek ?? c.currentPriceSek;
+        if (price == null) continue;
+        if (w.maxSek && price > w.maxSek) continue;
+        hits.push({w, c, price});
+      }
+    if (!hits.length && !showPanel) return;
+    overlay("👀 Prisbevakning set",
+      `<div class="small">Bevakar: ${watches.map(w =>
+        esc(w.set) + (w.maxSek ? ` ≤ ${w.maxSek} kr` : "")).join(" · ")}</div>` +
+      (hits.length ? `<ul class="small">` + hits.slice(0, 20).map(({w, c, price}) =>
+        `<li><a href="${esc(c.url)}">${esc(c.title)}</a> — ${Math.round(price)} kr ` +
+        `(${esc(c._src)}, bevakning ${esc(w.set)})</li>`).join("") + `</ul>`
+        : `<div class="small">Inga träffar under taket just nu.</div>`));
+  }
+  menuBtn("setWatchBtn", "👀 Prisbevakning set")?.addEventListener("click", async () => {
+    const set = prompt("Vilket set ska bevakas? (t.ex. Jungle, 151, Evolving Skies)\n" +
+      "Lämna tomt för att se träffar för befintliga bevakningar.");
+    if (set && set.trim()) {
+      const max = prompt("Maxpris i kr (tomt = alla priser):");
+      const w = setWatches();
+      w.push({set: set.trim(),
+        maxSek: max && Number(max) > 0 ? Number(max) : null,
+        addedAt: Date.now()});
+      saveSetWatches(w);
+    }
+    checkSetWatches(true);
+  });
+  // Delad bevakning: favoriter + setbevakningar i en länk.
+  menuBtn("shareWatchBtn", "🔗 Dela bevakning")?.addEventListener("click", async () => {
+    const favs = load("pokemon-tradera-favorites-v1", []);
+    const payload = {favorites: favs, setWatches: setWatches()};
+    if (!favs.length && !payload.setWatches.length) {
+      alert("Ingen bevakning att dela än — lägg till favorit (★) eller setbevakning först.");
+      return;
+    }
+    const link = location.origin + location.pathname + "#bevakning=" +
+      b64url(JSON.stringify(payload));
+    try {
+      if (navigator.share) { await navigator.share(
+        {title: "Min Pokémon-bevakning", url: link}); return; }
+      throw new Error("no-share");
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      try { await navigator.clipboard.writeText(link);
+        alert("Bevakningslänken kopierad — den som öppnar den får dina favoriter + setbevakningar.");
+      } catch { prompt("Kopiera bevakningslänken:", link); }
+    }
+  });
+  if (location.hash.startsWith("#bevakning=")) {
+    try {
+      const p = JSON.parse(unb64url(location.hash.slice(11)));
+      const favs = load("pokemon-tradera-favorites-v1", []);
+      const seen = new Set(favs.map(f => (f.keyword || "").toLowerCase()));
+      for (const f of p.favorites || [])
+        if (f && f.keyword && !seen.has(f.keyword.toLowerCase()))
+          favs.push(f);
+      localStorage.setItem("pokemon-tradera-favorites-v1",
+        JSON.stringify(favs));
+      const w = setWatches();
+      for (const sw of p.setWatches || [])
+        if (sw && sw.set && !w.some(x => x.set === sw.set &&
+            x.maxSek === sw.maxSek)) w.push(sw);
+      saveSetWatches(w);
+      history.replaceState(null, "", location.pathname + location.search);
+      alert("Bevakning importerad: favoriter + setbevakningar tillagda. Laddar om…");
+      location.reload();
+    } catch {}
+  }
+
+  // 14 Offline: banner + data cachas av service workern (sw.js).
+  const offlineBar = document.createElement("div");
+  offlineBar.className = "offline-bar"; offlineBar.hidden = true;
+  offlineBar.textContent = "📴 Offline — visar senast hämtade data, priser kan vara gamla.";
+  document.body.prepend(offlineBar);
+  const paintOnline = () => { offlineBar.hidden = navigator.onLine; };
+  addEventListener("online", paintOnline);
+  addEventListener("offline", paintOnline);
+  paintOnline();
+
   // --- 1: prislarm-tillstånd -----------------------------------------
   const alarmBtn = document.getElementById("alarmBtn");
   if (alarmBtn) {

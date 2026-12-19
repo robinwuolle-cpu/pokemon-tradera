@@ -669,7 +669,7 @@
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickLine}
           ${priceTrendLine(c)}
-          ${cmLine}${pcLine}${sellerLine}
+          ${cmLine}${pcLine}${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
           <label class="condition-picker">Skick:

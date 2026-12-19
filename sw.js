@@ -2,7 +2,7 @@
 // alltid färskt från nätet — cacha aldrig priser/bud.
 // OBS: riktig push med stängd app kräver en push-server; den här
 // workern visar notiser som sidan själv triggar medan den är öppen.
-const CACHE = "pokemon-tradera-v72";
+const CACHE = "pokemon-tradera-v73";
 const SHELL = ["index.html", "vinted.html", "mix.html", "assets/style.css",
   "assets/app.js", "assets/vinted.js", "assets/firebase-config.js", "assets/auth-chat.js", "assets/scroll-arrows.js", "assets/menu-panel.js", "assets/stale-refresh.js", "assets/proxy-config.js", "assets/realtime-bids.js", "assets/pricecharting.js", "assets/pokemon-search.js", "assets/upgrades10.js", "assets/icon.svg?v=20261217pokeball2",
   "assets/icon-maskable.svg?v=20261217pokeball2", "assets/favicon.svg?v=20261217pokeball2",
@@ -20,10 +20,19 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin
-      || url.pathname.includes("/data/"))
-    return; // data + andra sajter (Tradera/Vinted, inkl. deras
+  if (e.request.method !== "GET" || url.origin !== self.location.origin)
+    return; // andra sajter (Tradera/Vinted, inkl. deras
             // cookies/sessioner) går alltid direkt mot nätet
+  if (url.pathname.includes("/data/")) {
+    // Offline (punkt 14): nätet först, senast hämtade data som
+    // reserv så listan fungerar utan uppkoppling.
+    e.respondWith(fetch(e.request).then(res => {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      return res;
+    }).catch(() => caches.match(e.request, {ignoreSearch: true})));
+    return;
+  }
   e.respondWith(fetch(e.request).then(res => {
     const copy = res.clone();
     caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});

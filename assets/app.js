@@ -1530,7 +1530,7 @@ function render(keepKey){
         ${priceTrendLine(c)}
         ${cmLine}
         ${pcLine}
-        ${sellerLine}
+        ${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
         ${shipLine}
         ${condLine}
         ${condSelect}
