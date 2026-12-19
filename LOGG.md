@@ -524,3 +524,7 @@
 - Symboler läses också: 1st edition-stämpel (följer med i sökningen som variant), PROMO/promo-kod och setkod vid numret (t.ex. CRI EN = Chaos Rising) som skiljer kort med samma nummer åt; hittade symboler visas i skanningsvyn.
 - Matrix-vyn är nu blå Pokémon-tema i stället för grön: Pikachu/Charizard i kodstil (ASCII + namn i kodregnet, ⚡).
 - Testat med riktig OCR på Robins foto: Cobalion ex 64/86. SW v82.
+
+## 2026-12-19 – Muse: Pokémon-silhuetter i skanningsbakgrunden
+- Robins önskemål: koden bakom fotot i Matrix-skanningen ska vara Pokémon-silhuetter i blå kodstil. Stora Pikachu- (vänster), Charizard- (höger) och Bulbasaur-silhuetter (nederst) bakom fotoramen, fyllda med blå kodtext (01⚡</>, PIKA·025) och glödande kontur; kodregnet dämpat så silhuetterna syns, fotoramen något smalare så öron/vingar/lök sticker fram runt fotot.
+- Cache-bust `?v=20261219silhuetter`, SW v83. Skärmbild kontrollerad i mobilvy 390×780 med Robins Cobalion-foto.

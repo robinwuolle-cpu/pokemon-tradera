@@ -209,21 +209,24 @@
   #matrixScan{position:fixed;inset:0;z-index:9999;background:#01030a;color:#b6e3ff;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
   #matrixScan[hidden]{display:none}
-  #matrixRain{position:absolute;inset:0;width:100%;height:100%;opacity:.5}
+  #matrixRain{position:absolute;inset:0;width:100%;height:100%;opacity:.32}
+  #matrixScan .ms-silhouettes{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.9;filter:drop-shadow(0 0 18px rgba(0,170,255,.55))}
+  #matrixScan .ms-sil{fill:url(#msCode);stroke:#4dc3ff;stroke-width:2.2;stroke-linejoin:round}
+  #matrixScan .ms-sil-name{fill:rgba(125,212,255,.75);font:700 17px ui-monospace,monospace;letter-spacing:5px}
   #matrixScan .ms-vignette{position:absolute;inset:0;pointer-events:none;
     background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.82) 100%),
     repeating-linear-gradient(0deg,rgba(0,190,255,.035) 0 1px,transparent 1px 4px)}
-  #matrixScan .ms-inner{position:relative;height:100%;display:flex;flex-direction:column;
+  #matrixScan .ms-inner{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;
     align-items:center;padding:max(18px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));
     box-sizing:border-box;overflow-y:auto}
   #matrixScan .ms-head{width:min(680px,100%);display:flex;justify-content:space-between;align-items:center;
     letter-spacing:.22em;font-size:12px;color:#4dc3ff;text-shadow:0 0 12px #00aaff}
   #matrixScan .ms-close{background:rgba(0,20,55,.7);color:#b6e3ff;border:1px solid #00aaff;
     border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;box-shadow:0 0 16px rgba(0,170,255,.35)}
-  #matrixScan .ms-frame{position:relative;margin:auto;width:min(430px,92vw);max-height:62vh;
+  #matrixScan .ms-frame{position:relative;z-index:2;margin:auto;width:min(380px,80vw);max-height:54vh;
     border:1px solid rgba(0,190,255,.65);box-shadow:0 0 0 1px rgba(0,190,255,.15),0 0 42px rgba(0,170,255,.45),
     inset 0 0 32px rgba(0,170,255,.18);background:rgba(0,10,30,.55);overflow:hidden}
-  #matrixScan .ms-frame img{display:block;width:100%;max-height:62vh;object-fit:contain;
+  #matrixScan .ms-frame img{display:block;width:100%;max-height:54vh;object-fit:contain;
     filter:saturate(1.08) contrast(1.05)}
   #matrixScan .ms-corner{position:absolute;width:34px;height:34px;border-color:#7dd4ff;border-style:solid;z-index:3}
   #matrixScan .ms-c1{top:6px;left:6px;border-width:3px 0 0 3px}
@@ -326,9 +329,24 @@
     overlay.hidden = true; document.body.style.overflow = "";
   }
   function shell(url, inner) {
-    overlay.innerHTML = `<canvas id="matrixRain"></canvas><div class="ms-vignette"></div>
-      <pre class="ms-poke ms-pika" aria-hidden="true">${PIKA}</pre>
-      <pre class="ms-poke ms-zard" aria-hidden="true">${ZARD}</pre>
+    overlay.innerHTML = `<canvas id="matrixRain"></canvas>
+      <svg class="ms-silhouettes" viewBox="0 0 500 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><pattern id="msCode" width="40" height="18" patternUnits="userSpaceOnUse">
+          <rect width="40" height="18" fill="rgba(0,90,200,.38)"/>
+          <text x="1" y="8" fill="rgba(160,225,255,.95)" font-family="monospace" font-size="7">01⚡&lt;/&gt;</text>
+          <text x="4" y="16" fill="rgba(125,212,255,.8)" font-family="monospace" font-size="6">PIKA·025</text>
+        </pattern></defs>
+        <g transform="translate(-62,105) scale(1.35)">
+          <path class="ms-sil" d="M28 8 L58 54 Q72 40 90 44 L108 6 L114 52 Q136 64 132 90 L168 68 L152 96 L182 88 L156 116 L184 120 L138 140 Q132 168 104 174 L100 194 L80 194 L76 176 Q48 170 40 142 L20 168 L12 150 L36 118 Q24 92 40 70 Z"/>
+          <text class="ms-sil-name" x="38" y="212">PIKACHU</text></g>
+        <g transform="translate(312,80) scale(1.25)">
+          <path class="ms-sil" d="M42 38 L70 24 L82 42 L96 28 L100 56 Q142 12 188 24 L160 60 L192 58 L154 88 L180 96 L134 112 Q142 146 118 166 L126 194 L104 194 L96 168 Q68 160 60 130 L30 158 L46 116 Q28 94 48 72 L28 54 L52 58 Z"/>
+          <path class="ms-sil" d="M18 158 Q2 178 18 196 Q38 184 34 162 Q28 176 18 158Z"/>
+          <text class="ms-sil-name" x="34" y="216">CHARIZARD</text></g>
+        <g transform="translate(138,635) scale(1.25)" opacity=".82">
+          <path class="ms-sil" d="M55 72 L40 38 L74 58 Q80 24 105 16 Q130 24 136 58 L170 38 L155 72 Q182 86 184 118 Q184 146 162 152 L166 182 L142 182 L134 158 L76 158 L68 182 L44 182 L48 150 Q26 140 28 112 Q30 84 55 72Z"/>
+          <text class="ms-sil-name" x="28" y="204">BULBASAUR</text></g>
+      </svg><div class="ms-vignette"></div>
       <div class="ms-inner">
         <div class="ms-head"><span>POKÉSCAN // MATRIX</span>
           <button type="button" class="ms-close" aria-label="Stäng skanningen">✕ STÄNG</button></div>
