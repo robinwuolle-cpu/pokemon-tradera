@@ -1,5 +1,11 @@
 :root{color-scheme:dark;--bg:#14161c;--card:#1e212b;--line:#30364a;--txt:#eef0f6;--dim:#9aa3b8;--good:#3ddc84;--bad:#ff7a7a;--gold:#ffcb05}
 *{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--txt)}
+/* Ingen sidzoom (Robin 2026-12-19): nyp/dubbeltryck zoomar aldrig
+   själva sidan — bara bildvisningen (.photo-gallery-stage med
+   touch-action:none nedan) har egen zoom. pan-x/pan-y behåller
+   scroll åt båda hållen men tar bort pinch-zoom och
+   dubbeltryckszoom i webbläsaren. */
+html,body{touch-action:pan-x pan-y}
 header{padding:20px;max-width:1200px;margin:auto}h1{margin:0 0 14px;font-size:26px}
 .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .controls input[type=search],.controls select{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
@@ -435,9 +441,11 @@ main{gap:18px;padding-bottom:32px}
 .card-title-top a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15.5px;line-height:1.25}
 .imgcredit-overlay{position:absolute;left:8px;bottom:8px;z-index:2;padding:4px 9px;border-radius:99px;background:rgba(16,18,24,.72);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:12px;line-height:1.35;backdrop-filter:blur(3px)}
 .imgcredit-overlay a{color:#8ab8ff}
-.seller-overlay{position:absolute;left:8px;bottom:40px;z-index:2;max-width:calc(100% - 16px);padding:4px 9px;border-radius:99px;background:rgba(16,18,24,.72);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(3px)}
-.seller-overlay button{color:#8ab8ff;font-weight:600}
-.seller-overlay a{color:#8ab8ff}
+/* Säljarens namn + antal annonser under raden ograderat/tid/Följer
+   (Robin 2026-12-19 19:00), centrerad likt primärraden. */
+.seller-row{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seller-row button{color:#8ab8ff;font-weight:600}
+.seller-row a{color:#8ab8ff}
 .card-more-btn{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);color:var(--txt);font:inherit;font-weight:600;cursor:pointer}
 .card-more-btn:hover{border-color:var(--gold)}
 .card-details{display:flex;flex-direction:column;gap:8px}

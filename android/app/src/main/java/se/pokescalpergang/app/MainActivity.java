@@ -83,6 +83,12 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // Ingen sidzoom i appen (Robin 2026-12-19): WebViewens egen
+        // nypzoom av — bildvisningens zoom är sidans egen JS och
+        // påverkas inte.
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
         // Ta bort WebView-markören ("; wv") — Google avvisar annars
         // inloggning med disallowed_useragent.
         String ua = s.getUserAgentString();

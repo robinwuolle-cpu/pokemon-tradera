@@ -14,6 +14,20 @@
   const saveOwned = list => { try {
     localStorage.setItem(OWNED_KEY, JSON.stringify(list)); } catch {} };
 
+  // --- Ingen sidzoom (Robin 2026-12-19) ------------------------------
+  // Sidorna ska inte gå att zooma in/ut på — zoom finns bara i
+  // bildvisningen (galleriets egen nyp/dubbeltryck nedan).
+  // Viewport-meta (maximum-scale/user-scalable) + touch-action i
+  // style.css räcker för Android/Chrome och hemskärmsappen, men
+  // iOS Safari ignorerar user-scalable i vanlig flik och zoomar
+  // ändå på nyp. Där stoppas gesten här — utom när bildvisningen
+  // är öppen, så galleriets egen zoom aldrig störs.
+  for (const type of ["gesturestart", "gesturechange", "gestureend"])
+    document.addEventListener(type, e => {
+      if (document.body.classList.contains("photo-gallery-open")) return;
+      e.preventDefault();
+    }, {passive: false});
+
   // --- 4: skickfoto som popup-galleri (bläddra/svep) ----------------
   // Tradera-thumbnailen är liten/suddig i popupen: samma bild finns i
   // images-format (img.tradera.net/images/... — Traderas riktiga
