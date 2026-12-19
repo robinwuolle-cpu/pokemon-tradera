@@ -625,6 +625,8 @@
         (cm.candidates===1||cm.productMatch==="verified-id"||
          cm.productMatch==="manual")&&c.kind==="graded"&&!c.suspect);
       const pcLine=window.pcPriceLine?window.pcPriceLine(c,pcShow):"";
+      // Sålda-snitt (Tradera-arkivet) likt Cardmarket/PriceCharting.
+      const soldLine=window.SoldArchive?.avgLine?window.SoldArchive.avgLine(c,show):"";
       const blend=show&&window.pcBlendedSek?window.pcBlendedSek(c):null;
       const sellerUrl=sellerCardsUrl(c);
       const sellerLine=c.seller
@@ -669,7 +671,7 @@
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickLine}
           ${priceTrendLine(c)}
-          ${cmLine}${pcLine}${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
+          ${cmLine}${pcLine}${soldLine}${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
           <label class="condition-picker">Skick:

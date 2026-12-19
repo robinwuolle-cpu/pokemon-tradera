@@ -1501,6 +1501,10 @@ function render(keepKey){
        cm.productMatch === "manual") &&
       c.kind === "graded" && !c.suspect);
     const pcLine = window.pcPriceLine ? window.pcPriceLine(c, pcShow) : "";
+    // Sålda-snitt likt Cardmarket/PriceCharting-raderna (Robin
+    // 2026-12-19), bara verifierade slutpriser ur sålda-arkivet.
+    const soldLine = window.SoldArchive?.avgLine
+      ? window.SoldArchive.avgLine(c, showPrice) : "";
     const blend = showPrice && window.pcBlendedSek
       ? window.pcBlendedSek(c) : null;
     // Frakt alltid synlig; okänd visas ärligt, aldrig gissad.
@@ -1632,6 +1636,7 @@ function render(keepKey){
         ${priceTrendLine(c)}
         ${cmLine}
         ${pcLine}
+        ${soldLine}
         ${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
         ${shipLine}
         ${condLine}

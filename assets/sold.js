@@ -17,6 +17,8 @@
   let index = null;
   const byId = new Map();
   const loadedMonths = new Set();
+  let statsCache = null; // idProduct -> stats, byggs ur laddade månader
+  let lineLoading = null;
   const get = url => fetch(url, {cache:"no-store"})
     .then(r => { if (!r.ok) throw new Error(url); return r.json(); });
   async function loadIndex(){
@@ -39,6 +41,8 @@
         kind: r.kind || "uncertain"});
     }
     loadedMonths.add(m.month);
+    statsCache = null;
+    fillAvgPlaceholders();
   }
   async function ensureNewest(){
     await loadIndex();
@@ -138,8 +142,71 @@
       html += `<div class="small">Visar 20 senaste av ${rows.length} sålda för kortet.</div>`;
     return html + `</div>`;
   }
+  // Sålda-snitt på annonskortet, likt Cardmarket/PriceCharting-
+  // raderna (Robin 2026-12-19): "Sålda på Tradera: snitt X kr
+  // (N sålda) · median · senaste · prisnivå". Bara exakt matchat
+  // ograderat utan variantpåstående (reverse/1st/shadowless är
+  // annan prisnivå än arkivets verifierade basposter), bara
+  // verifierade slutpriser i snittet. Saknas sålda för kortet
+  // visas ingen rad alls i stället för brus. Arkivet (senaste
+  // månaden) laddas asynkront en gång och fyller platshållare,
+  // så listan aldrig ritas om eller hoppar i scroll.
+  const VARIANT_RE = /reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped/i;
+  function statsByProduct(){
+    if (statsCache) return statsCache;
+    const groups = new Map();
+    for (const r of records()) {
+      const id = (r.cardmarket || {}).idProduct;
+      if (!Number.isInteger(id) || !isVerified(r)) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(r);
+    }
+    statsCache = new Map();
+    for (const [id, rows] of groups) {
+      rows.sort((a,b) => String(b.endDate||"")
+        .localeCompare(String(a.endDate||"")));
+      const st = stats(rows);
+      if (st) statsCache.set(id, st);
+    }
+    return statsCache;
+  }
+  function avgLineHtml(idProduct){
+    const st = statsByProduct().get(idProduct);
+    if (!st) return "";
+    if (st.count === 1)
+      return `Sålda på Tradera: <strong>${kr(st.latest)}</strong> ` +
+        `(1 såld ${dateStr(st.latestDate)})`;
+    return `Sålda på Tradera: snitt <strong>${kr(st.avg)}</strong> ` +
+      `(${st.count} sålda) · median ${kr(st.median)} · ` +
+      `senaste ${kr(st.latest)} (${dateStr(st.latestDate)}) · ` +
+      `prisnivå ${kr(st.min)}–${kr(st.max)}`;
+  }
+  function fillAvgPlaceholders(){
+    if (typeof document === "undefined") return;
+    document.querySelectorAll("[data-sold-avg]").forEach(el => {
+      const html = avgLineHtml(Number(el.dataset.soldAvg));
+      if (html) el.innerHTML = html; else el.remove();
+    });
+  }
+  function avgLine(c, show){
+    const cm = c && c.cardmarket;
+    if (!show || !cm || c.kind !== "ungraded" || c.suspect ||
+        cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
+        !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
+          cm.productMatch === "manual") ||
+        VARIANT_RE.test(c.title || ""))
+      return "";
+    if (loadedMonths.size) {
+      const html = avgLineHtml(cm.idProduct);
+      return html ? `<div class="small">${html}</div>` : "";
+    }
+    if (!lineLoading)
+      lineLoading = ensureNewest().catch(() => null)
+        .finally(() => { lineLoading = null; fillAvgPlaceholders(); });
+    return `<div class="small" data-sold-avg="${cm.idProduct}"></div>`;
+  }
   window.SoldArchive = {loadIndex, ensureNewest, loadOlder, hasOlder,
-    records, rowsFor, stats, tableHtml, isVerified, flagOf,
+    records, rowsFor, stats, tableHtml, isVerified, flagOf, avgLine,
     get index(){ return index; },
     get loadedMonths(){ return loadedMonths; }};
 })();
