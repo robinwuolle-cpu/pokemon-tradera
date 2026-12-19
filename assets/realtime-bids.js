@@ -49,9 +49,14 @@
     schedule(400);
   }, {rootMargin: "200px 0px"});
 
+  var observed = new Set();
   function observeAll() {
-    grid.querySelectorAll("article.card[data-key]").forEach(function (a) {
-      if (!a.dataset.liveObserved) { a.dataset.liveObserved = "1"; io.observe(a); }
+    var current = new Set(grid.querySelectorAll("article.card[data-key]"));
+    observed.forEach(function (a) {
+      if (!current.has(a)) { io.unobserve(a); observed.delete(a); }
+    });
+    current.forEach(function (a) {
+      if (!observed.has(a)) { observed.add(a); io.observe(a); }
     });
   }
   new MutationObserver(observeAll).observe(grid, {childList: true});

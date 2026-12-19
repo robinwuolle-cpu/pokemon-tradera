@@ -501,7 +501,7 @@ function loadGis() {
     s.src = "https://accounts.google.com/gsi/client";
     s.async = true;
     s.onload = resolve;
-    s.onerror = () => reject(new Error("Google Identity Services laddades inte"));
+    s.onerror = () => { gisReady = null; reject(new Error("Google Identity Services laddades inte")); };
     document.head.appendChild(s);
   });
   return gisReady;
@@ -519,7 +519,7 @@ async function signInWithGis(clientId) {
     // One Tap-prompten; om den inte visas (t.ex. avfärdad förut)
     // faller vi tillbaka på popup nedan.
     window.google.accounts.id.prompt(n => {
-      if (n.isNotDisplayed() || n.isSkippedMoment())
+      if (n.isNotDisplayed() || n.isSkippedMoment() || n.isDismissedMoment())
         reject(new Error("gis-not-displayed"));
     });
   });

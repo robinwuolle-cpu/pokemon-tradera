@@ -5,7 +5,7 @@ const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:
 // badge + filter, och aldrig värde/maxbud (Robin 2026-12-19).
 const catOf = c => window.PokeCategory?.categoryOf(c) || c.kind;
 const isNonSingle = c => !!window.PokeCategory?.isNonSingle(c);
-const kindLabel = c => window.PokeCategory?.label(c) || KIND[c.kind] || c.kind;
+const kindLabel = c => window.PokeCategory?.label(c) || KIND[c.kind] || "Ograderat";
 const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", "name+number":"namn+nummer", name:"namn", manual:"manuellt av dig"};
 let cards = [];
 const expandedCards = new Set(); // Visa mer per kort, behålls vid omritning
@@ -211,7 +211,9 @@ function cardKey(c){
 // Inloggning i Tradera-appen delas aldrig med webben; logga in på
 // tradera.com i Safari/in-app-vyn med "håll mig inloggad".
 function listingUrl(c){
-  return String(c.url || "").replace(/^http:\/\/(www\.)?tradera\.com\//, "https://www.tradera.com/");
+  const u = String(c.url || "").replace(/^http:\/\/(www\.)?tradera\.com\//, "https://www.tradera.com/");
+  // Bara http(s): javascript:-URL ur synk/import får aldrig bli länk.
+  return /^https?:\/\//i.test(u) ? u : "#";
 }
 // Vinted-säljarens garderob filtrerad på Pokémon (Robin: man ska
 // kunna se alla säljarens Pokémonkort via länken). Bara verifierad
@@ -417,9 +419,15 @@ function checkFavoriteNotifications(){
     if (!seen || !favorites.length) continue;
     const hits = fresh.filter(c => isFavorite(c) && !isEndedCard(c));
     if (!hits.length) continue;
-    for (const c of hits)
-      notifyOnce("fav:" + source + ":" + rawCardKey(c),
-        "★ Ny favoritannons på " + SOURCE_LABEL[source], c.title, listingUrl(c));
+    const box = $("favNotice");
+    box.hidden = false;
+    box.innerHTML = `★ <strong>${hits.length} ny${hits.length > 1 ? "a" : ""} favoritannons${hits.length > 1 ? "er" : ""}${MIX ? " på " + SOURCE_LABEL[source] : ""}:</strong> ` +
+      hits.map(c => `<a href="${esc(listingUrl(c))}">${esc(c.title)}</a>`).join(" · ") +
+      ` <button type="button" id="favNoticeClose">Stäng</button>`;
+    $("favNoticeClose").addEventListener("click", () => { box.hidden = true; });
+    if (window.Notification && Notification.permission === "granted")
+      new Notification("Ny favoritannons på " + SOURCE_LABEL[source],
+        {body: hits.map(c => c.title).join("\n")});
   }
   return freshGroups;
 }
@@ -648,19 +656,7 @@ async function syncDialog(){
 const NOTIFIED_KEY = "pokemon-tradera-notified-v1";
 let notified = {};
 try { notified = JSON.parse(localStorage.getItem(NOTIFIED_KEY)) || {}; } catch {}
-function notificationListingUrl(value){
-  try {
-    const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port) return "";
-    const tradera = ["tradera.com", "www.tradera.com"].includes(url.hostname) && /^\/item\//.test(url.pathname);
-    const vinted = ["vinted.se", "www.vinted.se"].includes(url.hostname) && /^\/items\//.test(url.pathname);
-    if (!tradera && !vinted) return "";
-    url.protocol = "https:";
-    return url.href;
-  } catch { return ""; }
-}
 function notifyOnce(key, title, body, url){
-  url = notificationListingUrl(url);
   // notified[key]: tal = gammalt format (visad+skickad), objekt =
   // {page:ts} visad i sidan, {page:ts, phone:ts} även mobilnotis.
   // Saknas notistillstånd bränns inte nyckeln: ges tillstånd inom
@@ -668,21 +664,18 @@ function notifyOnce(key, title, body, url){
   const prev = notified[key];
   if (typeof prev === "number" || (prev && prev.phone)) return;
   const entry = (prev && typeof prev === "object") ? prev : {};
-  if (!entry.page) { showNotice(title, body, url); entry.page = Date.now(); }
-  if (url && window.Notification && Notification.permission === "granted") {
+  if (!entry.page) { showNotice(title, body); entry.page = Date.now(); }
+  if (window.Notification && Notification.permission === "granted") {
     entry.phone = Date.now();
     const opts = {body, tag:key, renotify:true,
       icon:"assets/icon-192.png?v=20261217pokeball2",
       badge:"assets/icon-192.png?v=20261217pokeball2",
-      data:{url}};
-    if (window.__psgNotify) window.__psgNotify(title, body, url);
+      data:{url: url || "index.html"}};
+    if (window.__psgNotify) window.__psgNotify(title, body, url || "index.html");
     else if (navigator.serviceWorker && navigator.serviceWorker.ready)
       navigator.serviceWorker.ready.then(reg =>
         reg.showNotification(title, opts)).catch(() => {});
-    else try {
-      const note = new Notification(title, opts);
-      note.onclick = () => { note.close(); window.location.assign(url); };
-    } catch {}
+    else try { new Notification(title, opts); } catch {}
   }
   notified[key] = entry;
   const keys = Object.keys(notified);
@@ -690,12 +683,11 @@ function notifyOnce(key, title, body, url){
     delete notified[k];
   try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified)); } catch {}
 }
-function showNotice(title, body, url){
+function showNotice(title, body){
   const box = $("favNotice");
   box.hidden = false;
   const row = document.createElement("div");
-  row.innerHTML = `<strong>${esc(title)}</strong> ${esc(body)}` +
-    (url ? ` · <a href="${esc(url)}">Öppna annons</a>` : "");
+  row.innerHTML = `<strong>${esc(title)}</strong> ${esc(body)}`;
   box.prepend(row);
   if (!$("favNoticeClose")) {
     const btn = document.createElement("button");
@@ -824,7 +816,7 @@ function priceTrendLine(c){ const cm=c.cardmarket;
   if(!verifiedComparison(c)||!cm||!(cm.trendEur>0)||!(cm.avg30Eur>0))return "";
   const pct=Math.round((cm.trendEur/cm.avg30Eur-1)*100);
   const arrow=pct>2?"↗":pct<-2?"↘":"→";
-  return `<div class="small trend-line">${arrow} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; }
+  return `<div class="small trend-line">${arrow} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${esc(cm.trendEur)} € mot ${esc(cm.avg30Eur)} €)</div>`; }
 // 4+7 knappar under kortet; fotjämförelsen hanteras av upgrades10.js.
 // Skarp Tradera-bild: små format (thumbs/minithumb/preview) är
 // samma foto suddigt — byt till images-formatet. Arkivposter i
@@ -887,7 +879,7 @@ function upgradeActions(c){ const cm=c.cardmarket, own=isOwned(c);
   // direkt vid annonsbilden bläddrar bilderna, tryck på bilden
   // öppnar popupen med zoom (upgrades10.js).
   return `<div class="marks upgrade-actions">`+
-    `<button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button></div>`; }
+    `<button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${esc(cm?.idProduct||"")}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button></div>`; }
 // Pilar höger/vänster direkt vid annonsbilden (Robin 2026-12-19):
 // bläddra bara säljarbilderna, ingen kortbild (Robin 2026-12-19:
 // "Ta bort kortbild"). Räknare visar var man är; tryck på bilden
@@ -1556,10 +1548,10 @@ function render(keepKey){
     const reason = cm && cm.method ? ` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}` : "";
     const cmLine = cm && !isNonSingle(c) ? `<div class="small">Cardmarket: ${esc(cm.name)}` +
       (cm.setName?` · ${esc(cm.setName)}`:"") + reason +
-      ((showPrice||c.priceUncertain) && cm.trendEur!=null?` · trend ${cm.trendEur} €`:"") +
-      ((showPrice||c.priceUncertain) && cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"") +
+      ((showPrice||c.priceUncertain) && cm.trendEur!=null?` · trend ${esc(cm.trendEur)} €`:"") +
+      ((showPrice||c.priceUncertain) && cm.avg30Eur!=null?` · 30d ${esc(cm.avg30Eur)} €`:"") +
       (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxbud`:"") +
-      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"") +
+      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${esc(cm.candidates)} varianter) — inget jämförelsepris`:"") +
       (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
       (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +
       `</div>` : "";
@@ -1981,7 +1973,7 @@ async function loadData(){
     eurSek = Number(d.eurSek) || eurSek;
     if (source === "tradera") {
       finalPrices = d.finalPrices || {};
-      fresh.push(...(d.cards || []).map(c => ({...c, source:"tradera"})));
+      fresh.push(...(Array.isArray(d.cards) ? d.cards.filter(c => c && typeof c.title === "string") : []).map(c => ({...c, source:"tradera"})));
     } else {
       fresh.push(...(Array.isArray(d.cards) ? d.cards.filter(validVinted) : [])
         .map(normalizeVinted));
@@ -2119,6 +2111,8 @@ window.addEventListener("focus", () => {
   if (location.hash.startsWith("#sync=")) {
     const code = decodeURIComponent(location.hash.slice(6));
     history.replaceState(null, "", location.pathname + location.search);
+    if (code.length > 2000000) throw new Error("synkkoden är för stor");
+    if (!confirm("Importera märkningar/skick/favoriter från synklänken?")) { loadData(); return; }
     try { await importSyncCode(code);
       showNotice("🔄 Synkat", "Märkningar/skick/favoriter importerade från länken.");
     } catch (e) { showNotice("Synk misslyckades", e.message); }

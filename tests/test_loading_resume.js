@@ -32,8 +32,8 @@ for (const page of ["index.html", "vinted.html", "mix.html"]) {
         /rel="stylesheet"[^>]*media="print" onload="this\.media='all'"/.test(html));
   check(page + " noscript-css kvar",
         html.includes("<noscript><link rel=\"stylesheet\""));
-  check(page + " sw cache-bust notislankar",
-        html.includes("sw.js?v=20261219notislankar"));
+  check(page + " sw cache-bust ladddirekt",
+        html.includes("sw.js?v=20261219felsokning"));
 }
 
 const sw = read("sw.js");

@@ -74,12 +74,19 @@
   // Statusraden skriver "(uppdaterad 2026-12-18 06:44:08)" — plocka
   // ut den så vi vet vilken datageneration som visas.
   function parseShown(t) {
-    var m = /uppdaterad (\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(t || "");
+    // Per källa: Mix kan ha två varningar med olika tider. Samma
+    // tid för båda gav omladdningsloop var 60:e s när ena källan
+    // var gammal och andra färsk.
+    var re = /(Tradera|Vinted)-datan[^()]*\(uppdaterad (\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/g, m, any = false;
+    while ((m = re.exec(t || ""))) {
+      var ms = new Date(m[2] + "T" + m[3]).getTime();
+      if (isFinite(ms) && !shownAt[m[1]]) { shownAt[m[1]] = ms; any = true; }
+    }
+    if (any || SOURCES.length !== 1) return;
+    m = /uppdaterad (\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(t || "");
     if (!m) return;
-    var ms = new Date(m[1] + "T" + m[2]).getTime();
-    if (!isFinite(ms)) return;
-    for (var i = 0; i < SOURCES.length; i++)
-      if (!shownAt[SOURCES[i][0]]) shownAt[SOURCES[i][0]] = ms;
+    var ms2 = new Date(m[1] + "T" + m[2]).getTime();
+    if (isFinite(ms2) && !shownAt[SOURCES[0][0]]) shownAt[SOURCES[0][0]] = ms2;
   }
   function ensureBanner() {
     if (banner) return banner;

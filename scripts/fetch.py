@@ -23,7 +23,10 @@ TZ = ZoneInfo("Europe/Stockholm")
 TRADERA = "https://api.tradera.com/v4"
 CM_BASE = "https://downloads.s3.cardmarket.com/productCatalog"
 
-GRADED_COMPANIES = ["PSA", "CGC", "BGS", "SGC", "TAG", "ACE", "ARS", "PCA", "MNT", "GMA", "RAUK"]
+GRADED_COMPANIES = ["PSA", "CGC", "BGS", "BECKETT", "SGC", "TAG", "ACE", "ARS", "PCA", "MNT", "GMA", "RAUK"]
+# Bolagsnamn ensamt i rubriken = graderat även utan siffra
+# ("PSA Charizard 4/102" fick förut exakt ograderat pris+maxbud).
+GRADE_COMPANY_RE = re.compile(r"\b(" + "|".join(GRADED_COMPANIES) + r")\b", re.I)
 LOT_RE = re.compile(r"\b(lot|samling|bulk|pärm|parm|binder|box|booster|display|etb|"
                     r"\d+\s*(st|kort|cards)|kortpaket|mystery|mix|set\s+komplett|"
                     r"komplett\s+set|alla\s+kort)\b", re.I)
@@ -77,7 +80,7 @@ def classify_category(title):
         if not m.group(2) or int(m.group(2)) >= 2:
             return "bulk"
     # Flera olika kortnummer i rubriken = flera kort = bulk.
-    if len(set(re.findall(r"\b\d{1,3}/\d{1,3}\b", t))) >= 3:
+    if len(set(re.findall(r"\b\d{1,3}/\d{1,3}\b", t))) >= 2:  # par = bulk
         return "bulk"
     if SEALED_RE.search(t):
         return "sealed"
@@ -195,7 +198,13 @@ CM_STANDARD_HOLO = {("30th", n) for n in ("53", "54", "149", "150")}
 
 VARIANT_RE = re.compile(r"\b(1st edition|first edition|1:a upplagan|"
                         r"första upplagan|shadowless|stamped|staff|prerelease|"
-                        r"pre-release|pokeball|masterball|cosmos|galaxy)\b", re.I)
+                        r"pre-release|pokeball|masterball|cosmos|galaxy|"
+                        r"cracked ice|confetti|mirror holo|winner|prize pack|"
+                        r"signed|autograph|error card|miscut)\b", re.I)
+# Uttalat dåligt skick: standardpriset/maxbudet gäller inte rakt av.
+CONDITION_RISK_RE = re.compile(
+    r"\b(damaged|damage|poor condition|skadat|skadad|dåligt skick|"
+    r"daligt skick|played condition|heavy play|hp condition)\b", re.I)
 REPRINT_RE = re.compile(r"\b(classic collection|celebrations|30th)\b", re.I)
 FOREIGN_RE = re.compile(r"\b(japanese|japansk\w*|chinese|kinesisk\w*|"
                         r"korean|koreansk\w*|german|tysk\w*|deutsch|"
@@ -391,6 +400,26 @@ def _classic_reprint(title, db, t, tc):
             "method": "classic-reprint", "setname_matched": True}
 
 
+def _affix_conflict(card_name, title_norm):
+    """True om rubriken säger Mega/EX/VMAX... intill namnet men
+    kortet inte heter så ("Mega Charizard 4/102" är inte Base
+    Charizard — fick förut exakt pris). Samma kontroll som
+    _strict_name_lid, tillämpad på fraktionsvägen."""
+    name_tokens = _star_norm(norm(card_name)).split()
+    tokens = title_norm.split()
+    if not name_tokens:
+        return False
+    for i in range(len(tokens) - len(name_tokens) + 1):
+        if tokens[i:i + len(name_tokens)] != name_tokens:
+            continue
+        before = tokens[i - 1] if i else ""
+        after = (tokens[i + len(name_tokens)]
+                 if i + len(name_tokens) < len(tokens) else "")
+        if before in _NAME_AFFIX or after in _NAME_AFFIX:
+            return True
+    return False
+
+
 def resolve_card(title, db):
     """Identifierar exakt kort ur titeln. Returnerar dict eller None.
 
@@ -424,7 +453,8 @@ def resolve_card(title, db):
             if hits:
                 cand, method, label = hits, "promo", pm.group(1).upper()
                 break
-    cand = [c for c in cand if _name_in_title(c[2], t, tc)]
+    cand = [c for c in cand if _name_in_title(c[2], t, tc)
+            and not _affix_conflict(c[2], t)]
     if not cand:
         # Setnamn i titeln (längsta först) + ev. fristående nummer.
         for s in db["by_name_len"]:
@@ -737,6 +767,10 @@ def match_by_number(title, cm, db):
         return match
     if VARIANT_RE.search(title):
         exact = False  # shadowless/1st edition/stamped har eget pris
+        match["reason"] = "Variant med eget pris — kontrollera"
+    if CONDITION_RISK_RE.search(title):
+        exact = False
+        match["reason"] = "Uttalat dåligt skick — standardpris gäller ej"
     _frac = NUM_RE.search(title)
     if r["method"] == "set+name" and not (
             (REVERSE_RE.search(title) or NON_HOLO_RE.search(title)
@@ -1201,6 +1235,9 @@ def classify(item):
         return "graded", f"Grade {attr_grade.group(1)}"
     if SLAB_RE.search(text):
         return "graded", "Graderad"
+    cm_company = GRADE_COMPANY_RE.search(title)
+    if cm_company:
+        return "graded", cm_company.group(1).upper()
     # Icke-singel (bulk/box/booster/tillbehör): kind=lot för bakåt-
     # kompatibilitet, category skiljer dem åt. Inget värde/maxbud.
     if classify_category(title) in NON_SINGLE_CATEGORIES:
@@ -1216,7 +1253,7 @@ def classify(item):
 def http_json(url, headers=None, body=None, timeout=60):
     data = json.dumps(body).encode() if body is not None else None
     last, buf = None, b""
-    for attempt in range(25):
+    for attempt in range(8):
         hdrs = {
             "User-Agent": "Mozilla/5.0 (pokescalpergang price comparison)",
             "Accept": "application/json",
@@ -1237,10 +1274,9 @@ def http_json(url, headers=None, body=None, timeout=60):
             detail = e.read().decode("utf-8", "replace")[:500]
             err = RuntimeError(f"HTTP {e.code} mot {url}: {detail}")
             err.status = e.code
-            if e.code != 429:
-                raise err from None
-            last = err
-            time_module.sleep(5)
+            # 429 = stopp direkt (samma regel som resten av koden);
+            # att hamra vidare förvärrar bara blockeringen.
+            raise err from None
         except Exception as e:  # tillfälliga nätfel är vanliga mot stora filer
             last = e
             partial = getattr(e, "partial", None)
@@ -1333,12 +1369,17 @@ def fetch_cardmarket():
     """Returnerar (products_by_name, price_by_id, created)."""
     products = http_json(f"{CM_BASE}/productList/products_singles_6.json", timeout=180)
     guide = http_json(f"{CM_BASE}/priceGuide/price_guide_6.json", timeout=180)
-    plist = products.get("products") or products if isinstance(products, list) else []
+    plist = products if isinstance(products, list) else \
+        (products.get("products") or []) if isinstance(products, dict) else []
     if isinstance(products, dict) and not plist:
         plist = next((v for v in products.values() if isinstance(v, list)), [])
-    glist = guide.get("priceGuides") or guide if isinstance(guide, list) else []
+    glist = guide if isinstance(guide, list) else \
+        (guide.get("priceGuides") or []) if isinstance(guide, dict) else []
     if isinstance(guide, dict) and not glist:
         glist = next((v for v in guide.values() if isinstance(v, list)), [])
+    if not plist or not glist:
+        raise RuntimeError("Cardmarket: tom produkt-/prislista — "
+                           "skriver inte över bra data med tom")
     price = {g.get("idProduct"): g for g in glist if isinstance(g, dict)}
     by_name = {}
     for p in plist:
@@ -2043,7 +2084,11 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                     pool.shutdown(wait=False, cancel_futures=True)
                     break
                 continue
-            card["shippingSek"], card["pickupOnly"] = shipping_sek, pickup_only
+            # Saknas frakt i detaljen behålls cachad känd frakt —
+            # annars blev maxbudet EXKLUSIVE FRAKT trots känd frakt.
+            if shipping_sek is not None or card.get("shippingSek") is None:
+                card["shippingSek"] = shipping_sek
+            card["pickupOnly"] = pickup_only
             card["shippingChecked"] = True
             if images:
                 card["sellerImages"] = images
@@ -2204,10 +2249,13 @@ def merge_sold_archive(prev_records, ended_cards, final_prices, now=None):
         key = str(card["id"])
         old = by_id.get(key) or {}
         rec = sold_record(card)
-        # Bevara redan hämtat slutpris om kortet saknar det.
-        for f in ("finalPriceSek", "finalBidCount"):
-            if rec.get(f) is None and old.get(f) is not None:
-                rec[f] = old[f]
+        # Bevara fält den nya posten saknar (bilder/berikning/
+        # lastKnown*) — wholesale-överskrivning tappade dem.
+        for f, v in old.items():
+            if rec.get(f) is None and v is not None:
+                rec[f] = v
+        if rec.get("finalPriceSek") == 0:
+            rec["finalPriceSek"] = None  # 0 är inget slutpris, väntande
         if rec.get("title"):
             rec.pop("finalPriceOnly", None)
         by_id[key] = rec
@@ -2226,6 +2274,8 @@ def merge_sold_archive(prev_records, ended_cards, final_prices, now=None):
         if not rec.get("endDate") and f.get("endDate"):
             rec["endDate"] = f["endDate"]
     for rec in by_id.values():
+        if rec.get("finalPriceSek") == 0:
+            rec["finalPriceSek"] = None
         if rec.get("finalPriceSek") is not None:
             # Sista bud ÄR slutpriset (vinnande bud exkl. frakt).
             # Snapshoten före avslut (currentPriceSek/bidCount från
@@ -2434,10 +2484,12 @@ def previous_sold_records(root=ROOT):
     """Alla arkivposter ur data/sold-YYYY-MM.json (månadsfiler)."""
     records = []
     for path in sorted((root / "data").glob("sold-*.json")):
+        # Korrupt månadsfil får ALDRIG sväljas tyst: write_sold_archive
+        # raderade då månaden permanent. Hellre avbryta körningen.
         try:
             records += json.loads(path.read_text(encoding="utf-8")).get("cards") or []
-        except Exception:
-            continue
+        except Exception as e:
+            raise RuntimeError(f"Sålda-arkivet {path.name} oläsbart: {e}") from e
     return records
 
 
@@ -2447,6 +2499,13 @@ def previous_cards(root=ROOT):
             encoding="utf-8")).get("cards") or []
     except Exception:
         return []
+
+
+def atomic_write_text(path, text):
+    """Skriv via tmp+replace så krasch mitt i inte trunkerar filen."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
 
 
 def write_sold_archive(records, now=None, root=ROOT):
@@ -2465,15 +2524,15 @@ def write_sold_archive(records, now=None, root=ROOT):
     for month in sorted(months, reverse=True):
         cards = months[month]
         with_final = sum(1 for r in cards if r.get("finalPriceSek") is not None)
-        (data_dir / f"sold-{month}.json").write_text(json.dumps(
+        atomic_write_text(data_dir / f"sold-{month}.json", json.dumps(
             {"month": month, "count": len(cards),
              "withFinalPrice": with_final, "cards": cards},
-            ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            ensure_ascii=False, separators=(",", ":")))
         index_months.append({"month": month, "file": f"data/sold-{month}.json",
                              "count": len(cards), "withFinalPrice": with_final})
-    for path in data_dir.glob("sold-*.json"):
-        if path.name[5:-5] not in months:
-            path.unlink()
+    # Radera aldrig månadsfiler här: en månad som saknas i records
+    # kan vara korrupt/oläst, och arkivet ska aldrig försvinna.
+    # Tomma månader städas manuellt om det någonsin behövs.
     total_final = sum(m["withFinalPrice"] for m in index_months)
     minimal = sum(1 for r in records
                   if r.get("finalPriceOnly") or not r.get("title"))
@@ -2481,8 +2540,8 @@ def write_sold_archive(records, now=None, root=ROOT):
              "total": len(records), "visible": len(records) - minimal,
              "minimal": minimal, "withFinalPrice": total_final,
              "pending": len(records) - total_final, "months": index_months}
-    (data_dir / "sold.json").write_text(
-        json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write_text(data_dir / "sold.json",
+                      json.dumps(index, ensure_ascii=False, indent=1))
     return index
 
 
@@ -2614,7 +2673,8 @@ def fetch_final_prices(app_id, app_key):
                 break
     except Exception as e:
         print(f"VARNING: pricing/sold-items misslyckades: {e}", file=sys.stderr)
-        return merge_final_prices(prev, [], now)
+        # Behåll redan hämtade sidor i stället för att tappa dem.
+        return merge_final_prices(prev, sold, now)
     out = merge_final_prices(prev, sold, now)
     print(f"Slutpriser: {len(sold)} sålda hämtade ({pages} sidor), "
           f"{len(out)} i cache.")
@@ -2677,6 +2737,16 @@ def main():
                   f"prisguide {cm_created}")
         except Exception as e:  # sidan ska ändå uppdateras med Tradera-data
             print(f"VARNING: Cardmarket kunde inte hämtas: {e}", file=sys.stderr)
+    if not mock and not items:
+        print("VARNING: 0 annonser från Tradera — behåller befintlig "
+              "data/today.json i stället för tom lista.", file=sys.stderr)
+        return 2
+    if not mock and cm is None and os.environ.get("SKIP_CARDMARKET") != "1":
+        # Utan Cardmarket skulle today.json skrivas om utan priser/
+        # maxbud. Behåll förra datan; nästa körning provar igen.
+        print("VARNING: Cardmarket saknas — behåller befintlig "
+              "data/today.json med priser.", file=sys.stderr)
+        return 2
     rate, rate_src = eur_sek()
     db = load_setdb()
     if db:
@@ -2754,8 +2824,8 @@ def main():
         "cardmarketCreatedAt": cm_created, "count": len(cards), "cards": cards,
         "finalPrices": final_prices,
     }
-    (ROOT / "data/today.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write_text(ROOT / "data/today.json",
+                      json.dumps(out, ensure_ascii=False, indent=1))
     if cm and db:
         index = build_manual_index(cm, db)
         # PriceCharting-priser till söken, hämtade här server-side
@@ -2778,9 +2848,9 @@ def main():
             except Exception as e:  # priserna är ett tillägg
                 print(f"VARNING: PriceCharting kunde inte hämtas: "
                       f"{e}", file=sys.stderr)
-        (ROOT / "data/manual_index.json").write_text(
-            json.dumps(index, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8")
+        atomic_write_text(ROOT / "data/manual_index.json",
+                          json.dumps(index, ensure_ascii=False,
+                                     separators=(",", ":")))
         print(f"Manuellt matchningsindex: {len(index['cards'])} kort.")
     matched = sum(1 for c in cards if c["normalPriceSek"])
     print(f"{len(cards)} auktioner slutar idag, {matched} med Cardmarket-jämförelse.")

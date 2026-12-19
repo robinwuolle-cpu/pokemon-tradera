@@ -106,6 +106,19 @@ service cloud.firestore {
           && request.resource.data.byName is string
           && request.resource.data.byName.size() <= 100
           && ownName(request.resource.data.byName)
+          && (request.resource.data.idProduct == null
+              || request.resource.data.idProduct is number)
+          && (request.resource.data.trendEur == null
+              || request.resource.data.trendEur is number)
+          && (request.resource.data.avg30Eur == null
+              || request.resource.data.avg30Eur is number)
+          && (request.resource.data.trendHoloEur == null
+              || request.resource.data.trendHoloEur is number)
+          && (request.resource.data.avg30HoloEur == null
+              || request.resource.data.avg30HoloEur is number)
+          && (request.resource.data.cardImage == null
+              || (request.resource.data.cardImage is string
+                  && request.resource.data.cardImage.size() <= 500))
           && request.resource.data.approvals == []
           && request.resource.data.ts == request.time;
       }

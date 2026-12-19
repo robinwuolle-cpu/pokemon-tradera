@@ -643,7 +643,9 @@
   }
   function loadIndex() {
     if (!indexPromise) indexPromise = fetch("data/manual_index.json", {cache: "no-store"})
-      .then(r => r.ok ? r.json() : null).then(d => d && d.cards).catch(() => null);
+      .then(r => r.ok ? r.json() : null).then(d => d && d.cards)
+      .then(cards => { if (!cards) indexPromise = null; return cards; })
+      .catch(() => { indexPromise = null; return null; });
     return indexPromise;
   }
   function prep(img, region, threshold) {

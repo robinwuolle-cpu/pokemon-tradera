@@ -39,7 +39,7 @@
     }
     // Flera olika kortnummer i rubriken = flera kort = bulk.
     const fracs = new Set((t.match(/\b\d{1,3}\/\d{1,3}\b/g) || []));
-    if (fracs.size >= 3) return "bulk";
+    if (fracs.size >= 2) return "bulk"; // par = bulk
     if (SEALED_RE.test(t)) return "sealed";
     return "single";
   }
@@ -48,8 +48,11 @@
   // rubriken (äldre data). kind=lot utan kategori = bulk.
   function categoryOf(c) {
     if (!c) return "single";
-    if (c.category) return c.category;
     const derived = categoryOfTitle(c.title);
+    // Härledd icke-singel vinner över serverns "single" så äldre
+    // data (par m.m.) rättas direkt utan att vänta på hämtning.
+    if (derived !== "single") return derived;
+    if (c.category) return c.category;
     if (derived !== "single") return derived;
     return c.kind === "lot" ? "bulk" : c.kind === "sealed" ? "sealed" : "single";
   }

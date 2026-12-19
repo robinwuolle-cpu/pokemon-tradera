@@ -33,12 +33,12 @@ check("authDomain hör till projektet",
 // med den återställda versionen så ingen sitter kvar på null-filen.
 for (const page of ["index.html", "vinted.html", "mix.html"]) {
   const html = read(page);
-  const cfgAt = html.indexOf("assets/firebase-config.js?v=20261219configaterstalld");
+  const cfgAt = html.indexOf("assets/firebase-config.js?v=20261219felsokning");
   const authAt = html.indexOf("assets/auth-chat.js");
   check(page + " laddar återställd config", cfgAt >= 0);
   check(page + " config före auth-chat", cfgAt >= 0 && authAt > cfgAt);
-  check(page + " sw cache-bust notislankar",
-        html.includes("sw.js?v=20261219notislankar"));
+  check(page + " sw cache-bust felsokning",
+        html.includes("sw.js?v=20261219felsokning"));
 }
 check("SW v111", read("sw.js").includes("pokescalpergang-v111"));
 

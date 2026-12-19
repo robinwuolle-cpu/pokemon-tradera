@@ -49,9 +49,9 @@
   const input = form.querySelector("#pokeSearchInput");
   const resultsEl = box.querySelector("#pokeSearchResults");
 
-  let cache = null;   // {today, vinted, index, eurSek}
+  let cache = null, cacheAt = 0;   // {today, vinted, index, eurSek}
   async function loadData() {
-    if (cache) return cache;
+    if (cache && Date.now() - cacheAt < 5 * 60 * 1000) return cache;
     const get = url => fetch(url, {cache: "no-store"})
       .then(r => { if (!r.ok) throw new Error(url + " " + r.status); return r.json(); })
       .catch(() => null);
@@ -61,6 +61,7 @@
       // Sålda-arkivet före render: värdet är snitt CM+PC+sålda.
       window.SoldArchive ? window.SoldArchive.ensureNewest()
         .catch(() => null) : null]);
+    cacheAt = Date.now();
     cache = {today, vinted, index,
       pc: (index && index.pricecharting) || null,
       eurSek: (today && today.eurSek) || (vinted && vinted.eurSek) || 11};
@@ -442,7 +443,7 @@
     }
     return `<li>${thumb ? `<img class="poke-search-thumb" src="${esc(thumb)}"
       alt="" loading="lazy" onerror="this.remove()">` : ""}
-      <span><a href="${esc(c.url)}">${esc(c.title)}</a>
+      <span><a href="${esc(/^https?:\/\//i.test(c.url||"") ? c.url : "#")}">${esc(c.title)}</a>
       <span class="poke-search-meta">${source === "vinted" ? "pris" : "bud"}
       <strong>${kr(price)}</strong>${bids}${end}${ship}${
       c.seller ? (sellerUrl

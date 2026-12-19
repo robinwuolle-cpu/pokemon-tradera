@@ -28,4 +28,9 @@ check("serverfält vinner", C.categoryOf({kind: "lot", category: "box", title: "
 check("icke-singel", C.isNonSingle({title: "Booster box"}) === true);
 check("singel ej icke-singel", C.isNonSingle({title: "Charizard 4/102"}) === false);
 console.log(fails ? fails + " FAIL" : "category OK");
+// Felsökning 2026-12-19: par = bulk, härledd vinner över single.
+const assert2 = require("assert");
+assert2.strictEqual(C.categoryOfTitle("Charizard 4/102 + Blastoise 2/102"), "bulk");
+assert2.strictEqual(C.categoryOf({title:"Charizard 4/102 + Blastoise 2/102", category:"single"}), "bulk");
+console.log("category bugfix OK");
 process.exit(fails ? 1 : 0);

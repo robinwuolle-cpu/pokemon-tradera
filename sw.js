@@ -27,8 +27,10 @@ self.addEventListener("fetch", e => {
     // Offline (punkt 14): nätet först, senast hämtade data som
     // reserv så listan fungerar utan uppkoppling.
     e.respondWith(fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      if (res.ok) {  // cacha aldrig fel; nyckel utan ?t= (växte obegränsat)
+        const copy = res.clone(), key = url.origin + url.pathname;
+        caches.open(CACHE).then(c => c.put(key, copy)).catch(() => {});
+      }
       return res;
     }).catch(() => caches.match(e.request, {ignoreSearch: true})));
     return;
@@ -45,8 +47,10 @@ self.addEventListener("fetch", e => {
     .then(exact => exact || caches.match(e.request, {ignoreSearch: true}))
     .then(cached => {
     const network = fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+      }
       return res;
     });
     if (cached) {
@@ -56,30 +60,13 @@ self.addEventListener("fetch", e => {
     return network;
   }));
 });
-function notificationListingUrl(value){
-  try {
-    const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port) return "";
-    const tradera = ["tradera.com", "www.tradera.com"].includes(url.hostname) && /^\/item\//.test(url.pathname);
-    const vinted = ["vinted.se", "www.vinted.se"].includes(url.hostname) && /^\/items\//.test(url.pathname);
-    if (!tradera && !vinted) return "";
-    url.protocol = "https:";
-    return url.href;
-  } catch { return ""; }
-}
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const data = e.notification.data || {};
-  const url = notificationListingUrl(data.url);
-  // Öppna exakt annons direkt, även om PWA:n redan är öppen.
-  if (url) {
-    e.waitUntil(clients.openWindow(url));
-    return;
-  }
-  // Äldre notiser utan annonslänk får bara öppna appen.
-  const page = ["index.html", "vinted.html", "mix.html"].includes(data.url) ? data.url : "index.html";
+  const url = (e.notification.data && e.notification.data.url) || "index.html";
   e.waitUntil(clients.matchAll({type: "window"}).then(list => {
+    // Annonslänk (Tradera) öppnas direkt; annars fokusera appen.
+    if (/^https?:/.test(url)) return clients.openWindow(url);
     for (const client of list) if ("focus" in client) return client.focus();
-    return clients.openWindow(page);
+    return clients.openWindow(url);
   }));
 });

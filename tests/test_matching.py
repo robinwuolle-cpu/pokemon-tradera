@@ -1101,3 +1101,47 @@ for _title, _cat in [
     _kind, _ = fetch.classify({"title": _title})
     if _cat in fetch.NON_SINGLE_CATEGORIES:
         check(f"icke-singel kind=lot: {_title}", _kind == "lot", _kind)
+
+# --- Felsökning 2026-12-19 -------------------------------------------
+for _title in ["PSA Charizard 4/102", "Beckett Charizard 4/102",
+               "Beckett 9.5 Charizard 4/102"]:
+    check(f"graderat utan/med siffra: {_title}",
+          fetch.classify({"title": _title})[0] == "graded",
+          fetch.classify({"title": _title}))
+check("par = bulk",
+      fetch.classify_category("Charizard 4/102 + Blastoise 2/102") == "bulk")
+check("Mega-affix konflikt",
+      fetch._affix_conflict("Charizard", fetch.norm("Mega Charizard 4/102")))
+check("inget affix på vanligt kort",
+      not fetch._affix_conflict("Charizard", fetch.norm("Charizard 4/102 Base")))
+check("skick-risk upptäcks",
+      bool(fetch.CONDITION_RISK_RE.search("Charizard 4/102 damaged")))
+check("variant cracked ice",
+      bool(fetch.VARIANT_RE.search("Pikachu cracked ice")))
+# Korrupt sålda-månad: läsning kastar, filen raderas aldrig.
+import tempfile as _tf
+from pathlib import Path as _P
+with _tf.TemporaryDirectory() as _td:
+    _root = _P(_td); (_root / "data").mkdir()
+    (_root / "data/sold-2026-11.json").write_text("{korrupt")
+    try:
+        fetch.previous_sold_records(root=_root); _raised = False
+    except RuntimeError:
+        _raised = True
+    check("korrupt sålda-månad kastar", _raised)
+    fetch.write_sold_archive(
+        [{"id": 1, "endDate": "2026-12-01T10:00:00+01:00",
+          "finalPriceSek": 100, "bidCount": 2, "title": "Pikachu"}],
+        root=_root)
+    check("månadsfil raderas aldrig av write",
+          (_root / "data/sold-2026-11.json").exists())
+# Slutpris 0 = väntande, fält bevaras vid merge.
+_merged = fetch.merge_sold_archive(
+    [{"id": 7, "title": "Pikachu 6/12", "sellerImages": ["x"],
+      "finalPriceSek": 0, "bidCount": 3,
+      "endDate": "2026-12-18T10:00:00+01:00"}],
+    [{"id": 7, "title": "Pikachu 6/12", "bidCount": 3,
+      "endDate": "2026-12-18T10:00:00+01:00"}], {})
+check("slutpris 0 väntande + bilder bevarade",
+      _merged and _merged[0].get("finalPriceSek") is None
+      and _merged[0].get("sellerImages") == ["x"], _merged)

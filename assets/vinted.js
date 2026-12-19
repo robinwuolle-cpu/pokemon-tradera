@@ -190,8 +190,13 @@
     if(seen&&favorites.length){
       const hits=fresh.filter(isFavorite);
       if(hits.length){
-        for(const c of hits)
-          notifyOnce("fav:vinted:"+cardKey(c),"★ Ny favoritannons på Vinted",c.title,c.url);
+        const box=$("favNotice"); box.hidden=false;
+        box.innerHTML=`★ <strong>${hits.length} ny${hits.length>1?"a":""} favoritannons${hits.length>1?"er":""} på Vinted:</strong> `+
+          hits.map(c=>`<a href="${esc(c.url)}">${esc(c.title)}</a>`).join(" · ")+
+          ` <button type="button" id="favNoticeClose">Stäng</button>`;
+        $("favNoticeClose").addEventListener("click",()=>{box.hidden=true;});
+        if(window.Notification&&Notification.permission==="granted")
+          new Notification("Ny favoritannons på Vinted",{body:hits.map(c=>c.title).join("\n")});
       }
     }
     return seen?[{source:"vinted",fresh,total:cards.length}]:[];
@@ -209,11 +214,10 @@
   const NEW_DEAL_KEY="pokemon-newdeal-notify-v1";
   const NOTIFIED_KEY="pokemon-tradera-notified-v1";
   const newDealEnabled=()=>{try{return localStorage.getItem(NEW_DEAL_KEY)!=="0";}catch{return true;}};
-  function showNotice(title,body,url){
+  function showNotice(title,body){
     const box=$("favNotice"); box.hidden=false;
     const row=document.createElement("div");
-    row.innerHTML=`<strong>${esc(title)}</strong> ${esc(body)}`+
-      (url?` · <a href="${esc(url)}">Öppna annons</a>`:"");
+    row.innerHTML=`<strong>${esc(title)}</strong> ${esc(body)}`;
     box.prepend(row);
     if(!$("favNoticeClose")){
       const btn=document.createElement("button");
@@ -222,39 +226,24 @@
       box.appendChild(btn);
     }
   }
-  function notificationListingUrl(value){
-    try {
-      const url = new URL(value);
-      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port) return "";
-      const tradera = ["tradera.com", "www.tradera.com"].includes(url.hostname) && /^\/item\//.test(url.pathname);
-      const vinted = ["vinted.se", "www.vinted.se"].includes(url.hostname) && /^\/items\//.test(url.pathname);
-      if (!tradera && !vinted) return "";
-      url.protocol = "https:";
-      return url.href;
-    } catch { return ""; }
-  }
   function notifyOnce(key,title,body,url){
-    url=notificationListingUrl(url);
     // Samma format som app.js: {page:ts} visad i sidan, +phone när
     // mobilnotis skickats. Utan tillstånd bränns inte nyckeln.
     let notified={}; try{notified=JSON.parse(localStorage.getItem(NOTIFIED_KEY))||{};}catch{}
     const prev=notified[key];
     if(typeof prev==="number"||(prev&&prev.phone)) return;
     const entry=(prev&&typeof prev==="object")?prev:{};
-    if(!entry.page){showNotice(title,body,url);entry.page=Date.now();}
-    if(url&&window.Notification&&Notification.permission==="granted"){
+    if(!entry.page){showNotice(title,body);entry.page=Date.now();}
+    if(window.Notification&&Notification.permission==="granted"){
       entry.phone=Date.now();
       const opts={body,tag:key,renotify:true,
         icon:"assets/icon-192.png?v=20261217pokeball2",
         badge:"assets/icon-192.png?v=20261217pokeball2",
-        data:{url}};
-      if(window.__psgNotify)window.__psgNotify(title,body,url);
+        data:{url:url||"vinted.html"}};
+      if(window.__psgNotify)window.__psgNotify(title,body,url||"vinted.html");
       else if(navigator.serviceWorker&&navigator.serviceWorker.ready)
         navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,opts)).catch(()=>{});
-      else try{
-        const note=new Notification(title,opts);
-        note.onclick=()=>{note.close();window.location.assign(url);};
-      }catch{}
+      else try{new Notification(title,opts);}catch{}
     }
     notified[key]=entry;
     const keys=Object.keys(notified);
@@ -337,7 +326,7 @@
   const priceTrendLine=c=>{ const cm=c.cardmarket;
     if(!isMatched(c)||!cm||!(cm.trendEur>0)||!(cm.avg30Eur>0))return "";
     const pct=Math.round((cm.trendEur/cm.avg30Eur-1)*100);
-    return `<div class="small trend-line">${pct>2?"↗":pct<-2?"↘":"→"} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; };
+    return `<div class="small trend-line">${pct>2?"↗":pct<-2?"↘":"→"} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${esc(cm.trendEur)} € mot ${esc(cm.avg30Eur)} €)</div>`; };
   // Bara stora bilder: gridens lilla sellerImage läggs inte till
   // efter sellerImages — samma foto suddigt som extra bild att
   // bläddra till. Bara reserv om ingen stor bild finns.
@@ -360,7 +349,7 @@
     // Jämför skickfoto-knappen borttagen (Robin 2026-12-19): pilar
     // direkt vid annonsbilden bläddrar bilderna, tryck på bilden
     // öppnar popupen med zoom (upgrades10.js).
-    return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button></div>`; };
+    return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${esc(cm?.idProduct||"")}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button></div>`; };
   // Pilar höger/vänster direkt vid annonsbilden (Robin 2026-12-19).
   const gallerySlides=(c,img)=>{
     // Bara säljarbilder, ingen kortbild (Robin 2026-12-19).
@@ -634,11 +623,11 @@
       const reason=cm&&cm.method?` · matchad via ${METHOD[cm.method]||cm.method}${cm.cardNumber?` ${esc(cm.cardNumber)}`:""}`:"";
       const cmLine=cm&&!isNonSingle(c)?`<div class="small">Cardmarket: ${esc(cm.name)}`+
         (cm.setName?` · ${esc(cm.setName)}`:"")+reason+
-        ((show||c.priceUncertain)&&cm.trendEur!=null?` · trend ${cm.trendEur} €`:"")+
-        ((show||c.priceUncertain)&&cm.avg30Eur!=null?` · 30d ${cm.avg30Eur} €`:"")+
+        ((show||c.priceUncertain)&&cm.trendEur!=null?` · trend ${esc(cm.trendEur)} €`:"")+
+        ((show||c.priceUncertain)&&cm.avg30Eur!=null?` · 30d ${esc(cm.avg30Eur)} €`:"")+
         (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxpris`:"")+
         (cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
-          ?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"")+
+          ?` · ⚠️ osäker matchning (${esc(cm.candidates)} varianter) — inget jämförelsepris`:"")+
         (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"")+`</div>`:"";
       // PriceCharting-pris utskrivet likt sökfunktionen (Robin
       // 2026-12-19), bara vid exakt matchning — graderat exakt

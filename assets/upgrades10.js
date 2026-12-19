@@ -461,7 +461,7 @@
         panel.className = "panel collection-panel";
         panel.innerHTML = `<strong>⭐ Delad lista (${list.length} kort)</strong>` +
           `<button type="button" class="toolbtn collection-close">Stäng</button>` +
-          list.map(c => `<div class="small">• <a href="${esc(c.url)}">${esc(c.title)}</a>` +
+          list.map(c => `<div class="small">• <a href="${esc(/^https?:\/\//i.test(c.url||"") ? c.url : "#")}">${esc(c.title)}</a>` +
             ` — ${c.price != null ? Math.round(c.price).toLocaleString("sv-SE") + " kr" : "–"}` +
             `${c.value ? " · värde " + Math.round(c.value).toLocaleString("sv-SE") + " kr" : ""}` +
             ` (${esc(c.source || "")})</div>`).join("");
@@ -631,9 +631,9 @@
     if (!hits.length && !showPanel) return;
     overlay("👀 Prisbevakning set",
       `<div class="small">Bevakar: ${watches.map(w =>
-        esc(w.set) + (w.maxSek ? ` ≤ ${w.maxSek} kr` : "")).join(" · ")}</div>` +
+        esc(w.set) + (w.maxSek ? ` ≤ ${esc(w.maxSek)} kr` : "")).join(" · ")}</div>` +
       (hits.length ? `<ul class="small">` + hits.slice(0, 20).map(({w, c, price}) =>
-        `<li><a href="${esc(c.url)}">${esc(c.title)}</a> — ${Math.round(price)} kr ` +
+        `<li><a href="${esc(/^https?:\/\//i.test(c.url||"") ? c.url : "#")}">${esc(c.title)}</a> — ${Math.round(price)} kr ` +
         `(${esc(c._src)}, bevakning ${esc(w.set)})</li>`).join("") + `</ul>`
         : `<div class="small">Inga träffar under taket just nu.</div>`));
   }
@@ -677,14 +677,16 @@
       const favs = load("pokemon-tradera-favorites-v1", []);
       const seen = new Set(favs.map(f => (f.keyword || "").toLowerCase()));
       for (const f of p.favorites || [])
-        if (f && f.keyword && !seen.has(f.keyword.toLowerCase()))
-          favs.push(f);
+        if (f && typeof f.keyword === "string" && !seen.has(f.keyword.toLowerCase()))
+          favs.push({keyword: f.keyword.slice(0, 80)});
       localStorage.setItem("pokemon-tradera-favorites-v1",
         JSON.stringify(favs));
       const w = setWatches();
       for (const sw of p.setWatches || [])
-        if (sw && sw.set && !w.some(x => x.set === sw.set &&
-            x.maxSek === sw.maxSek)) w.push(sw);
+        if (sw && typeof sw.set === "string" && !w.some(x => x.set === sw.set))
+          w.push({set: sw.set.slice(0, 80),
+                  maxSek: Number(sw.maxSek) > 0 ? Number(sw.maxSek) : null,
+                  addedAt: Date.now()});
       saveSetWatches(w);
       history.replaceState(null, "", location.pathname + location.search);
       alert("Bevakning importerad: favoriter + setbevakningar tillagda. Laddar om…");

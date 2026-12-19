@@ -137,13 +137,25 @@
     unsub = onSnapshot(
       query(collection(ctx.db, "matchCorrections"), limit(1000)),
       snap => {
-        const list = snap.docs.map(d => d.data());
+        // Sanera vid läsning: en rättning skriven direkt mot
+        // Firestore (kringgår publish) får aldrig bära payload
+        // i prisfält/bild som sedan renderas hos alla.
+        const num = v => (typeof v === "number" && isFinite(v)) ? v : null;
+        const list = snap.docs.map(d => d.data()).map(c => ({
+          ...c,
+          idProduct: num(c.idProduct), trendEur: num(c.trendEur),
+          avg30Eur: num(c.avg30Eur), trendHoloEur: num(c.trendHoloEur),
+          avg30HoloEur: num(c.avg30HoloEur),
+          cardImage: /^https?:\/\//i.test(c.cardImage || "") ? c.cardImage : null,
+          approvals: Array.isArray(c.approvals) ? c.approvals.filter(x => typeof x === "string") : [],
+        }));
         byKey = {};
         for (const c of list) byKey[docId(c.source, c.itemId)] = c;
         points = pointsByUid(list);
         const sig = list.map(c =>
           docId(c.source, c.itemId) + ":" + c.label + ":" +
-          approvalsOf(c).length).sort().join("|");
+          approvalsOf(c).length + ":" + c.trendEur + ":" + c.name)
+          .sort().join("|");
         if (sig !== lastSig) {
           lastSig = sig;
           document.dispatchEvent(new CustomEvent("poketradera-corrections"));
