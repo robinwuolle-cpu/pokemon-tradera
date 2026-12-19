@@ -321,8 +321,18 @@
   // efter sellerImages — samma foto suddigt som extra bild att
   // bläddra till. Bara reserv om ingen stor bild finns.
   const sellerPhotos=c=>{
-    const bigPhotos=[...new Set((Array.isArray(c.sellerImages)?c.sellerImages:[])
-      .map(sellerImageUrl).filter(Boolean))];
+    const byPhoto=new Map();
+    for(const u of (Array.isArray(c.sellerImages)?c.sellerImages:[])
+        .map(sellerImageUrl).filter(Boolean)){
+      let key=u;
+      try{ const x=new URL(u);
+        key=x.hostname+x.pathname.replace(/\/(f\d+|\d+x\d+)\//,"/");
+      }catch{}
+      const score=/\/f(800|1024|1600)\//.test(u)?2:/310x430/.test(u)?0:1;
+      if(!byPhoto.has(key)||score>byPhoto.get(key).score)
+        byPhoto.set(key,{u,score});
+    }
+    const bigPhotos=[...byPhoto.values()].map(x=>x.u);
     return bigPhotos.length?bigPhotos:
       [c.sellerImageLarge,c.sellerImage].map(sellerImageUrl).filter(Boolean).slice(0,1); };
   const upgradeActions=c=>{ const cm=c.cardmarket,own=isOwned(c);

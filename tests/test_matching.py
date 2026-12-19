@@ -258,20 +258,33 @@ check("images unchecked refetched for photos",
       no_images in fetch.shipping_todo([no_images], 10))
 
 # 17b. Alla säljarbilder ur ItemResponse: största formatet per bild.
+# Traderas riktiga format (live-data 2026-12-19, Pinsir 9/64):
+# images/preview/thumbs/minithumb per foto — varje format blev förut
+# ett eget "foto" och bläddringen visade suddiga varianter.
 imgs = fetch.parse_seller_images({
     "detailedImageLinks": [
-        {"url": "https://img.tradera.net/thumbs/111/aaa.jpg", "format": "thumbs"},
-        {"url": "https://img.tradera.net/large-fit/111/aaa.jpg", "format": "large-fit"},
-        {"url": "https://img.tradera.net/medium/111/bbb.jpg", "format": "medium"},
-        {"url": "https://img.tradera.net/large-fit/111/bbb.jpg", "format": "large-fit"},
-        {"url": "https://evil.example/large-fit/111/ccc.jpg", "format": "large-fit"}],
-    "imageLinks": ["http://img.tradera.net/thumbs/111/aaa.jpg",
-                   "https://img.tradera.net/thumbs/111/ddd.jpg"],
-    "thumbnailLink": "https://img.tradera.net/thumbs/111/aaa.jpg"})
+        {"url": "https://img.tradera.net/images/895/aaa.jpg", "format": "images"},
+        {"url": "https://img.tradera.net/preview/895/aaa.jpg", "format": "preview"},
+        {"url": "https://img.tradera.net/thumbs/895/aaa.jpg", "format": "thumbs"},
+        {"url": "https://img.tradera.net/minithumb/895/aaa.jpg", "format": "minithumb"},
+        {"url": "https://img.tradera.net/preview/895/bbb.jpg", "format": "preview"},
+        {"url": "https://img.tradera.net/images/895/bbb.jpg", "format": "images"},
+        {"url": "https://evil.example/images/895/ccc.jpg", "format": "images"}],
+    "imageLinks": ["http://img.tradera.net/thumbs/895/aaa.jpg",
+                   "https://img.tradera.net/thumbs/895/ddd.jpg"],
+    "thumbnailLink": "https://img.tradera.net/thumbs/895/aaa.jpg"})
 check("seller images all, largest per photo", imgs == [
-    "https://img.tradera.net/large-fit/111/aaa.jpg",
-    "https://img.tradera.net/large-fit/111/bbb.jpg",
-    "https://img.tradera.net/thumbs/111/ddd.jpg"], imgs)
+    "https://img.tradera.net/images/895/aaa.jpg",
+    "https://img.tradera.net/images/895/bbb.jpg",
+    "https://img.tradera.net/thumbs/895/ddd.jpg"], imgs)
+# Redan sparad förorenad cache (samma foto i 4 format) rensas likadant.
+check("seller images polluted cache cleaned", fetch.parse_seller_images(
+    {"imageLinks": [
+        "https://img.tradera.net/images/895/aaa.jpg",
+        "https://img.tradera.net/preview/895/aaa.jpg",
+        "https://img.tradera.net/thumbs/895/aaa.jpg",
+        "https://img.tradera.net/minithumb/895/aaa.jpg"]}) ==
+    ["https://img.tradera.net/images/895/aaa.jpg"])
 check("seller images thumbnail fallback", fetch.parse_seller_images(
     {"thumbnailLink": "https://img.tradera.net/thumbs/9/x.jpg"}) ==
     ["https://img.tradera.net/thumbs/9/x.jpg"])

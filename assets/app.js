@@ -732,7 +732,32 @@ function sellerPhotos(c){
   // då Tradera-thumbs mot large-fit).
   const big=(Array.isArray(c.sellerImages)?c.sellerImages:[])
     .map(ok).filter(Boolean);
-  if(big.length) return [...new Set(big)];
+  if(big.length){
+    // Befintlig data kan bära samma foto i flera Tradera-format
+    // (images/preview/thumbs/minithumb — Pinsir 9/64 2026-12-19):
+    // slå ihop till EN bild per foto, största formatet, och byt
+    // små format mot images/ så bläddringen aldrig visar suddigt.
+    const rank=u=>/\/images\//.test(u)?4:/large-fit|\/large\//.test(u)?3
+      :/\/preview\//.test(u)?2:/thumbs|multithumb|250-square/.test(u)?1:0;
+    const byPhoto=new Map();
+    for(const u of big){
+      let src=u, key=u;
+      try{ const x=new URL(u);
+        if(x.hostname==="img.tradera.net"){
+          key=x.hostname+x.pathname.replace(
+            /^\/(images|preview|thumbs|multithumb|minithumb|medium|250-square|large-fit|large)\//,"/");
+          x.pathname=x.pathname.replace(
+            /^\/(preview|thumbs|multithumb|minithumb|medium|250-square|large-fit|large)\//,"/images/");
+          src=x.href;
+        } else {
+          key=x.hostname+x.pathname.replace(/\/(f\d+|\d+x\d+)\//,"/");
+        }
+      }catch{}
+      if(!byPhoto.has(key)||rank(src)>rank(byPhoto.get(key)))
+        byPhoto.set(key,src);
+    }
+    return [...byPhoto.values()];
+  }
   const list=[c.sellerImageLarge,c.thumbnail,c.sellerImage]
     .map(ok).filter(Boolean);
   return list.length?[list[0]]:[]; }

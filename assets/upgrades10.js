@@ -16,7 +16,9 @@
 
   // --- 4: skickfoto som popup-galleri (bläddra/svep) ----------------
   // Tradera-thumbnailen är liten/suddig i popupen: samma bild finns i
-  // large-fit-format (img.tradera.net/large-fit/...). Vinted-URL:er är
+  // images-format (img.tradera.net/images/... — Traderas riktiga
+  // största format, verifierat 2026-12-19; preview/thumbs/minithumb
+  // är samma foto suddigt). Vinted-URL:er är
   // signerade och kan inte storleksändras — där skickas den större
   // signerade varianten med från hämtningen (sellerImageLarge).
   // Robin 2026-12-19: visa aldrig suddiga thumbnails vid bläddring —
@@ -28,7 +30,8 @@
       const u = new URL(src);
       if (u.hostname === "img.tradera.net")
         u.pathname = u.pathname.replace(
-          /^\/(thumbs|multithumb|medium|250-square)\//, "/large-fit/");
+          /^\/(preview|thumbs|multithumb|minithumb|medium|250-square|large-fit|large)\//,
+          "/images/");
       return u.href;
     } catch { return src; }
   };
@@ -49,11 +52,11 @@
     // den största. Nyckeln struntar i storlekssegmentet i sökvägen.
     const photoKey = src => { try { const u = new URL(src);
       return u.hostname + u.pathname.replace(
-        /\/(thumbs|multithumb|medium|250-square|large-fit|f\d+|\d+x\d+)\//, "/");
+        /\/(images|preview|thumbs|multithumb|minithumb|medium|250-square|large-fit|large|f\d+|\d+x\d+)\//, "/");
     } catch { return src; } };
     const sizeScore = src =>
-      /large-fit|\/f(800|1024|1600)\//.test(src) ? 3
-      : /thumbs|multithumb|250-square|310x430/.test(src) ? 0 : 1;
+      /\/images\/|large-fit|\/f(800|1024|1600)\//.test(src) ? 3
+      : /preview|thumbs|multithumb|minithumb|250-square|310x430/.test(src) ? 0 : 1;
     const byPhoto = new Map();
     for (const sl of slides.filter(x => x && x.src)) {
       const big = {...sl, src: largePhoto(sl.src)}, k = photoKey(big.src);

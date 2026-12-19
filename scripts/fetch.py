@@ -1462,8 +1462,14 @@ def parse_seller_images(obj):
     """Alla säljarbilder ur Tradera-item, största varianten per bild.
 
     ItemResponse (GET /v4/items/{id}) har imageLinks (alla bilder) och
-    detailedImageLinks [{url, format}] med samma bild i flera format
-    (thumbs/medium/large-fit ...). Gruppera på bildens identitet
+    detailedImageLinks [{url, format}] med samma bild i flera format.
+    Traderas riktiga format (verifierat mot live-data 2026-12-19,
+    Pinsir 9/64): images (störst/skarp), preview, thumbs, minithumb
+    — INTE large-fit/medium som antogs först. Utan images/preview/
+    minithumb i ranken grupperades varje format som eget foto, så
+    samma foto sparades 4 gånger och bläddringen visade suddiga
+    preview/thumbs/minithumb efter den skarpa images-bilden.
+    Gruppera på bildens identitet
     (sökvägen efter formatsegmentet) och välj största formatet, så
     popupen kan bläddra ALLA bilder skarpt, inte bara thumbnailen.
     Bara https på img.tradera.net; främmande URL:er ur svaret släpps
@@ -1472,8 +1478,9 @@ def parse_seller_images(obj):
     """
     if not isinstance(obj, dict):
         return []
-    rank = {"large-fit": 5, "large": 4, "medium": 3, "250-square": 2,
-            "multithumb": 1, "thumbs": 1}
+    rank = {"images": 8, "large-fit": 7, "large": 6, "preview": 5,
+            "medium": 4, "250-square": 3, "thumbs": 2, "multithumb": 2,
+            "minithumb": 1}
     best, order = {}, []
     def add(url, fmt=None):
         if not isinstance(url, str) or not url.strip():
@@ -1632,7 +1639,13 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             pickup_only = bool(cached.get("pickupOnly"))
         seller = seller or cached.get("seller")
         seller_id = seller_id if seller_id is not None else cached.get("sellerId")
-        seller_images = parse_seller_images(it) or cached.get("sellerImages") or []
+        # Sökresultatet ger oftast bara thumbnailen; detalj-cachens
+        # bilder (rensade från formatdubbletter) vinner när de är fler.
+        parsed_images = parse_seller_images(it)
+        cached_images = parse_seller_images(
+            {"imageLinks": cached.get("sellerImages") or []})
+        seller_images = (cached_images if len(cached_images) > len(parsed_images)
+                         else parsed_images)
         img, img_fallback, img_standard = (card_images(title, db)
                                            if kind != "lot"
                                            else (None, None, False))
@@ -1708,12 +1721,16 @@ def previous_shipping():
         if c.get("id") is not None and (c.get("shippingSek") is not None
                                         or c.get("pickupOnly")
                                         or c.get("shippingChecked")
-                                        or c.get("seller")):
+                                        or c.get("seller")
+                                        or c.get("sellerImages")
+                                        or c.get("imagesChecked")):
             out[c["id"]] = {"shippingSek": c.get("shippingSek"),
                             "pickupOnly": bool(c.get("pickupOnly")),
                             "shippingChecked": bool(c.get("shippingChecked")),
                             "seller": c.get("seller"),
-                            "sellerId": c.get("sellerId")}
+                            "sellerId": c.get("sellerId"),
+                            "sellerImages": c.get("sellerImages") or [],
+                            "imagesChecked": bool(c.get("imagesChecked"))}
     return out
 
 
