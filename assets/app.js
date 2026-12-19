@@ -1193,7 +1193,15 @@ function render(keepKey){
         quickBuy = $("quickBuy")?.checked, dupCheapest = $("dupCheapest")?.checked,
         hideOwned = $("hideOwned")?.checked;
   updateMarkCounts();
-  let list = visibleCards().filter(c =>
+  const allVisible = visibleCards();
+  // Dygnsskifte/gammal data: alla Tradera-auktioner i datan har
+  // slutat (t.ex. datan från igår 23:24, nu efter midnatt och
+  // nästa serverhämtning har inte landat). Då är listan tom för
+  // att inget pågår — inte för att filtret är fel. Säg det rakt
+  // i tomläget i stället för "Inga kort matchar filtret."
+  const activeCount = allVisible.filter(c => !isEndedCard(c)).length;
+  const allEnded = cards.length > 0 && activeCount === 0;
+  let list = allVisible.filter(c =>
     // Huvudlistan döljer ointressanta och alla avslutade (märkta
     // avslutade syns bara i Avslutade); märkta vyer visar bara sina egna.
     (view === "all" ? markOf(c) !== "uninterested" && !isEndedCard(c)
@@ -1445,6 +1453,8 @@ function render(keepKey){
         ? "Inga felmatchade kort — misstänkta felmatchningar och manuellt korrigerade kort hamnar här."
         : view === "favorites"
         ? "Inga pågående annonser matchar dina favoritsökord just nu."
+        : allEnded
+        ? "Alla auktioner i datan har slutat — dagens auktioner har inte hämtats än. Sidan laddar om själv så fort ny data landar."
         : "Inga kort matchar filtret."}</div>`);
   const more = $("more");
   if (more) more.addEventListener("click", () => { shown += PAGE; render(); });
@@ -1552,7 +1562,15 @@ async function loadData(){
     // Åldersvarning per källa: GitHubs schema kan tappas/försenas
     // timmar; bud/maxbud ska inte se färska ut när datan är gammal.
     const ageMs = d.generatedAt ? Date.now() - new Date(d.generatedAt).getTime() : 0;
-    if (ageMs > 2*60*60*1000)
+    // Dygnsskifte: Tradera-datan är dagens avslut — är den från
+    // igår har alla auktioner slutat och listan blir tom direkt
+    // efter midnatt, långt före 2-timmarsgränsen. Varna (och låt
+    // stale-refresh polla/ladda om) direkt då.
+    const todaySe = new Date().toLocaleDateString("sv-SE",
+      {timeZone:"Europe/Stockholm"});
+    if (source === "tradera" && d.date && d.date !== todaySe)
+      warnings.push(`⚠️ ${MIX ? "Tradera-datan" : "Datan"} är från ${d.date} (uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}) — dagens auktioner har inte hämtats än, sidan laddas om själv när de landar.`);
+    else if (ageMs > 2*60*60*1000)
       warnings.push(`⚠️ ${MIX ? SOURCE_LABEL[source] + "-datan" : "Datan"} är ${Math.floor(ageMs/3600000)} timmar gammal (uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}) — bud/maxbud kan vara inaktuella.`);
   }
   for (const source of failed)

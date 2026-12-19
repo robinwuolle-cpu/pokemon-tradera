@@ -356,3 +356,8 @@
 ## 2026-12-19 – Muse: skickfoto som popup-galleri
 - Robin: finslipa nr 4 — skickfotot ska komma upp som en popup man kan bläddra mellan bilderna i. Den inline-jämförelsen sida vid sida är ersatt av en popup (`assets/upgrades10.js` + `assets/style.css`, Tradera+Vinted+Mix): öppnas med 📷-knappen, säljarens foto först, flikar Säljarens foto/Kortbild, pilar ‹ ›, svep på bilden, prickar + räknare 1/2, stäng med ✕, tryck utanför eller Escape, piltangenter på tangentbord, bakgrundsscroll låst medan popupen är öppen.
 - Cache-bust ?v=20261219photopopup, service worker-cache v60.
+
+## 2026-12-19 – Muse: "Inga kort matchar filtret" efter midnatt
+- Robin 01:47: bara "Inga kort matchar filtret." Orsak: inte popupen/filtret — senaste Tradera-data var från 2026-12-18 23:24 (23 kort kvar, sista slut 23:59) och nästa serverhämtning hade inte landat efter midnatt, så alla auktioner i datan var avslutade och huvudlistan korrekt tom, men tomläget skyllde på filtret och åldersvarningen slog först efter 2 timmar.
+- Fix (`assets/app.js` + `assets/stale-refresh.js`, Tradera+Mix): tomläget säger nu "Alla auktioner i datan har slutat — dagens auktioner har inte hämtats än. Sidan laddar om själv så fort ny data landar." när inga pågående kort finns; Tradera-data från annan dag än idag (Europe/Stockholm) varnar direkt i statusraden och stale-refresh visar Uppdatera-bannern + pollar var 60:e sekund och laddar om själv när dagens data landar. Filtertomt med pågående kort säger fortfarande "Inga kort matchar filtret."
+- Cache-bust ?v=20261219allended, service worker-cache v61.

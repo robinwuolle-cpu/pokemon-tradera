@@ -38,7 +38,7 @@
   // gått. Skriver appen en ny statusrad försvinner spanen och
   // den nya texten bearbetas på nytt.
   var staleActive = false;   // senaste app-status hade åldersvarning
-  var AGE_RE = /⚠️\s*(?:Tradera-datan|Vinted-datan|Datan) är \d+ timmar gammal \(uppdaterad [^)]*\) — bud\/maxbud kan vara inaktuella\.|Annonserna är äldre än två timmar\. Kontrollera aktuellt pris och tillgänglighet på Vinted\.|Annonserna är äldre än två timmar\./g;
+  var AGE_RE = /⚠️\s*(?:Tradera-datan|Vinted-datan|Datan) är \d+ timmar gammal \(uppdaterad [^)]*\) — bud\/maxbud kan vara inaktuella\.|⚠️\s*(?:Tradera-datan|Datan) är från \d{4}-\d{2}-\d{2} \(uppdaterad [^)]*\) — dagens auktioner har inte hämtats än, sidan laddas om själv när de landar\.|Annonserna är äldre än två timmar\. Kontrollera aktuellt pris och tillgänglighet på Vinted\.|Annonserna är äldre än två timmar\./g;
   function hideUntil() {
     try { return +localStorage.getItem(HIDE_KEY) || 0; }
     catch (e) { return 0; }
@@ -69,7 +69,7 @@
 
   function statusEl() { return document.getElementById("status"); }
   function isStaleText(t) {
-    return /timmar gammal|äldre än två timmar/.test(t || "");
+    return /timmar gammal|äldre än två timmar|dagens auktioner har inte hämtats än/.test(t || "");
   }
   // Statusraden skriver "(uppdaterad 2026-12-18 06:44:08)" — plocka
   // ut den så vi vet vilken datageneration som visas.
