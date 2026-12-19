@@ -78,6 +78,58 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Rättningssystem för osäker matchning: en rättning per annons,
+    // kortnumret gult tills fler än 5 andra godkänt, då grönt och
+    // rättaren får 1 poäng (räknas klient-side ur gröna rättningar).
+    // Godkänna: bara lägga till sitt eget uid i approvals, aldrig
+    // egen rättning. Ändra rättning: bara egen, eller grön rättning
+    // (fler än 5 godkännanden) — då nollställs godkännandena och den
+    // som ändrar blir ny rättare.
+    match /matchCorrections/{id} {
+      function validCorrection() {
+        return request.resource.data.keys().hasOnly(
+             ['source', 'itemId', 'title', 'input', 'name', 'setName',
+              'setId', 'label', 'idProduct', 'trendEur', 'avg30Eur',
+              'trendHoloEur', 'avg30HoloEur', 'cardImage',
+              'cardImageStandard', 'byUid', 'byName', 'approvals', 'ts'])
+          && request.resource.data.source in ['tradera', 'vinted']
+          && request.resource.data.itemId is string
+          && request.resource.data.itemId.size() <= 40
+          && request.resource.data.label is string
+          && request.resource.data.label.size() > 0
+          && request.resource.data.label.size() <= 30
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.setName is string
+          && request.resource.data.setName.size() <= 100
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.byName is string
+          && request.resource.data.byName.size() <= 100
+          && ownName(request.resource.data.byName)
+          && request.resource.data.approvals == []
+          && request.resource.data.ts == request.time;
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && validCorrection();
+      allow update: if signedIn() && (
+        // Godkännande: bara approvals ändras, eget uid läggs till,
+        // aldrig på egen rättning, aldrig dubbelt.
+        (request.resource.data.diff(resource.data)
+           .affectedKeys().hasOnly(['approvals'])
+         && resource.data.byUid != request.auth.uid
+         && !(request.auth.uid in resource.data.approvals)
+         && request.resource.data.approvals.size()
+              == resource.data.approvals.size() + 1
+         && request.auth.uid in request.resource.data.approvals
+         && request.resource.data.approvals.hasAll(resource.data.approvals))
+        // Ändrad rättning: egen, eller grön (fler än 5 godkännanden).
+        || (validCorrection()
+            && (resource.data.byUid == request.auth.uid
+                || resource.data.approvals.size() > 5))
+      );
+      allow delete: if signedIn() && resource.data.byUid == request.auth.uid;
+    }
+
     // Allt annat stängt.
     match /{document=**} {
       allow read, write: if false;

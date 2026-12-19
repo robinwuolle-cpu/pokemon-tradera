@@ -79,7 +79,10 @@
   const saveFavorites=()=>{syncStoresFromStorage();save(FAV_KEY,favorites);};
   const cardKey=c=>String(c.id??c.url??c.title);
   const markOf=c=>marks[cardKey(c)]||"";
-  const manualOf=c=>manualMatches[cardKey(c)]||null;
+  const manualOf=c=>manualMatches[cardKey(c)]||
+    (window.PokeCorrections?window.PokeCorrections.greenEntry("vinted",c.id):null);
+  const correctionBadge=c=>window.PokeCorrections
+    ?window.PokeCorrections.badgeFor("vinted",c.id,cardKey(c)):"";
   const CONDITIONS=[["poor","Poor",0.25],["played","Played",0.40],["light-played","Light Played",0.55],
     ["good","Good",0.70],["excellent","Excellent",0.85],["near-mint","Near Mint",0.95],["mint","Mint",1.00]];
   const CONDITION_LABEL=Object.fromEntries(CONDITIONS.map(([v,l])=>[v,l]));
@@ -513,7 +516,12 @@
     tombstones.manual.delete(key);
     manualMatches[key]={input:String(input).trim(),name,setName,setId:h.set.id,label,idProduct,
       trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard,card:{...c,suspect:c.suspect}};
-    saveManual(); applyManual(c);
+    saveManual();
+    if(window.PokeCorrections)
+      window.PokeCorrections.publish("vinted",c,manualMatches[key])
+        .catch(err=>alert("Rättningen sparades hos dig, men kunde inte delas med andra: "+
+          (err.message||err)+". Firestore-reglerna för rättningar kan behöva publiceras (se firestore.rules i repot)."));
+    applyManual(c);
     if(markedCards[key]){markedCards[key]=c;saveMarks();}
     render();
   }
@@ -665,6 +673,7 @@
       const dupBadge=dupGroup&&dupGroup.length>1?`<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0]===c?"billigast här ✓":"billigast "+kr(totalSek(dupGroup[0])??dupGroup[0].currentPriceSek)}</span>`:"";
       const alarmBadge=isFavorite(c)&&mp&&underMax?`<span class="badge alarm">🔔 favorit under maxpris</span>`:"";
       const ownedBadge=isOwned(c)?`<span class="badge owned">📚 äger</span>`:"";
+      const corrBadge=correctionBadge(c);
       const sellerImg=sellerImageUrl(c.sellerImage),
         slides0=gallerySlides(c,sellerImg), img=slides0[0]?.src||null,
         sellerFirst=!!slides0[0]?.seller;
@@ -673,7 +682,7 @@
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div class="badge-row-primary"><span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge time-badge">Fast pris</span>${markStar}</div>
-          ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||c.suspect||manualOf(c)||(cm&&(cm.confidence!=="exact"||cm.candidates>1))?`<div class="badge-row-secondary">${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
+          ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||c.suspect||manualOf(c)||(cm&&(cm.confidence!=="exact"||cm.candidates>1))?`<div class="badge-row-secondary">${corrBadge}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickGrid}
           <div class="links">${mp&&underMax?`<a class="bid-btn" href="${esc(c.url)}">Till annonsen · max ${kr(mp)} ↗</a>`:`<a href="${esc(c.url)}">Vinted ↗</a>`}
@@ -793,6 +802,14 @@
     if(cards.length){$("status").textContent="⚠️ Kunde inte hämta ny Vinted-data — visar tidigare hämtade annonser.";window.dispatchEvent(new Event("poke-data-ready"));return;}
     $("status").textContent="Vinted-data kunde inte laddas. Försök ladda om sidan eller öppna Vinted direkt.";render();window.dispatchEvent(new Event("poke-data-ready"));});
   }
+  // Rättningssystemet: nya/godkända rättningar ritar om listan,
+  // Ändra öppnar rätta-rutan.
+  document.addEventListener("poketradera-corrections",()=>{
+    if(cards.length){for(const c of cards)applyManual(c);
+      for(const c of Object.values(markedCards))if(c)applyManual(c);render();}});
+  document.addEventListener("poketradera-correction-change",e=>{
+    const c=visibleCards().find(x=>cardKey(x)===e.detail.key);
+    if(c)manualMatchPrompt(c);});
   loadVinted();
   // Färsk data var 5:e minut medan sidan är öppen (som Tradera):
   // favoritnotiser/priser uppdateras utan omladdning.

@@ -548,6 +548,9 @@ async function signIn() {
 // Realtidsproxyn (assets/realtime-bids.js) behöver en ID-token för
 // att bevisa inloggning mot Cloud Functionen. Token hämtas färskt
 // vid varje poll; null = ej inloggad (proxyn anropas då inte).
+// Rättningssystemet (assets/corrections.js) delar rättningar via
+// samma Firestore/inloggning.
+window.poketraderaFirebase = () => ({db, fb, user});
 window.poketraderaIdToken = async () => {
   try { return user ? await user.getIdToken() : null; }
   catch { return null; }
