@@ -545,6 +545,14 @@ async function signIn() {
   }
 }
 
+// Realtidsproxyn (assets/realtime-bids.js) behöver en ID-token för
+// att bevisa inloggning mot Cloud Functionen. Token hämtas färskt
+// vid varje poll; null = ej inloggad (proxyn anropas då inte).
+window.poketraderaIdToken = async () => {
+  try { return user ? await user.getIdToken() : null; }
+  catch { return null; }
+};
+
 // ---------- Start ----------
 if (!cfg) {
   // Ingen Firebase-config: ingen grind, sidan fungerar som förut.
@@ -576,6 +584,8 @@ if (!cfg) {
         "). Tryck på Logga in med Google igen.";
       authMod.onAuthStateChanged(auth, async u => {
         user = u;
+        document.dispatchEvent(new CustomEvent("poketradera-auth",
+          {detail: {signedIn: !!u}}));
         if (u) {
           rememberAuthHint(true);
           hideGate();

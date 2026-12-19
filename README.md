@@ -22,6 +22,11 @@ PriceCharting).
   30:e minut och committar ny data.
 - `index.html` + `assets/` är en statisk sida för GitHub Pages som läser
   `data/today.json`. Sortering på störst underpris som standard.
+- Realtidsbud: synliga Tradera-kort pollas via serverproxyn i
+  `functions/` (Firebase Cloud Function; App Key bara i Secret
+  Manager, inloggning krävs). Setup klick för klick i
+  `PROXY-SETUP.md`. Utan deployad funktion fungerar sidan som förut
+  med serverhämtad data.
 
 ## Kom igång
 
@@ -149,8 +154,9 @@ jämförelsepris. Den hämtar inte användarnamn eller säljarfoton.
 förbjuder scraping utan tillstånd. Skriptet använder inte privata API:er,
 inloggning, sessionscookies, proxyrotation, CAPTCHA-lösning eller andra
 kringgåenden. Det kontrollerar robots.txt för varje katalogadress, hämtar sidvis högst
-20 sidor huvudflöde plus riktade sökningar (Charizard/PSA/sealed/Pikachu/vintage/151,
-1 sida var, hämtas först så fynden inte trängs ut) per körning — upp till
+10 sidor huvudflöde (Vinteds katalog gav tom sida 11 vid kontroll 2026-12-19)
+plus riktade sökningar (Charizard/PSA/sealed/Pikachu/vintage/151/Umbreon/Gengar,
+2 sidor var, hämtas först så fynden inte trängs ut) per körning — upp till
 1 200 identifierbara, unika annonser totalt — väntar
 minst 10 sekunder mellan anrop och respekterar i förekommande fall längre
 väntetider från robots.txt. Hämtningen avbryts om en sida inte ger nya

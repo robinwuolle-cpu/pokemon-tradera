@@ -1446,19 +1446,20 @@ function render(keepKey){
       : c.suspect ? "misstänkt felmatchning — tryck ⚠️ för att rätta"
       : "osäker matchning — tryck ⚠️ för att rätta";
     const quickLine = `<div class="quick">` +
-      `<div class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isEnded
+      `<div data-live-cell class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
           ? (final != null ? "Slutpris" : "Sista bud")
           : isVinted(c) ? (c.buyerTotalPriceSek != null ? "Pris inkl. avgift" : "Annonspris")
           : "Nuvarande bud"}` +
         `${nowBids != null ? ` (${nowBids} bud)` : ""}</span>` +
-        `<strong>${kr(nowPrice)}</strong></div>` +
+        `<strong data-live-price>${kr(nowPrice)}</strong>` +
+        `<small class="live-dot" data-live-dot hidden>● live</small></div>` +
       `<div><span>Värde${cond ? " (skickpris)" : blend ? " (snitt CM+PC)" : ""}</span>` +
         `<strong>${showPrice ? kr(effPrice) : "–"}</strong>` +
         (blend && showPrice ? `<small>snitt Cardmarket ${kr(blend.cmSek)} · PriceCharting ${kr(blend.pcSek)}</small>` : "") +
-        (diff ? `<small>${diff} mot värde</small>` : "") + `</div>` +
-      `<div class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
+        (diff ? `<small data-live-diff>${diff} mot värde</small>` : "") + `</div>` +
+      `<div data-live-maxcell class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
         `<strong>${mb ? kr(mb) : "–"}</strong>` +
-        (mb && !isEnded ? `<small>${!priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : "budet redan över ✕")}</small>`
+        (mb && !isEnded ? `<small data-live-maxnote>${!priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : "budet redan över ✕")}</small>`
           : mb && isEnded && final != null
             ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>` : "") +
         `</div>` +
@@ -1578,6 +1579,61 @@ function render(keepKey){
       saveFavorites(); render();
     }));
 }
+
+// Realtidsbud från serverproxyn (assets/realtime-bids.js): uppdatera
+// kortobjekten + budcellerna på plats. Ingen omritning — scrollen
+// flyttas inte, bilder laddas inte om och listan sorteras inte om
+// under fingret. Diff/under-över-maxbud räknas om med samma
+// hjälpare som render; maxbudet självt ändras inte av ett nytt bud.
+window.poketraderaApplyLiveBids = function(items){
+  let changed = 0;
+  for (const [id, live] of Object.entries(items || {})) {
+    if (!live || live.currentPriceSek == null) continue;
+    const targets = cards.filter(c => !isVinted(c) && String(c.id) === id);
+    const marked = markedCards[MIX ? "tradera:" + id : id];
+    if (marked && !targets.includes(marked)) targets.push(marked);
+    for (const c of targets) {
+      const was = c.currentPriceSek, wasBids = c.bidCount;
+      c.currentPriceSek = live.currentPriceSek;
+      if (live.bidCount != null) c.bidCount = live.bidCount;
+      if (live.endDate) c.endDate = live.endDate;
+      c.diffPct = (c.normalPriceSek)
+        ? Math.round((c.currentPriceSek / c.normalPriceSek - 1) * 100) : null;
+      if (was === c.currentPriceSek && wasBids === c.bidCount) continue;
+      changed++;
+      const key = MIX ? "tradera:" + id : id;
+      const el = document.querySelector(
+        `#grid article.card[data-key="${CSS.escape(key)}"]`);
+      if (!el) continue;
+      const priceEl = el.querySelector("[data-live-price]");
+      if (priceEl) priceEl.textContent = kr(c.currentPriceSek);
+      const labelEl = el.querySelector("[data-live-label]");
+      if (labelEl) labelEl.textContent =
+        (live.isEnded || isEndedCard(c) ? "Sista bud" : "Nuvarande bud") +
+        (c.bidCount != null ? ` (${c.bidCount} bud)` : "");
+      const dot = el.querySelector("[data-live-dot]");
+      if (dot) dot.hidden = false;
+      const mbInfo = verifiedComparison(c) ? maxBidFor(c) : null;
+      const under = mbInfo && c.currentPriceSek <= mbInfo.mb;
+      for (const cell of el.querySelectorAll("[data-live-cell],[data-live-maxcell]")) {
+        cell.classList.toggle("q-good", !!(mbInfo && under));
+        cell.classList.toggle("q-bad", !!(mbInfo && !under));
+      }
+      const note = el.querySelector("[data-live-maxnote]");
+      if (note && mbInfo) note.textContent = under
+        ? "budet under maxbudet ✓" : "budet redan över ✕";
+      const diffEl = el.querySelector("[data-live-diff]");
+      const effDiff = effectiveDiffPct(c);
+      if (diffEl && effDiff != null)
+        diffEl.innerHTML = `<span class="diff ${effDiff<0?"good":"bad"}">` +
+          `${effDiff>0?"+":""}${effDiff}%</span> mot värde`;
+      el.classList.remove("live-flash");
+      void el.offsetWidth;
+      el.classList.add("live-flash");
+    }
+  }
+  return changed;
+};
 
 document.querySelectorAll("[data-view]").forEach(b =>
   b.addEventListener("click", () => {
