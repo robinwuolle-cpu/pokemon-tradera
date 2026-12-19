@@ -999,3 +999,53 @@ check("manual_index 30th classic utan pris",
       and idx["30th-c|4"][3] == 908160
       and idx["30th-c|25"][3] == 908150,
       sorted(idx))
+
+# Hämtningar landade inte (utrett 2026-12-19): sålda-arkivet
+# pushades separat ur fetch.py, remote flyttades, och workflowens
+# efterföljande `git push` av today.json (utan pull --rebase)
+# avvisades non-fast-forward. commit_sold_archive ska committa
+# today + manual_index + arkiv i EN push, även om main rört sig.
+import os as _os
+import subprocess as _sp
+with tempfile.TemporaryDirectory() as _tmp:
+    _root = Path(_tmp) / "repo"
+    (_root / "data").mkdir(parents=True)
+    def _git(*a, cwd=_root):
+        return _sp.run(["git", *a], cwd=cwd, capture_output=True,
+                       text=True)
+    _git("init", "-q", "-b", "main")
+    _git("config", "user.email", "t@t.se"); _git("config", "user.name", "t")
+    for _f in ("today.json", "manual_index.json", "sold.json",
+               "sold-2026-12.json"):
+        (_root / "data" / _f).write_text('{"v":1}')
+    _git("add", "."); _git("commit", "-qm", "init")
+    _bare = Path(_tmp) / "bare.git"
+    _sp.run(["git", "clone", "-q", "--bare", str(_root), str(_bare)],
+            capture_output=True)
+    _git("remote", "add", "origin", str(_bare))
+    _git("push", "-q", "-u", "origin", "main")
+    # Main rör sig under körningen (annan commit på remote).
+    _other = Path(_tmp) / "other"
+    _sp.run(["git", "clone", "-q", str(_bare), str(_other)],
+            capture_output=True)
+    _git("config", "user.email", "t@t.se", cwd=_other)
+    _git("config", "user.name", "t", cwd=_other)
+    (_other / "kod.txt").write_text("ny kod")
+    _git("add", ".", cwd=_other); _git("commit", "-qm", "kod", cwd=_other)
+    _git("push", "-q", cwd=_other)
+    for _f in ("today.json", "sold.json"):
+        (_root / "data" / _f).write_text('{"v":2}')
+    _old = _os.environ.get("GITHUB_ACTIONS")
+    _os.environ["GITHUB_ACTIONS"] = "true"
+    try:
+        _ok = fetch.commit_sold_archive(root=_root)
+    finally:
+        if _old is None:
+            _os.environ.pop("GITHUB_ACTIONS", None)
+        else:
+            _os.environ["GITHUB_ACTIONS"] = _old
+    _remote_today = _sp.run(
+        ["git", "--git-dir", str(_bare), "show", "main:data/today.json"],
+        capture_output=True, text=True).stdout
+    check("data-push en commit trots flyttad main",
+          _ok and _remote_today == '{"v":2}', _remote_today)

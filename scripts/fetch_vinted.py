@@ -1193,7 +1193,7 @@ def merge_previous_sellers(listings, old):
     return filled
 
 
-def enrich_detail_photos(cards, delay, limit):
+def enrich_detail_photos(cards, delay, limit, deadline=None):
     """Hämta alla säljarfoton + säljarnamn från detaljsidan.
 
     Katalogen bär bara huvudfotot och inte alltid säljarnamn.
@@ -1222,6 +1222,17 @@ def enrich_detail_photos(cards, delay, limit):
     robots_text = catalog_text(BASE + "/robots.txt")
     done = 0
     for card in todo:
+        # Tidsbudget (utrett 2026-12-19): tak 200 detaljsidor à
+        # 10 s paus + 26 katalogsidor à 10 s = ~38 min, men
+        # workflowen har timeout-minutes 25 och datan skrivs
+        # först i slutet — schemalagda fullhämtningar dödades
+        # innan commit och bara omprisning landade. Bryt i tid
+        # så katalogdatan + hunnna detaljer alltid sparas;
+        # resten fylls nästa körning via cachen.
+        if deadline is not None and time.monotonic() + delay > deadline:
+            print(f"Vinted: tidsbudget nådd efter {done} "
+                  "detaljhämtningar, resten nästa körning.")
+            break
         # En tidigare detaljhämtning i samma körning kan redan ha
         # gett namnet för den här säljaren; hämta inte i onödan.
         if card.get("imagesChecked") and (card.get("seller")
@@ -1445,7 +1456,14 @@ def main():
     pause = None
     if not args.html and detail_limit:
         try:
-            detail_done = enrich_detail_photos(cards, delay, detail_limit)
+            budget = int(os.environ.get(
+                "VINTED_DETAIL_BUDGET_SECONDS") or 540)
+        except ValueError:
+            budget = 540
+        try:
+            detail_done = enrich_detail_photos(
+                cards, delay, detail_limit,
+                deadline=time.monotonic() + max(budget, 0))
         except PauseScrape as e:
             # Katalogen hann landas: spara färsk data men pausa framtida
             # körningar som vid katalogblockering.

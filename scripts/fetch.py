@@ -2296,10 +2296,19 @@ def write_sold_archive(records, now=None, root=ROOT):
 
 
 def commit_sold_archive(root=ROOT):
-    """Committa arkivet i GitHub Actions (workflowens git add tar bara
-    today/manual_index; connectorn kan inte ändra workflowen).
-    Misslyckad push loggas — nästa körning bygger om ur today.json +
-    finalPrices (14 dagar) och försöker igen."""
+    """Committa ALL data i GitHub Actions i en enda push.
+
+    Workflowens git add tar bara today/manual_index och dess
+    `git push` saknar pull --rebase (connectorn kan inte ändra
+    workflowen). När arkivet pushades separat härifrån flyttades
+    remote, så workflowens efterföljande push av today.json
+    avvisades som non-fast-forward — Tradera-datan landade aldrig
+    (utrett 2026-12-19: bara Vinted-omprisning syntes). Därför
+    committas today + manual_index + sålda-arkiv ihop här, med
+    pull --rebase före push om main hunnit röra sig (kodpush
+    under körningen); workflowens steg blir då en no-op.
+    Misslyckad push loggas — nästa körning bygger om och försöker
+    igen."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return False
     def git(*args):
@@ -2309,18 +2318,26 @@ def commit_sold_archive(root=ROOT):
         git("config", "user.name", "github-actions[bot]")
         git("config", "user.email",
             "41898282+github-actions[bot]@users.noreply.github.com")
-        git("add", "data/sold.json", "data/sold-*.json")
+        git("add", "data/today.json", "data/manual_index.json",
+            "data/sold.json", "data/sold-*.json")
         if git("diff", "--cached", "--quiet").returncode == 0:
             return False
-        if git("commit", "-m", "Data: sålda-arkiv med slutpriser").returncode:
+        if git("commit", "-m",
+               "Data: auktioner som slutar idag + sålda-arkiv").returncode:
             raise RuntimeError("git commit misslyckades")
         push = git("push")
         if push.returncode:
-            raise RuntimeError(push.stderr.strip()[-300:])
-        print("Sålda-arkiv committat.")
+            # Main rörde sig under körningen: rebase och prova igen.
+            if git("pull", "--rebase").returncode:
+                git("rebase", "--abort")
+                raise RuntimeError(push.stderr.strip()[-300:])
+            push = git("push")
+            if push.returncode:
+                raise RuntimeError(push.stderr.strip()[-300:])
+        print("Data committad (today + manual_index + sålda-arkiv).")
         return True
     except Exception as e:
-        print(f"VARNING: kunde inte committa sålda-arkivet: {e}",
+        print(f"VARNING: kunde inte committa data: {e}",
               file=sys.stderr)
         return False
 

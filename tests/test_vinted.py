@@ -581,6 +581,30 @@ class VintedTest(unittest.TestCase):
         self.assertTrue(listings[1]["sellerChecked"])
         self.assertNotIn("sellerChecked", listings[2])
 
+    def test_detail_deadline_stops_before_timeout(self):
+        # Regression 2026-12-19: 200 detaljsidor à 10 s + katalog
+        # ~38 min > workflowens timeout 25 min, datan skrevs
+        # först i slutet så schemalagda fullhämtningar aldrig
+        # landade. Deadline ska bryta i tid och returnera hunnna.
+        def card(i):
+            return {"id": i, "url": f"https://www.vinted.se/items/{i}-x",
+                    "sellerImage": None, "sellerImages": []}
+        cards = [card(1), card(2), card(3)]
+        detail = '<script type="application/ld+json">' + json.dumps(
+            {"@type": "Product", "name": "Mew", "image": []}) + '</script>'
+        def fake_get(url):
+            return "User-agent: *\nDisallow: /private" \
+                if url.endswith("/robots.txt") else detail
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED": "1"}), \
+                patch.object(v, "catalog_text", side_effect=fake_get), \
+                patch.object(v.time, "sleep"), \
+                patch.object(v.time, "monotonic",
+                             side_effect=[0, 100, 1000]):
+            done = v.enrich_detail_photos(cards, 10, 3, deadline=500)
+        self.assertEqual(done, 2)
+        self.assertTrue(cards[0]["imagesChecked"])
+        self.assertNotIn("imagesChecked", cards[2])
+
     def test_failure_retains_previous_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"data.json"
