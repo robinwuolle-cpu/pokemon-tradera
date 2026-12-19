@@ -664,7 +664,7 @@ function notifyOnce(key, title, body, url){
   const prev = notified[key];
   if (typeof prev === "number" || (prev && prev.phone)) return;
   const entry = (prev && typeof prev === "object") ? prev : {};
-  if (!entry.page) { showNotice(title, body); entry.page = Date.now(); }
+  if (!entry.page) { showNotice(title, body, url); entry.page = Date.now(); }
   if (window.Notification && Notification.permission === "granted") {
     entry.phone = Date.now();
     const opts = {body, tag:key, renotify:true,
@@ -683,11 +683,17 @@ function notifyOnce(key, title, body, url){
     delete notified[k];
   try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified)); } catch {}
 }
-function showNotice(title, body){
+function showNotice(title, body, url, links){
   const box = $("favNotice");
   box.hidden = false;
   const row = document.createElement("div");
-  row.innerHTML = `<strong>${esc(title)}</strong> ${esc(body)}`;
+  // Robin 2026-12-19: länk på fyndnotifikationerna — även notisen i
+  // sidan ska gå direkt till annonsen, inte bara mobilnotisen.
+  const safe = u => /^https:\/\//.test(u || "") ? u : null;
+  const all = [...(safe(url) ? [{url: safe(url), text: "Till annonsen ↗"}] : []),
+               ...(links || []).filter(l => safe(l.url))];
+  row.innerHTML = `<strong>${esc(title)}</strong> ${esc(body)}` +
+    all.map(l => ` <a href="${esc(l.url)}">${esc(l.text)}</a>`).join(" ·");
   box.prepend(row);
   if (!$("favNoticeClose")) {
     const btn = document.createElement("button");
@@ -765,7 +771,8 @@ function checkNewDealNotifications(freshGroups){
     if (hits.length > 5)
       showNotice("💎 Fler nya fynd på " + SOURCE_LABEL[source],
         `${hits.length - 5} till med värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr ` +
-        `och bud/pris ≤${Math.round(NEW_DEAL_MAX_RATIO * 100)} % av värdet.`);
+        `och bud/pris ≤${Math.round(NEW_DEAL_MAX_RATIO * 100)} % av värdet:`,
+        null, hits.slice(5, 15).map(c => ({url: listingUrl(c), text: c.title})));
   }
 }
 (function initNewDealToggle(){

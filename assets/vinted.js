@@ -214,10 +214,15 @@
   const NEW_DEAL_KEY="pokemon-newdeal-notify-v1";
   const NOTIFIED_KEY="pokemon-tradera-notified-v1";
   const newDealEnabled=()=>{try{return localStorage.getItem(NEW_DEAL_KEY)!=="0";}catch{return true;}};
-  function showNotice(title,body){
+  function showNotice(title,body,url,links){
     const box=$("favNotice"); box.hidden=false;
     const row=document.createElement("div");
-    row.innerHTML=`<strong>${esc(title)}</strong> ${esc(body)}`;
+    // Robin 2026-12-19: länk på fyndnotifikationerna även i sidan.
+    const safe=u=>/^https:\/\//.test(u||"")?u:null;
+    const all=[...(safe(url)?[{url:safe(url),text:"Till annonsen ↗"}]:[]),
+               ...(links||[]).filter(l=>safe(l.url))];
+    row.innerHTML=`<strong>${esc(title)}</strong> ${esc(body)}`+
+      all.map(l=>` <a href="${esc(l.url)}">${esc(l.text)}</a>`).join(" ·");
     box.prepend(row);
     if(!$("favNoticeClose")){
       const btn=document.createElement("button");
@@ -233,7 +238,7 @@
     const prev=notified[key];
     if(typeof prev==="number"||(prev&&prev.phone)) return;
     const entry=(prev&&typeof prev==="object")?prev:{};
-    if(!entry.page){showNotice(title,body);entry.page=Date.now();}
+    if(!entry.page){showNotice(title,body,url);entry.page=Date.now();}
     if(window.Notification&&Notification.permission==="granted"){
       entry.phone=Date.now();
       const opts={body,tag:key,renotify:true,
@@ -270,7 +275,8 @@
           c.url);
       if(hits.length>5)
         showNotice("💎 Fler nya fynd på Vinted",
-          `${hits.length-5} till med värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr och pris ≤${Math.round(NEW_DEAL_MAX_RATIO*100)} % av värdet.`);
+          `${hits.length-5} till med värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr och pris ≤${Math.round(NEW_DEAL_MAX_RATIO*100)} % av värdet:`,
+          null,hits.slice(5,15).map(c=>({url:c.url,text:c.title})));
     }
   }
   (function initNewDealToggle(){

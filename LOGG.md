@@ -697,3 +697,7 @@
 - Byggt APK från Android-källan i bc93ab5a (notislänkar), versionCode 2/versionName 1.1, Android 8+. Inkluderar befintlig WebView-zoomfix. Efterföljande webbändringar påverkar inte APK-källan.
 - ECJ (Java 8-bytecode), SDK 34, aapt2/d8/zipalign/apksigner. Alla sju PollLogic-tester godkända, APK-signatur v2/v3 och APK-metadata verifierade. ZIP-integritet verifierad. Fysisk telefon ej testad.
 - Ny lokal debug-nyckel eftersom föregående byggnyckel inte är tillgänglig. APK:n kan därför kräva avinstallation av tidigare APK; lokal appdata kan förloras. Signeringsnyckeln är inte i ZIP eller Git. APK SHA-256: 5e7553e1275f48058e13d0e7c1ce17ecf81dfadaa0cc3dae87c21148abf89ed3.
+
+## 2026-12-19 – Muse: Vinted-workflow fixad + länkar på fyndnotiser (SW v112)
+- Actions-körning 50530835981 (och 22:05-körningen) föll på offline-testet tests/test_vinted.py: felsökningspushen ab85c197 skrev över ChatGPT:s fetch_vinted-implementation (43389a56 delresultat/cache/paus + e251c130 verifierad adressändring) med en äldre kopia, men behöll testerna. Återställt genom trevägsmerge; ab85:s 404/nätfel-skip behållen, anpassad till detailRetryAfter i stället för imagesChecked. Hela testsuiten grön inkl. 34 Vinted-tester.
+- Länkar på fyndnotifikationerna (Robins önskemål): notisen i sidan har nu "Till annonsen ↗" direkt till annonsen (Tradera/Vinted/Mix, bara https), och sammanfattningen "Fler nya fynd" länkar upp till 10 extra fynd med titel. Mobilnotisen länkade redan via data.url/notificationclick. Nytt tests/test_notice_links.js.
