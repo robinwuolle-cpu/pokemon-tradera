@@ -85,8 +85,15 @@
     [/stamped/i, "stamped", "Stamped"],
     [/\bholo(?:foil)?\b/i, "holo", "Holo"]];
   function parseQuery(q) {
-    const frac = q.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/);
-    const promo = !frac && q.match(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|SV|ME)\s*-?\s*(\d{1,3})\b/i);
+    // Japansk promo (Robin 2026-12-19): 076/SM-P — numret före
+    // koden, annan numrering än engelska SM76. Koden är
+    // identiteten; engelska indexet får aldrig svara för den.
+    const jp = q.match(/\b0*(\d{1,3})\s*\/\s*(SM|XY|BW|SV|S)\s*[-–—]?\s*P\b/i);
+    const japanesePromo = jp
+      ? `${String(+jp[1]).padStart(3, "0")}/${jp[2].toUpperCase()}-P` : null;
+    const frac = !japanesePromo && q.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/);
+    const promo = !frac && !japanesePromo &&
+      q.match(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|SV|ME)\s*-?\s*(\d{1,3})\b/i);
     let variant = null, variantLabel = null;
     for (const [re, v, label] of VARIANTS)
       if (re.test(q)) { variant = v; variantLabel = label; break; }
@@ -119,16 +126,19 @@
       .replace(/reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo|non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo|1st edition|first edition|1:a upplagan|första upplagan|shadowless|stamped|\bholo(?:foil)?\b/gi, " ")
       .replace(/\b(pokemon|pokémon|card|kort|tcg|trading|rare|ultra|secret|illustration|full art|alt art|near mint|mint|nm|english|engelsk\w*|japanese|japansk\w*)\b/gi, " ");
     if (promo) name = name.replace(promo[0], " ");
-    name = name.replace(/\s+/g, " ").trim();
+    if (jp) name = name.replace(jp[0], " ");
+    name = name.replace(/\bpromo\b/gi, " ").replace(/\s+/g, " ").trim();
     // Ren söksträng för externa sök-länkar: namn + nummer + variant
     // i stället för hela rubriken.
     const clean = [name,
-      frac ? `${frac[1]}/${frac[2]}` : promo ? promo[0].toUpperCase() : null,
+      japanesePromo ? japanesePromo + " Japanese promo"
+        : frac ? `${frac[1]}/${frac[2]}` : promo ? promo[0].toUpperCase() : null,
       celeb30 ? "30th celebration" : celebrations25 ? "celebrations" : null,
       variant].filter(Boolean).join(" ");
     return {name, num: frac ? frac[1] : promo ? promo[2] : null,
       denom: frac ? frac[2] : null,
       promo: promo ? promo[1].toUpperCase() : null,
+      japanesePromo,
       variant, variantLabel, classic, celeb30, celebrations25,
       clean, raw: q.trim()};
   }
@@ -137,6 +147,10 @@
   // när den angavs — Pikachu 6/12 ska inte ge 6/15 eller 6/10).
   function candidates(index, parsed) {
     if (!index || !index.cards) return [];
+    // Japansk promo finns inte i engelska indexet (076/SM-P är
+    // inte SM76): inga engelska kandidater, ärligt besked +
+    // annonser/länkar på koden i stället för fel pris.
+    if (parsed.japanesePromo) return [];
     const qn = norm(parsed.name);
     const out = [];
     // Paraplynamn ("30th celebration"/"celebrations") omfattar
@@ -295,6 +309,19 @@
     const nameUniqueInSet = cand && !(allCands || []).some(c =>
       c !== cand && norm(c.name) === qn && norm(c.setName) === setN);
     const hits = (cards || []).filter(c => {
+      // Japansk promo: rubriken med promo-koden (076/SM-P,
+      // 76/SM-P, SM-P 076) är träffen, namnet får gärna stämma
+      // men koden ensam räcker — den är entydig.
+      if (parsed.japanesePromo) {
+        const t = norm(c.title).replace(/ /g, "");
+        const [numPart, setPart] = parsed.japanesePromo.split("/");
+        const code = norm(parsed.japanesePromo).replace(/ /g, "");
+        const bare = code.replace(/^0+/, "");
+        const reversed = norm(setPart + numPart).replace(/ /g, "");
+        const reversedBare = norm(setPart + String(+numPart)).replace(/ /g, "");
+        return t.includes(code) || t.includes(bare) ||
+          t.includes(reversed) || t.includes(reversedBare);
+      }
       const cm = c.cardmarket || {};
       if (cand && cm.idProduct != null && cm.idProduct === cand.idProduct)
         return true;
@@ -637,6 +664,13 @@
             30d ${avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
           <div><a class="poke-search-source" href="${esc(pcUrl)}">PriceCharting ↗</a>: ${pcLine(cand, parsed)}</div>
         </div></div>`;
+    } else if (parsed.japanesePromo) {
+      html += `<p class="chat-note">🇯🇵 Japansk promo <strong>${esc(parsed.japanesePromo)}</strong>${parsed.name ? ` · ${esc(parsed.name)}` : ""} —
+        japanska promos finns inte i engelska Cardmarket-indexet, så inget
+        engelskt pris visas (det vore fel kort). Annonser med promo-koden
+        nedan; värde via
+        <a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}">Cardmarket-sökning ↗</a>
+        eller <a href="https://www.pricecharting.com/search-products?q=${q}&type=prices">PriceCharting-sökning ↗</a>.</p>`;
     } else {
       html += `<p class="chat-note">Inget kort i Cardmarket-indexet matchade
         namn+nummer. Annonser nedan matchar rubriken; prova annars

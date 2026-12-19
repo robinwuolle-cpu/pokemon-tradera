@@ -11,8 +11,88 @@
   "use strict";
   const STOP = new Set(("pokemon basic easic bazi stage evolves from hp weakness weaknes resistance retreat " +
     "illus illustrator the and for with your you this that card cards attack damage energy " +
-    "trainer supporter item stadium tool special rule prize deck hand discard shuffle " +
+    "trainer supporter item stadium tool special rule prize deck hand discard shuffle promo promos " +
     "put into play active bench opponent turn during when once ability metal road power tackle").split(" "));
+  // Japanska kort (Robin 2026-12-19, Pikachu 076/SM-P): namnet
+  // står i katakana och engelska OCR läser det inte — "PROMO"
+  // vann som namn och promo-koden 076/SM-P (nummer före koden,
+  // tvärtom mot engelska SM108) matchade ingenting. Kana-namn
+  // översätts för vanliga Pokémon; längsta träff vinner så
+  // サトシのピカチュウ blir Ash's Pikachu, inte bara Pikachu.
+  const KANA_NAMES = [
+    ["サトシのピカチュウ", "Ash's Pikachu"], ["ピカチュウ", "Pikachu"],
+    ["ライチュウ", "Raichu"], ["リザードン", "Charizard"],
+    ["リザード", "Charmeleon"], ["ヒトカゲ", "Charmander"],
+    ["フシギバナ", "Venusaur"], ["フシギソウ", "Ivysaur"],
+    ["フシギダネ", "Bulbasaur"], ["カメックス", "Blastoise"],
+    ["カメール", "Wartortle"], ["ゼニガメ", "Squirtle"],
+    ["イーブイ", "Eevee"], ["シャワーズ", "Vaporeon"],
+    ["サンダース", "Jolteon"], ["ブースター", "Flareon"],
+    ["エーフィ", "Espeon"], ["ブラッキー", "Umbreon"],
+    ["リーフィア", "Leafeon"], ["グレイシア", "Glaceon"],
+    ["ニンフィア", "Sylveon"], ["ミュウツー", "Mewtwo"],
+    ["ミュウ", "Mew"], ["ゲンガー", "Gengar"], ["ゴースト", "Haunter"],
+    ["ゴース", "Gastly"], ["ルギア", "Lugia"], ["ホウオウ", "Ho-Oh"],
+    ["レックウザ", "Rayquaza"], ["カイオーガ", "Kyogre"],
+    ["グラードン", "Groudon"], ["ジラーチ", "Jirachi"],
+    ["セレビィ", "Celebi"], ["ルカリオ", "Lucario"],
+    ["ゲッコウガ", "Greninja"], ["カビゴン", "Snorlax"],
+    ["ギャラドス", "Gyarados"], ["ラプラス", "Lapras"],
+    ["ウインディ", "Arcanine"], ["ガーディ", "Growlithe"],
+    ["キュウコン", "Ninetales"], ["ロコン", "Vulpix"],
+    ["フーディン", "Alakazam"], ["カイリキー", "Machamp"],
+    ["イワーク", "Onix"], ["ストライク", "Scyther"],
+    ["ハッサム", "Scizor"], ["カイロス", "Pinsir"],
+    ["ヘラクロス", "Heracross"], ["メタモン", "Ditto"],
+    ["フリーザー", "Articuno"], ["サンダー", "Zapdos"],
+    ["ファイヤー", "Moltres"], ["ミニリュウ", "Dratini"],
+    ["ハクリュー", "Dragonair"], ["カイリュー", "Dragonite"],
+    ["チコリータ", "Chikorita"], ["ヒノアラシ", "Cyndaquil"],
+    ["ワニノコ", "Totodile"], ["トゲピー", "Togepi"],
+    ["デンリュウ", "Ampharos"], ["バンギラス", "Tyranitar"],
+    ["キモリ", "Treecko"], ["ジュカイン", "Sceptile"],
+    ["アチャモ", "Torchic"], ["バシャーモ", "Blaziken"],
+    ["ミズゴロウ", "Mudkip"], ["ラグラージ", "Swampert"],
+    ["サーナイト", "Gardevoir"], ["ボーマンダ", "Salamence"],
+    ["メタグロス", "Metagross"], ["アブソル", "Absol"],
+    ["ナエトル", "Turtwig"], ["ヒコザル", "Chimchar"],
+    ["ポッチャマ", "Piplup"], ["レントラー", "Luxray"],
+    ["ガブリアス", "Garchomp"], ["エルレイド", "Gallade"],
+    ["ダークライ", "Darkrai"], ["シェイミ", "Shaymin"],
+    ["アルセウス", "Arceus"], ["ツタージャ", "Snivy"],
+    ["ポカブ", "Tepig"], ["ミジュマル", "Oshawott"],
+    ["ゾロアーク", "Zoroark"], ["シャンデラ", "Chandelure"],
+    ["サザンドラ", "Hydreigon"], ["レシラム", "Reshiram"],
+    ["ゼクロム", "Zekrom"], ["キュレム", "Kyurem"],
+    ["ハリマロン", "Chespin"], ["フォッコ", "Fennekin"],
+    ["ケロマツ", "Froakie"], ["ヌメルゴン", "Goodra"],
+    ["モクロー", "Rowlet"], ["ニャビー", "Litten"],
+    ["アシマリ", "Popplio"], ["ルガルガン", "Lycanroc"],
+    ["ミミッキュ", "Mimikyu"], ["ソルガレオ", "Solgaleo"],
+    ["ルナアーラ", "Lunala"], ["サルノリ", "Grookey"],
+    ["ヒバニー", "Scorbunny"], ["メッソン", "Sobble"],
+    ["アーマーガア", "Corviknight"], ["ドラパルト", "Dragapult"],
+    ["ザシアン", "Zacian"], ["ザマゼンタ", "Zamazenta"],
+    ["ニャオハ", "Sprigatito"], ["ホゲータ", "Fuecoco"],
+    ["クワッス", "Quaxly"], ["パーモット", "Pawmot"],
+    ["ソウブレイズ", "Ceruledge"], ["グレンアルマ", "Armarouge"],
+    ["コライドン", "Koraidon"], ["ミライドン", "Miraidon"],
+    ["テラパゴス", "Terapagos"], ["オーガポン", "Ogerpon"],
+    ["プリン", "Jigglypuff"], ["ニャース", "Meowth"],
+    ["コダック", "Psyduck"], ["コイキング", "Magikarp"],
+    ["ポリゴン", "Porygon"], ["プテラ", "Aerodactyl"],
+    ["カブトプス", "Kabutops"], ["オムスター", "Omastar"],
+    ["ガルーラ", "Kangaskhan"], ["エアームド", "Skarmory"],
+    ["ハガネール", "Steelix"], ["オノノクス", "Haxorus"],
+    ["ストリンダー", "Toxtricity"], ["マホイップ", "Alcremie"],
+    ["ブリムオン", "Hatterene"]];
+  function kanaName(raw) {
+    let best = null;
+    for (const [kana, name] of KANA_NAMES)
+      if (raw.includes(kana) && (!best || kana.length > best[0].length))
+        best = [kana, name];
+    return best ? best[1] : null;
+  }
   const cleanLine = s => String(s || "").replace(/[|\\_~^`<>[\]{}]/g, " ").replace(/\s+/g, " ").trim();
   const norm = s => String(s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -62,10 +142,27 @@
       }
     });
     fractions.sort((a, b) => (b.padded - a.padded) || (b.count - a.count));
-    const number = fractions.length ? `${fractions[0].n}/${fractions[0].d}` : null;
-    let promo = null;
-    const pm = raw.match(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|POP)\s*-?\s*0*(\d{1,3})\b/i);
-    if (pm) promo = `${pm[1].toUpperCase()} ${+pm[2]}`;
+    let number = fractions.length ? `${fractions[0].n}/${fractions[0].d}` : null;
+    // Japansk promo: numret står FÖRE koden (076/SM-P, även
+    // XY-P/BW-P/S-P/SV-P) nere till vänster. OCR läser ofta
+    // O för 0 och 5 för S (O76/5M-P) — båda accepteras, men
+    // bara med -P-suffixet så engelska fraktioner inte stjäls.
+    // Koden är kortets identitet; den får aldrig översättas
+    // till engelska SM76 (annan numrering, annat kort).
+    let promo = null, japanesePromo = null;
+    const jp = raw.match(/\b[O0]?(\d{1,3})\s*\/\s*(SM|5M|XY|BW|SV|S)\s*[-–—]?\s*P\b/i);
+    if (jp) {
+      const code = jp[2].toUpperCase().replace("5M", "SM");
+      japanesePromo = `${String(+jp[1]).padStart(3, "0")}/${code}-P`;
+      promo = japanesePromo;
+      number = null;
+    } else {
+      const pm = raw.match(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|POP)\s*-?\s*0*(\d{1,3})\b/i);
+      if (pm) promo = `${pm[1].toUpperCase()} ${+pm[2]}`;
+    }
+    const kana = kanaName(raw);
+    const japanese = !!(japanesePromo || kana ||
+      /[\u3040-\u30ff]/.test(raw));
     // Symboler/stämplar på kortet: 1st edition-stämpel, PROMO,
     // setkod tryckt vid numret (t.ex. "CRI EN" på Cobalion).
     const symbols = [];
@@ -74,6 +171,7 @@
       variant = "1st edition"; symbols.push("1st edition-stämpel");
     }
     if (/\bpromo\b/i.test(raw) || promo) symbols.push("promo");
+    if (japanese) symbols.push("japanskt kort");
     let setCode = null;
     const sc = raw.match(/\b([A-Z]{3})\s*(?:EN|ENG)\b/) ||
       lines.filter(l => /\d+\s*\/\s*\d+/.test(l)).join(" ").match(/\b([A-Z]{3})\b/);
@@ -86,8 +184,9 @@
       const words = line.replace(/@/g, " ").split(" ").filter(Boolean);
       words.forEach((w, wi) => {
         const clean = w.replace(/[^A-Za-zÀ-ÿ'’.-]/g, "");
-        if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]{2,}$/.test(clean) || isStop(clean) ||
-            /^(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|POP)$/i.test(clean)) return;
+        if (w.includes("/") || /^\d/.test(w) ||
+            !/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]{2,}$/.test(clean) || isStop(clean) ||
+            /^(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|POP|SM-P|XY-P|BW-P|SV-P|S-P)$/i.test(clean)) return;
         let score = clean.length * 2 - li * 1.5 - wi * .7;
         if (/^(ex|EX|GX|V|VMAX|VSTAR|LV\.?X)$/.test(words[wi + 1] || "")) score += 14;
         if (/\bHP\b|\b\d{2,3}\b/.test(line)) score += 5;
@@ -100,9 +199,14 @@
         if (!best || score > best.score) best = {name: keep.join(" "), score};
       });
     });
-    const name = best ? best.name : null;
-    return {name, number, fractions, promo, variant, setCode, symbols,
-      query: [name, number || promo, variant].filter(Boolean).join(" ").trim(), lines};
+    // Kana-namnet är kortets riktiga namn; engelska OCR-brusord
+    // (PROMO, attacknamn) får aldrig vinna över det.
+    const name = kana || (best ? best.name : null);
+    return {name, number, fractions, promo, japanesePromo, japanese,
+      variant, setCode, symbols,
+      query: [name, number || promo, variant,
+        japanesePromo ? "Japanese promo" : japanese ? "Japanese" : null]
+        .filter(Boolean).join(" ").trim(), lines};
   }
 
   // Korrigera mot riktiga kort i indexet. Exakt fraktion först:
@@ -111,6 +215,10 @@
   // bara på numret så söken visar kandidaterna (ingen gissning).
   function correctOcr(parsed, cards) {
     if (!parsed || !cards) return parsed;
+    // Japanska kort finns inte i engelska Cardmarket-indexet och
+    // numreringen skiljer sig (076/SM-P ≠ SM76): korrigera aldrig
+    // mot engelska kort, sök på promo-koden/namnet som det är.
+    if (parsed.japanese) return parsed;
     const entries = Object.entries(cards).map(([key, e]) => ({key, name: e[0], setName: e[1], label: String(e[2] || "")}));
     let pool = [];
     if (parsed.number) {
@@ -550,7 +658,10 @@
       mid: rel(-.02, -.01, 1.04, 1.02),
       tight: rel(.02, .01, .96, .98),
       nameBand: rel(-.04, -.04, 1.08, .30),
-      numBand: rel(-.04, .62, 1.0, .42)
+      numBand: rel(-.04, .62, 1.0, .42),
+      // Japansk promo-kod (076/SM-P) sitter litet nere till
+      // vänster: egen inzoomad beskärning dit.
+      promoBand: rel(-.02, .76, .66, .26)
     }[region] || [0, 0, 1, 1];
     fr[0] = Math.max(0, fr[0]); fr[1] = Math.max(0, fr[1]);
     fr[2] = Math.min(1 - fr[0], fr[2]); fr[3] = Math.min(1 - fr[1], fr[3]);
@@ -624,16 +735,35 @@
       let parsed = parseOcr(texts.join("\n"));
       setPhase("number"); step("Laser mot kortnumret");
       if (!parsed.number && !parsed.promo) {
-        for (const region of ["numBand", "tight"]) {
-          const r = await T.recognize(prep(img, region, region === "numBand"), "eng",
-            {tessedit_pageseg_mode: "6"});
-          const p2 = parseOcr(r.data.text); texts.push(r.data.text);
-          if (p2.number || p2.promo) {
-            parsed = {...parsed, number: p2.number, promo: p2.promo,
-              query: [parsed.name, p2.number || p2.promo].filter(Boolean).join(" ")};
-            break;
-          }
+        // Promo-banden först med teckenvitelist: 076/SM-P är
+        // liten text och whitelist hindrar brusbokstäver.
+        const tries = [
+          ["promoBand", true, {tessedit_pageseg_mode: "6",
+            tessedit_char_whitelist: "0123456789OSMPXYBW/- "}],
+          ["promoBand", false, {tessedit_pageseg_mode: "6"}],
+          ["numBand", true, {tessedit_pageseg_mode: "6"}],
+          ["tight", false, {tessedit_pageseg_mode: "6"}]];
+        for (const [region, thr, opts] of tries) {
+          if (token !== scanToken) return;
+          const r = await T.recognize(prep(img, region, thr), "eng", opts);
+          texts.push(r.data.text);
+          parsed = parseOcr(texts.join("\n"));
+          if (parsed.number || parsed.promo) break;
         }
+      }
+      // Japanskt kort: namnet står i katakana. Kör japansk OCR
+      // på namnbandet när promo-koden är japansk eller namnet
+      // saknas, och översätt kana-namnet (ピカチュウ = Pikachu).
+      // Misslyckas japanska datan behålls engelska resultatet.
+      if (parsed.japanesePromo || !parsed.name) {
+        setPhase("name"); step("Laser mot namnet (japanska)");
+        try {
+          const r = await T.recognize(prep(img, "nameBand", false), "jpn",
+            {tessedit_pageseg_mode: "6"});
+          if (token !== scanToken) return;
+          texts.push(r.data.text);
+          parsed = parseOcr(texts.join("\n"));
+        } catch (e) { /* japansk OCR otillgänglig: sök på koden */ }
       }
       if (token !== scanToken) return;
       prog(1); step("Matchar mot kortindexet"); setPhase("finale");
@@ -647,6 +777,7 @@
         <div class="ms-sub">${parsed.correctedFrom
           ? `OCR läste ”${esc(parsed.correctedFrom)}” — korrigerat via kortnumret till rätt kort.`
           : parsed.ambiguous ? `${parsed.ambiguous} kort har samma nummer — välj i söken.`
+          : parsed.japanesePromo ? "Japansk promo identifierad via promo-koden. Hämtar värde…"
           : parsed.number || parsed.promo ? "Kort identifierat. Hämtar värde…"
           : "Hittade inget kortnummer — rätta nedan."}
           ${parsed.symbols && parsed.symbols.length
