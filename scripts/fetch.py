@@ -1499,8 +1499,15 @@ def parse_seller_images(obj):
         fmt = (fmt or parts[0]).lower()
         key = "/".join(parts[1:]) if parts[0].lower() in rank and len(parts) > 1 else u.path
         score = rank.get(fmt, 0)
+        # Lagra alltid skarpa images-formatet (Robin 2026-12-19:
+        # suddig bild i sålda-arkivet). Arkivposter som bara har
+        # thumbnailLink (thumbs/minithumb) blev suddiga när de
+        # sträcktes över kortbredden; samma foto finns i images/.
+        path = u.path
+        if parts[0].lower() in rank and len(parts) > 1:
+            path = "/images/" + "/".join(parts[1:])
         clean = urllib.parse.urlunparse(
-            ("https", u.netloc, u.path, "", u.query, ""))
+            ("https", u.netloc, path, "", u.query, ""))
         if key not in best:
             order.append(key)
             best[key] = (score, clean)
@@ -1912,6 +1919,17 @@ def _drop_empty(rec):
 def sold_record(card):
     """Kompakt arkivpost ur ett kort (null/false tappas för storlek)."""
     rec = _drop_empty({k: card.get(k) for k in _SOLD_FIELDS})
+    # Skarp bild i arkivet: säljarbilden (images-format) vinner över
+    # sökresultatets suddiga thumbnail; ensam thumbnail uppgraderas
+    # till images-formatet av parse_seller_images.
+    imgs = parse_seller_images({"imageLinks": rec.get("sellerImages") or []})
+    if imgs:
+        rec["sellerImages"] = imgs
+        rec["thumbnail"] = imgs[0]
+    elif rec.get("thumbnail"):
+        sharp = parse_seller_images({"thumbnailLink": rec["thumbnail"]})
+        if sharp:
+            rec["thumbnail"] = sharp[0]
     cm = card.get("cardmarket") or {}
     if cm:
         rec["cardmarket"] = _drop_empty({k: cm.get(k) for k in _SOLD_CM_FIELDS})

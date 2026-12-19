@@ -770,6 +770,18 @@ function priceTrendLine(c){ const cm=c.cardmarket;
   const arrow=pct>2?"↗":pct<-2?"↘":"→";
   return `<div class="small trend-line">${arrow} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; }
 // 4+7 knappar under kortet; fotjämförelsen hanteras av upgrades10.js.
+// Skarp Tradera-bild: små format (thumbs/minithumb/preview) är
+// samma foto suddigt — byt till images-formatet. Arkivposter i
+// Avslutade har ofta bara thumbnailen sparad och blev suddiga
+// över hela kortbredden (Robin 2026-12-19).
+function sharpPhoto(u){
+  try{ const x=new URL(u);
+    if(x.hostname==="img.tradera.net")
+      x.pathname=x.pathname.replace(
+        /^\/(preview|thumbs|multithumb|minithumb|medium|250-square|large-fit|large)\//,
+        "/images/");
+    return x.href;
+  }catch{ return u; } }
 function sellerPhotos(c){
   // Alla säljarbilder till popupen (Tradera sellerImages ur detalj-
   // anropet, Vinted sellerImages ur katalogen). Bara https på
@@ -812,7 +824,7 @@ function sellerPhotos(c){
     return [...byPhoto.values()];
   }
   const list=[c.sellerImageLarge,c.thumbnail,c.sellerImage]
-    .map(ok).filter(Boolean);
+    .map(ok).filter(Boolean).map(sharpPhoto);
   return list.length?[list[0]]:[]; }
 function upgradeActions(c){ const cm=c.cardmarket, own=isOwned(c);
   // Jämför skickfoto-knappen borttagen (Robin 2026-12-19): pilar
@@ -828,7 +840,7 @@ function gallerySlides(c, img){
   const photos=sellerPhotos(c).filter(u=>u!==c.cardImage);
   const slides=photos.map((u,i)=>({src:u,seller:true,
          label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"}));
-  return slides.length?slides:(img&&img!==c.cardImage?[{src:img,label:"Säljarens foto",seller:true}]:[]);
+  return slides.length?slides:(img&&img!==c.cardImage?[{src:sharpPhoto(img),label:"Säljarens foto",seller:true}]:[]);
 }
 function galleryAttrs(c, img){
   const slides=gallerySlides(c,img);
@@ -1408,6 +1420,10 @@ function render(keepKey){
         (soldIndex.pending ? ` · ${soldIndex.pending} väntar på slutpris` : "") +
         ` · visar ${soldArchive.length} laddade (senaste månaden först). ` +
         `Sökfältet söker i laddade arkivet.</div>` +
+        `<div class="small">📊 <strong>Tabell per kort:</strong> sök kortnamn + nummer ` +
+        `i sökfältet (t.ex. Pikachu 6/12) eller tryck <strong>📊 Sålda för kortet</strong> ` +
+        `på ett kort — tabellen med datum, slutpris och snitt visas överst här. ` +
+        `Den finns också i kortsöken överst på sidan.</div>` +
         (older ? `<button type="button" id="loadOlderSold">Ladda äldre månad</button>` : "") +
         `</div>`;
     } else if (soldLoading)
@@ -1430,7 +1446,7 @@ function render(keepKey){
       for (const g of [...groups.values()].slice(0, 3)) {
         const rows = window.SoldArchive.rowsFor(g.cand);
         if (rows.length)
-          panels += `<div class="panel">${window.SoldArchive.tableHtml(rows, g.title)}</div>`;
+          panels += `<div class="panel sold-table-panel" id="soldTablePanel">${window.SoldArchive.tableHtml(rows, g.title)}</div>`;
       }
     }
   }
@@ -1598,7 +1614,7 @@ function render(keepKey){
       ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
     const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}>
-      <div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
+      <div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
       ${sellerFirst?`<div class="small imgcredit">Säljarens foto · <a href="${esc(listingUrl(c))}">öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]} ↗</a></div>`:""}
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
@@ -1626,8 +1642,8 @@ function render(keepKey){
           ? `<a class="bid-btn" href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
           : `<a href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
         <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
-        <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a>${isEnded && cm?.idProduct && cm?.name
-          ? `<button type="button" data-sold-card="${esc(cm.name + " " + (cm.cardNumber || ""))}">📊 Sålda för kortet</button>` : ""}</div>
+        <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a>${cm?.idProduct && cm?.name && cm.confidence === "exact"
+          ? `<button type="button" class="sold-table-btn" data-sold-card="${esc(cm.name + " " + (cm.cardNumber || ""))}">📊 Sålda för kortet — tabell</button>` : ""}</div>
       </div></article>`;
   }).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
@@ -1650,9 +1666,19 @@ function render(keepKey){
   const olderBtn = $("loadOlderSold");
   if (olderBtn) olderBtn.addEventListener("click", loadOlderSoldMonth);
   document.querySelectorAll("[data-sold-card]").forEach(b =>
-    b.addEventListener("click", () => {
-      $("q").value = b.dataset.soldCard; shown = PAGE; render();
-      window.scrollTo({top:0, behavior:"smooth"});
+    b.addEventListener("click", async () => {
+      // Tabellen bor i Avslutade (överst) + kortsöken. Byt vy,
+      // sök kortet och scrolla rakt till tabellen (Robin frågade
+      // var tabellen syns 2026-12-19).
+      view = "ended"; shown = PAGE;
+      document.querySelectorAll("[data-view]").forEach(x =>
+        x.classList.toggle("active", x.dataset.view === "ended"));
+      $("q").value = b.dataset.soldCard;
+      await ensureSoldArchive();
+      render();
+      const panel = document.getElementById("soldTablePanel");
+      if (panel) panel.scrollIntoView({behavior:"smooth", block:"start"});
+      else window.scrollTo({top:0, behavior:"smooth"});
     }));
   restoreAnchor(anchor);
   document.querySelectorAll("[data-seller]").forEach(b =>

@@ -295,7 +295,7 @@ imgs = fetch.parse_seller_images({
 check("seller images all, largest per photo", imgs == [
     "https://img.tradera.net/images/895/aaa.jpg",
     "https://img.tradera.net/images/895/bbb.jpg",
-    "https://img.tradera.net/thumbs/895/ddd.jpg"], imgs)
+    "https://img.tradera.net/images/895/ddd.jpg"], imgs)
 # Redan sparad förorenad cache (samma foto i 4 format) rensas likadant.
 check("seller images polluted cache cleaned", fetch.parse_seller_images(
     {"imageLinks": [
@@ -304,9 +304,15 @@ check("seller images polluted cache cleaned", fetch.parse_seller_images(
         "https://img.tradera.net/thumbs/895/aaa.jpg",
         "https://img.tradera.net/minithumb/895/aaa.jpg"]}) ==
     ["https://img.tradera.net/images/895/aaa.jpg"])
-check("seller images thumbnail fallback", fetch.parse_seller_images(
+# Ensam thumbnail uppgraderas till skarpa images-formatet
+# (sålda-arkivet visade suddig bild, Robin 2026-12-19).
+check("seller images thumbnail fallback sharp", fetch.parse_seller_images(
     {"thumbnailLink": "https://img.tradera.net/thumbs/9/x.jpg"}) ==
-    ["https://img.tradera.net/thumbs/9/x.jpg"])
+    ["https://img.tradera.net/images/9/x.jpg"])
+check("sold record thumbnail sharp", fetch.sold_record(
+    {"id": 1, "title": "Pikachu", "thumbnail":
+     "https://img.tradera.net/minithumb/9/x.jpg"})["thumbnail"] ==
+    "https://img.tradera.net/images/9/x.jpg")
 check("seller images none", fetch.parse_seller_images({}) == [])
 
 # 18. Slutpriser ur pricing/sold-items: merge + 14-dagarsrensning.

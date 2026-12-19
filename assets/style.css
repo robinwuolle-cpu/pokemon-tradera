@@ -309,3 +309,5 @@ article.card.swipe-left{outline:3px solid #e3350d;outline-offset:-3px}
 .sold-table th{font-size:.85em;opacity:.75}
 .sold-flagged{opacity:.75}
 .sold-per-card .quick{margin:.4em 0}
+.sold-table-btn{font-weight:700}
+.sold-table-panel{outline:2px solid rgba(255,203,5,.55);scroll-margin-top:120px}
