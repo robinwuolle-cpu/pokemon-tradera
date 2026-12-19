@@ -164,6 +164,101 @@ def seller_image(value):
     return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, u.query, ""))
 
 
+def image_size_score(url):
+    """Storlekspoäng ur Vinted-bildens sökväg (f800, 310x430 ...)."""
+    m = re.search(r"/f(\d+)/", url or "")
+    if m:
+        return int(m.group(1))
+    m = re.search(r"/(\d+)x(\d+)/", url or "")
+    return max(int(m.group(1)), int(m.group(2))) if m else 0
+
+
+def largest_image(value):
+    """Största signerade Vinted-bilden ur sträng/lista/objekt.
+
+    Vinted signerar bild-URL:er (?s= täcker sökvägen), så storleken
+    kan inte ändras i efterhand — den större varianten (f800) måste
+    fångas där den redan finns i katalogdatan. Bara samma foto
+    (samma t/<token>/) som den minsta varianten väljs, aldrig ett
+    annat foto ur annonsen.
+    """
+    urls = []
+
+    def collect(v):
+        if isinstance(v, str):
+            img = seller_image(v)
+            if img:
+                urls.append(img)
+        elif isinstance(v, list):
+            for x in v:
+                collect(x)
+        elif isinstance(v, dict):
+            for k in ("url", "contentUrl", "src"):
+                if isinstance(v.get(k), str):
+                    collect(v[k])
+            for k in ("thumbnails", "photos", "photo", "images", "image"):
+                if k in v:
+                    collect(v[k])
+
+    collect(value)
+    if not urls:
+        return None
+    def token(u):
+        m = re.search(r"/t/([^/]+)/", u)
+        return m.group(1) if m else u
+    first = token(urls[0])
+    same = [u for u in urls if token(u) == first] or urls
+    return max(same, key=image_size_score)
+
+
+def flight_photos(html):
+    """Största signerade fotot per annons-id ur flight-datan.
+
+    Katalogkorten bär fotoobjekt med flera signerade storlekar
+    (310x430 i griden, f800 för galleriet). Bara berikning av redan
+    extraherade annonser — inga nya annonser skapas härifrån.
+    """
+    parts, start = [], 'self.__next_f.push([1,"'
+    i = html.find(start)
+    while i >= 0:
+        j = html.find('"]) </script>', i)
+        if j < 0:
+            j = html.find('"])</script>', i)
+        if j < 0:
+            break
+        try:
+            parts.append(json.loads('"' + html[i + len(start):j] + '"'))
+        except ValueError:
+            pass
+        i = html.find(start, j)
+    stream = "".join(parts)
+    photos = {}
+    mark = '"items":'
+    at = stream.find(mark)
+    while at >= 0:
+        try:
+            pos = at + len(mark)
+            while pos < len(stream) and stream[pos] in " \t\r\n":
+                pos += 1
+            catalogue, _ = json.JSONDecoder().raw_decode(stream, pos)
+        except ValueError:
+            at = stream.find(mark, at + len(mark))
+            continue
+        for entry in catalogue.get("items", []) if isinstance(catalogue, dict) else []:
+            if not isinstance(entry, dict):
+                continue
+            item = entry.get("productItem") or entry
+            if not isinstance(item, dict) or item.get("id") is None:
+                continue
+            big = largest_image([item.get(k) for k in
+                                 ("photo", "photos", "image", "images")
+                                 if item.get(k)])
+            if big and image_size_score(big) > 430:
+                photos[str(item["id"])] = big
+        at = stream.find(mark, at + len(mark))
+    return photos
+
+
 def img_src(attrs):
     """Bästa bild-URL ur en img-tagg: srcset (störst), src, data-src."""
     srcset = attrs.get("srcset") or attrs.get("data-srcset") or ""
@@ -333,7 +428,7 @@ def extract_listings(html):
     doc.feed(html)
     results = {}
 
-    def add(url, title, amount, explicit_total=None, image=None, seller=None):
+    def add(url, title, amount, explicit_total=None, image=None, seller=None, image_large=None):
         url = vinted_url(url)
         if not url or not amount:
             return
@@ -347,7 +442,11 @@ def extract_listings(html):
             item = {"id": key, "title": title, "url": url,
                     "price": amount[0], "currency": amount[1],
                     "seller": name, "sellerId": uid, "sellerUrl": profile,
-                    "sellerImage": seller_image(image)}
+                    "sellerImage": seller_image(image),
+                    "sellerImageLarge": largest_image(image_large)
+                    if image_large and image_size_score(
+                        largest_image(image_large) or "") > image_size_score(
+                        seller_image(image) or "") else None}
             if from_url:
                 item["titleSource"] = "url"
             label_total = total_from_label(title, amount)
@@ -362,6 +461,8 @@ def extract_listings(html):
             if previous is None or (previous.get("titleSource") == "url" and not from_url):
                 if previous is not None and not item.get("sellerImage"):
                     item["sellerImage"] = previous.get("sellerImage")
+                if previous is not None and not item.get("sellerImageLarge"):
+                    item["sellerImageLarge"] = previous.get("sellerImageLarge")
                 if previous is not None and not item.get("sellerUrl"):
                     for k in ("seller", "sellerId", "sellerUrl"):
                         item[k] = previous.get(k)
@@ -369,6 +470,8 @@ def extract_listings(html):
             elif (previous["price"], previous["currency"]) == amount:
                 if not previous.get("sellerImage") and item.get("sellerImage"):
                     previous["sellerImage"] = item["sellerImage"]
+                if not previous.get("sellerImageLarge") and item.get("sellerImageLarge"):
+                    previous["sellerImageLarge"] = item["sellerImageLarge"]
                 if not previous.get("sellerUrl") and item.get("sellerUrl"):
                     for k in ("seller", "sellerId", "sellerUrl"):
                         previous[k] = item.get(k)
@@ -403,7 +506,7 @@ def extract_listings(html):
                         continue
                     add(product.get("url") or offer.get("url"), product.get("name"),
                         money(offer.get("price"), offer.get("priceCurrency")),
-                        image=product.get("image"),
+                        image=product.get("image"), image_large=product.get("image"),
                         seller=seller_info(offer.get("seller")
                                            or product.get("seller")))
                     break
@@ -460,6 +563,17 @@ def extract_listings(html):
         item = results.get(key)
         if item is not None and not item.get("sellerUrl"):
             item["seller"], item["sellerId"], item["sellerUrl"] = info
+    # Större signerat foto (f800) ur flight-datan till foto-popupen;
+    # gridens 310x430 blir suddig förstorad. Bara samma foto-token.
+    for key, big in flight_photos(html).items():
+        item = results.get(key)
+        if item is None:
+            continue
+        cur = item.get("sellerImage") or ""
+        tok = lambda u: (re.search(r"/t/([^/]+)/", u or "") or [None, None])[1]
+        if not cur or tok(big) == tok(cur):
+            if image_size_score(big) > image_size_score(cur):
+                item["sellerImageLarge"] = big
     return list(results.values())[:LIMIT]
 
 
@@ -689,7 +803,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "seller", "sellerId", "sellerUrl") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "seller", "sellerId", "sellerUrl") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")

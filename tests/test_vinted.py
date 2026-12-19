@@ -54,7 +54,7 @@ class VintedTest(unittest.TestCase):
         self.assertEqual(v.extract_listings(html), [
             {"id":"123", "title":"Charizard 4/102", "url":"https://www.vinted.se/items/123-charizard",
              "price":150.0,"currency":"SEK","seller":None,"sellerId":None,
-             "sellerUrl":None,"sellerImage":None}])
+             "sellerUrl":None,"sellerImage":None,"sellerImageLarge":None}])
 
     def test_seller_link_grid_flight_and_jsonld(self):
         # Säljarlänk i grid-kortet: namn + profil-URL plockas ut så
@@ -120,6 +120,35 @@ class VintedTest(unittest.TestCase):
              "price": 10.0, "currency": "SEK"}], None, 11, db)
         counts = {c["id"]: c["sellerCount"] for c in cards}
         self.assertEqual(counts, {"1": 2, "2": 2, "3": None})
+
+    def test_large_signed_photo_from_flight(self):
+        # Popupen blev suddig med gridens 310x430. Vinted-URL:er är
+        # signerade, så f800-varianten fångas ur flight-datan (samma
+        # foto-token), aldrig genom att ändra storleken i URL:en.
+        import json as _json
+        small = ("https://images1.vinted.net/t/05_abc_XyZ/310x430/"
+                 "aa11.webp?s=111")
+        big = ("https://images1.vinted.net/t/05_abc_XyZ/f800/"
+               "aa11.webp?s=222")
+        other = ("https://images1.vinted.net/t/05_zzz_QwE/f800/"
+                 "bb22.webp?s=333")
+        self.assertEqual(v.largest_image([small, big, other]), big)
+        stream = _json.dumps({"items": {"items": [
+            {"productItem": {"id": 789, "title": "Mew 151",
+                             "photo": {"url": small, "thumbnails": [
+                                 {"url": small}, {"url": big}]}},
+             "user": {"id": 777, "login": "mew_seller"}}]}})
+        flight = ('<script>self.__next_f.push([1,'
+                  + _json.dumps("x" + stream) + '])</script>')
+        html = flight + """
+        <div data-testid="grid-item">
+          <a href="/items/789-mew" title="Mew 151"></a>
+          <img src="%s">
+          <p data-testid="item--price-text">80 kr</p>
+        </div>""" % small
+        item = v.extract_listings(html)[0]
+        self.assertEqual(item["sellerImage"], small)
+        self.assertEqual(item["sellerImageLarge"], big)
 
     def test_generic_brand_and_image_alt(self):
         html = """

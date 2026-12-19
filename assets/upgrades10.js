@@ -15,6 +15,20 @@
     localStorage.setItem(OWNED_KEY, JSON.stringify(list)); } catch {} };
 
   // --- 4: skickfoto som popup-galleri (bläddra/svep) ----------------
+  // Tradera-thumbnailen är liten/suddig i popupen: samma bild finns i
+  // large-fit-format (img.tradera.net/large-fit/...). Vinted-URL:er är
+  // signerade och kan inte storleksändras — där skickas den större
+  // signerade varianten med från hämtningen (sellerImageLarge).
+  // Faller stora bilden, visas originalet i stället.
+  const largePhoto = src => {
+    try {
+      const u = new URL(src);
+      if (u.hostname === "img.tradera.net")
+        u.pathname = u.pathname.replace(
+          /^\/(thumbs|multithumb|medium|250-square)\//, "/large-fit/");
+      return u.href;
+    } catch { return src; }
+  };
   let gallery = null;
   function closeGallery() {
     if (!gallery) return;
@@ -26,7 +40,9 @@
   function openGallery(cmp) {
     closeGallery();
     const slides = [
-      {src: cmp.dataset.compareSeller, label: "Säljarens foto",
+      {src: largePhoto(cmp.dataset.compareSeller),
+       fallback: cmp.dataset.compareSellerFallback || cmp.dataset.compareSeller,
+       label: "Säljarens foto",
        hint: "Kolla skick, kanter och yta"},
       {src: cmp.dataset.compareCard, label: "Kortbild",
        hint: "Så ska kortet se ut"}];
@@ -69,6 +85,10 @@
     const dots = [...overlay.querySelectorAll(".photo-gallery-dots span")];
     const show = i => {
       index = (i + slides.length) % slides.length;
+      img.onerror = slides[index].fallback &&
+        slides[index].fallback !== slides[index].src
+        ? () => { img.onerror = null; img.src = slides[index].fallback; }
+        : null;
       img.src = slides[index].src;
       img.alt = slides[index].label;
       caption.textContent = slides[index].label;
