@@ -345,13 +345,11 @@
     return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button></div>`; };
   // Pilar höger/vänster direkt vid annonsbilden (Robin 2026-12-19).
   const gallerySlides=(c,img)=>{
+    // Faktisk annonsbild först, kortbilden sist (Robin 2026-12-19).
     const photos=sellerPhotos(c).filter(u=>u!==c.cardImage);
-    const slides=c.cardImage
-      ? [{src:c.cardImage,label:"Kortbild",seller:false},
-         ...photos.map((u,i)=>({src:u,seller:true,
-           label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"}))]
-      : photos.map((u,i)=>({src:u,seller:true,
-          label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"}));
+    const slides=[...photos.map((u,i)=>({src:u,seller:true,
+           label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"})),
+      ...(c.cardImage?[{src:c.cardImage,label:"Kortbild",seller:false}]:[])];
     return slides.length?slides:(img?[{src:img,label:"Bild",seller:true}]:[]); };
   const galleryAttrs=(c,img)=>{
     const slides=gallerySlides(c,img);
@@ -671,11 +669,13 @@
       const dupBadge=dupGroup&&dupGroup.length>1?`<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0]===c?"billigast här ✓":"billigast "+kr(totalSek(dupGroup[0])??dupGroup[0].currentPriceSek)}</span>`:"";
       const alarmBadge=isFavorite(c)&&mp&&underMax?`<span class="badge alarm">🔔 favorit under maxpris</span>`:"";
       const ownedBadge=isOwned(c)?`<span class="badge owned">📚 äger</span>`:"";
-      const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts),
-        sellerImg=sellerImageUrl(c.sellerImage);
+      const cardImg=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts),
+        sellerImg=sellerImageUrl(c.sellerImage),
+        slides0=gallerySlides(c,sellerImg), img=slides0[0]?.src||cardImg||sellerImg,
+        sellerFirst=!!slides0[0]?.seller;
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
-        <div class="imgwrap"${galleryAttrs(c,img||sellerImg)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-seller="${esc(sellerImg||"")}" data-url="${esc(c.url)}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:sellerImg?`<img loading="lazy" class="cardimg sellerimg" src="${esc(sellerImg)}" data-seller="" onerror="imgFallbackVinted(this)" alt="${esc(c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img||sellerImg)}</div>
-        ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}">säljarens foto på Vinted ↗</a></div>`:sellerImg?`<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(c.url)}">öppna annonsen ↗</a></div>`:""}
+        <div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-card="${esc(cardImg||"")}" data-fallback="${esc(sellerFirst&&cardImg?cardImg:(fallback||""))}" data-seller="${esc(sellerImg||"")}" data-url="${esc(c.url)}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
+        ${sellerFirst?`<div class="small imgcredit">Säljarens foto först${cardImg?(c.cardImageStandard?" · kortbild sist (standardtryck unlimited)":" · kortbild sist"):""} · <a href="${esc(c.url)}">öppna annonsen på Vinted ↗</a></div>`:cardImg?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}">säljarens foto på Vinted ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
         <div class="body">
           <div><span class="badge ${c.kind}">${KIND[c.kind]||"Osäkert"}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>

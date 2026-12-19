@@ -435,3 +435,9 @@
 - Cache: `imagesChecked` + foton bevaras från förra körningen per annons-id (bara vid samma huvudfoto — bytta bilder kontrolleras om) och vid prisomräkning, så täckningen växer körning för körning utan omhämtning. Metadata `detailPhotosFetched`/`detailPhotosChecked` i datan. Paus mitt i detaljhämtningen sparar färsk katalogdata med pausstatus.
 - Configändringen triggar full Vinted-hämtning vid push, så de första 120 annonserna får alla bilder direkt; resten fylls på timkörningarna. Ärligt: annonser långt ner i listan visar bara huvudfotot tills deras tur kommer.
 - Testat: nya regressionstester (galleri med relaterade annonser exkluderade, JSON-LD-reserv med huvudfoto-krav, tak/cache/robots-paus), hela testsuiten grön (Vinted 23, matchning, PriceCharting), node --check grön, headless mobilvy 390×780 syntetisk annons med 3 säljarfoton: räknare 1/4 Kortbild → 2/4, 3/4, 4/4 Säljarens foto 1–3 av 3, inga JS-fel.
+
+## 2026-12-19 – Muse: faktisk annonsbild först, kortbilden sist
+- Robin 11:23: visa en faktisk annonsbild i stället för kortbilden först.
+- Ordningen i bildbläddringen (pilar vid annonsbilden + popup) ändrad på Tradera+Vinted+Mix: alla säljarbilder först, kortbilden sist. Första bilden som visas på annonskortet är nu säljarens foto (stora formatet, aldrig suddig thumbnail); saknas säljarfoto visas kortbilden som förut. Faller säljarfotot laddas kortbilden som reserv.
+- Bildtexten under bilden säger "Säljarens foto först · kortbild sist" när säljarfoto finns.
+- Cache-bust ?v=20261219sellerfirst, service worker-cache v70.
