@@ -437,7 +437,7 @@ main{gap:18px;padding-bottom:32px}
    primärraden (typ + tid/Fast pris + ⭐ Följer) är nowrap; typ och
    tid får krympa/kapas vid behov, Följer-knappen krymper aldrig.
    Övriga badges ligger i en egen rad under som får wrappa. */
-.body>div.badge-row-primary{display:flex;flex-wrap:nowrap;gap:5px;align-items:center;min-width:0}
+.body>div.badge-row-primary{display:flex;flex-wrap:nowrap;gap:5px;align-items:center;justify-content:center;min-width:0}
 .badge-row-primary .badge{white-space:nowrap;padding:3px 7px;font-size:11.5px}
 .badge-row-primary .badge-kind,.badge-row-primary .badge.source{flex:none}
 .badge-row-primary .time-badge{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}

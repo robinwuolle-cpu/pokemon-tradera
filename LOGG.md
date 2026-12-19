@@ -616,3 +616,7 @@
 ## 2026-12-19 – Muse: Följer bredvid tiden, aldrig egen rad
 - Robin 16:59: Följer ska vara bredvid tiden, inte överst — men den flyttade ner en rad ibland (lång tidstext). "⭐ Följer" tillbaka direkt efter tidsbadgen på Tradera/Mix och efter Fast pris på Vinted; primärraden (typ + tid + Följer) är nu nowrap så knappen aldrig wrappar ner, övriga badges (skick m.m.) ligger i en egen rad under som får wrappa. Tiden kortad över 1 h ("27 h 36 min" i stället för "27 h 36 min 32 s kvar") så allt får plats även i Mix med källbadgen.
 - Cache-bust ?v=20261219foljervidtiden, SW v99. Testat: hela testsuiten grön (matching/Vinted/PriceCharting/card-scan/category), node --check grön, headless mobilvy 390x844 med riktig style.css (Zapdos aktiv, Suicune i Mix med källbadge, Vinted Fast pris): Följer på samma rad som tiden på alla tre, exakt en knapp per kort, ingen i bildytan, inga JS-fel. Skärmbild: workspace/pokemon-tradera-foljervidtiden/foljer-vid-tiden.png.
+
+## 2026-12-19 – Muse: Centrera raden typ + tid + Följer
+- Robin 17:05: centrera hela raden (typ + tid/Fast pris + ⭐ Följer). Primärraden (.badge-row-primary) har nu justify-content:center på Tradera/Vinted/Mix; nowrap och Följer bredvid tiden oförändrat.
+- Cache-bust ?v=20261219centreradrad, SW v100. Testat headless mobilvy 390x844 med riktig style.css (Tradera, Mix med källbadge, Vinted Fast pris): innehållsmitten exakt på radmitten (195/195) alla tre, samma rad, hela testsuiten grön, node --check grön. Skärmbild: workspace/pokemon-tradera-centreradrad/centrerad-rad.png.
