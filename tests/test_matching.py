@@ -758,22 +758,17 @@ check("manual_index 30th secret rares",
       all(f"30th|{n}" in idx for n in (143, 151, 152, 154)),
       sorted(k for k in idx if k.startswith("30th|1")))
 
-# Rullande hämtfönster (2026-12-19): dagtid slutar idag, från 18:00
-# 18 h framåt så listan inte står tom efter midnatt när GitHubs
-# schema tappas.
+# Hämtfönster idag+imorgon (2026-12-19): varje landad körning
+# laddar nästkommande dag också, så listan aldrig står tom när
+# GitHubs schema tappas över midnatt.
 from zoneinfo import ZoneInfo as _ZI
 _tz = _ZI("Europe/Stockholm")
-_noon = datetime(2026, 12, 19, 12, 0, tzinfo=_tz)
-check("fönster dagtid = idag 23:59",
-      fetch.fetch_window_end(_noon).date().isoformat() == "2026-12-19"
-      and fetch.fetch_window_end(_noon).hour == 23,
-      fetch.fetch_window_end(_noon))
-_late = datetime(2026, 12, 18, 23, 24, tzinfo=_tz)
-check("fönster 23:24 rullar till imorgon eftermiddag",
-      fetch.fetch_window_end(_late) == _late + timedelta(hours=18),
-      fetch.fetch_window_end(_late))
-_night = datetime(2026, 12, 19, 1, 53, tzinfo=_tz)
-check("fönster 01:53 = idag 23:59",
-      fetch.fetch_window_end(_night).date().isoformat() == "2026-12-19"
-      and fetch.fetch_window_end(_night).hour == 23,
-      fetch.fetch_window_end(_night))
+for _label, _t, _want in [
+        ("12:00", datetime(2026, 12, 19, 12, 0, tzinfo=_tz), "2026-12-20"),
+        ("23:24", datetime(2026, 12, 18, 23, 24, tzinfo=_tz), "2026-12-19"),
+        ("01:53", datetime(2026, 12, 19, 1, 53, tzinfo=_tz), "2026-12-20"),
+        ("02:32", datetime(2026, 12, 19, 2, 32, tzinfo=_tz), "2026-12-20")]:
+    _end = fetch.fetch_window_end(_t)
+    check(f"fönster {_label} = imorgon 23:59",
+          _end.date().isoformat() == _want and _end.hour == 23
+          and _end > _t + timedelta(hours=20), _end)

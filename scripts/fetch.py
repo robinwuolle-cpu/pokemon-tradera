@@ -1196,20 +1196,19 @@ def http_json(url, headers=None, body=None, timeout=60):
 
 
 def fetch_window_end(now):
-    """Slut för hämtfönstret (svensk tid).
+    """Slut för hämtfönstret (svensk tid): alltid imorgon 23:59.
 
-    Dagtid: auktioner som slutar idag. Från 18:00 rullar fönstret
-    18 timmar framåt i stället, så morgondagens auktioner redan
-    finns i datan när dagens tar slut. Utan det blev listan tom
-    efter midnatt tills nästa schemalagda hämtning landade — och
-    GitHubs schema försenas/tappas ofta timmar (2026-12-19 01:47:
-    datan från 23:24, 23 kort, alla slutade, tom lista trots att
-    Robin sett kort före omladdningen för popup-uppdateringen).
+    Robin 2026-12-19 02:32: sidan laddade inga nya annonser —
+    datan var från 2026-12-18 23:24 och GitHubs schema (7,37 varje
+    timme) hade inte landat på över 3 timmar, så listan stod tom
+    trots att auktioner går ut idag. "Finns det inga som går ut
+    idag? Isåfall ladda för nästkommande dag." Därför hämtas alltid
+    idag + nästkommande dag: varje körning som faktiskt landar
+    fyller listan för två dagar, så den aldrig står tom bara för
+    att schemat tappas över midnatt. Dagens kort sorteras först
+    (sluttid), imorgons efter.
     """
-    day_end = datetime.combine(now.date(), time.max, TZ)
-    if day_end - now > timedelta(hours=6):
-        return day_end
-    return now + timedelta(hours=18)
+    return datetime.combine(now.date() + timedelta(days=1), time.max, TZ)
 
 
 def fetch_tradera(app_id, app_key):
