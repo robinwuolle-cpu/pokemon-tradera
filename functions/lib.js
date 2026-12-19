@@ -1,7 +1,7 @@
 // Tradera-proxy: realtidsbud utan att App Key någonsin når frontend.
 //
 // Frontend skickar annons-id:n + Firebase ID-token. Funktionen
-// verifierar token (bara inloggade PokéTradera-användare), anropar
+// verifierar token (bara inloggade PokéScalperGang-användare), anropar
 // Traderas API med App Id/Key ur Secret Manager och svarar bara med
 // budfält — aldrig nycklar, aldrig hela annonsobjektet.
 //

@@ -64,7 +64,7 @@ firebase deploy --only functions:traderaBids
 1. Öppna funktions-URL:en i webbläsaren: svaret ska vara
    `{"error":"login-required"}` — det är rätt (utan inloggning
    släpps ingen igenom).
-2. Ladda om PokéTradera-appen, logga in som vanligt och titta på
+2. Ladda om PokéScalperGang-appen, logga in som vanligt och titta på
    ett Tradera-kort: inom ~15 sekunder ska budcellen få en grön
    **● live**-markering (även om budet står still) och budet,
    diffen, budknappen och **budhistorik-raden** uppdateras på
@@ -75,7 +75,7 @@ firebase deploy --only functions:traderaBids
    traderaBids → Logs).
 
 ## Så skyddas nyckeln och kvoten
-- Bara inloggade PokéTradera-användare (Firebase ID-token
+- Bara inloggade PokéScalperGang-användare (Firebase ID-token
   verifieras i funktionen) och bara från
   `robinwuolle-cpu.github.io` (CORS-allowlist).
 - Max 12 annons-id:n per förfrågan, 30 förfrågningar/minut och

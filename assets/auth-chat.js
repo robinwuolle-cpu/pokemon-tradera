@@ -1,4 +1,4 @@
-// Google-inloggning + chatt (allmän + PM) för PokéTradera.
+// Google-inloggning + chatt (allmän + PM) för PokéScalperGang.
 // Eget Firebase-projekt, samma mönster som Mörkervalv (Firebase Auth +
 // Firestore) men helt separat projekt/data.
 //
@@ -281,7 +281,7 @@ function renderChatState() {
     onlineEl.hidden = true;
     usersEl.hidden = true;
     msgsEl.innerHTML = `<p class="chat-note">Chatten väntar på Firebase-setup.
-      När Robin skapat PokéTraderas eget Firebase-projekt och lagt in
+      När Robin skapat PokéScalperGangs eget Firebase-projekt och lagt in
       configen (se FIREBASE-SETUP.md i repot) aktiveras Google-inloggning
       och chatt här. Tills dess fungerar sidan som förut.</p>`;
     inputEl.disabled = true;
@@ -452,7 +452,7 @@ function showGate(message) {
     gate.innerHTML = `
       <div class="auth-card">
         <div class="auth-ball" aria-hidden="true"></div>
-        <h2>PokéTradera</h2>
+        <h2>PokéScalperGang</h2>
         <p>Logga in med Google för att komma in.</p>
         <button type="button" id="authGoogle" disabled>Laddar inloggning…</button>
         <p id="authMsg" class="chat-note" role="status"></p>

@@ -425,7 +425,7 @@
       list.map(c => `• ${c.title} — ${c.price != null ?
         Math.round(c.price).toLocaleString("sv-SE") + " kr" : "–"}` +
         `${c.value ? " (värde " + Math.round(c.value).toLocaleString("sv-SE") + " kr)" : ""}\n  ${c.url}`).join("\n") +
-      "\n\nÖppna listan i PokéTradera: " + link;
+      "\n\nÖppna listan i PokéScalperGang: " + link;
     try {
       if (navigator.share) { await navigator.share({title: "Intressanta Pokémonkort", text, url: link}); return; }
       throw new Error("no-share");

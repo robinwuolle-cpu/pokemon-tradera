@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch  # pc_name/pc_slug/PC_SET_SLUG/PC_NO_DIRECT/lid_key/compact
 
 BASE = "https://www.pricecharting.com"
-USER_AGENT = ("Poketradera/1.0 (owner-approved PriceCharting price "
+USER_AGENT = ("PokeScalperGang/1.0 (owner-approved PriceCharting price "
               "lookup; github.com/robinwuolle-cpu/pokemon-tradera)")
 
 # Variantprodukter som INTE är basprodukten sökningen visar.

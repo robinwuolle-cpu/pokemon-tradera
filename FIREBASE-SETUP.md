@@ -1,8 +1,8 @@
-# Firebase-setup för PokéTradera (Google-inloggning + chatt)
+# Firebase-setup för PokéScalperGang (Google-inloggning + chatt)
 
 Koden är redan byggd och pushad, men **avstängd** tills configen
 finns i `assets/firebase-config.js`. Det här är det enda som kräver
-dig, Robin — eget Firebase-projekt för PokéTradera (inte Mörkervalvs).
+dig, Robin — eget Firebase-projekt för PokéScalperGang (inte Mörkervalvs).
 Räkna med ~10 minuter. Klistra aldrig in några nycklar i chatten;
 configen redigeras direkt i filen på GitHub (steg 6).
 

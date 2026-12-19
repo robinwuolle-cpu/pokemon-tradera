@@ -1,4 +1,4 @@
-// PokéTradera realtidsproxy (Cloud Functions 2nd gen).
+// PokéScalperGang realtidsproxy (Cloud Functions 2nd gen).
 // Deploy + secrets: se PROXY-SETUP.md. Nycklarna sätts av Robin med
 // `firebase functions:secrets:set` och finns bara i Secret Manager —
 // aldrig i repot, aldrig i chatten, aldrig i frontend.

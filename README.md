@@ -1,4 +1,6 @@
-# Pokémonkort som går ut idag
+# PokéScalperGang
+
+Pokémonkort som går ut idag — Tradera + Vinted mot Cardmarket/PriceCharting.
 
 Sida som listar Pokémon-auktioner på Tradera som slutar idag (svensk tid),
 med riktig kortbild (TCGdex-skanning för identifierade kort, Tradera-
@@ -197,27 +199,6 @@ körningar minst 24 timmar eller längre enligt Retry-After. Vid HTTP
 401/403/451, nekad robots.txt eller verifieringshinder förblir hämtningen
 pausad tills tillståndet kontrollerats och `resume_token` höjts. Höj
 inte token som ett sätt att kringgå en spärr.
-
-### Stabilitet och status
-
-Katalogens verifierade annonser sparas atomärt före detaljfasen. Om kataloghämtningen
-avbryts efter några sidor visas endast de nya, verifierade delresultaten med
-tydlig status; utan nya annonser behålls föregående snapshot. En omdirigering
-(loggad med HTTP-kod och sökväg), verifieringshinder eller nekad åtkomst
-stoppar alla Vinted-anrop, även i detaljfasen. Enda undantaget är HTTP 301/307/308 till en ny slug på exakt samma HTTPS-origin och samma numeriska annons-id, utan query/fragment. Detaljfasen får då göra högst ett separat anrop efter robots.txt-kontroll, ordinarie väntetid och kontroll av anropstak/tidsbudget. Andra omdirigeringar och redirectkedjor pausar fortfarande hela hämtningen.
-Vid HTTP 404/410 på en enskild detaljsida används katalogens bild och
-detaljen får 24 timmars omhämtningspaus. Tom bilddata räknas inte som verifierad
-cache. Fotocache återanvänds endast vid samma identifierbara huvudfoto.
-Detaljfasen återanvänder katalogens robots.txt och väntetider; gemensam
-tidsbudget lämnar marginal för skrivning och publicering.
-
-Nya statusfält: `catalogComplete`, `failureStage`, `detailRequests`,
-`detailUnavailable` och `detailBudgetReached`. GitHub Actions visar en
-sammanfattning som skiljer färsk hämtning, avbrott, redan aktiv paus och
-prisomräkning utan Vinted-anrop. Exit 2 innebär fortfarande ett verkligt
-avbrott; en aktiv paus vid nästa körning gör inga Vinted-anrop och ger exit 0.
-En tidsbestämd 429-paus kan inte kortas genom att ändra resume_token.
-
 
 För att stänga av, sätt `"authorized": false` i konfigurationsfilen eller GitHub Actions repository variable `VINTED_SCRAPING_AUTHORIZED` till `0` (överordnad avstängning).
 Tradera-workflowen påverkas inte. Observera att avstängning inte tar bort

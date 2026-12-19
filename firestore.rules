@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// PokéTradera (eget Firebase-projekt): Google-inloggning krävs för
+// PokéScalperGang (eget Firebase-projekt): Google-inloggning krävs för
 // allt. Allmän chatt läses/skrivs av inloggade; PM bara av
 // de två deltagarna. Ingen kan skriva i någon annans namn, ändra
 // eller radera andras meddelanden, eller läsa användarlistan

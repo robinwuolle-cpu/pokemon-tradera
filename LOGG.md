@@ -640,3 +640,8 @@
 - Robin 17:16: säljarfoto-texten ska vara kvar — det var Följer-knappen bakom den som inte behövs, den finns på annat ställe. Orsak: "⭐ Följer" renderades två gånger per kort (kvar i bildytan från översta-raden-versionen, dold bakom säljarfoto-overlayen, plus bredvid tiden). Bildytans Följer borttagen på Tradera/Vinted/Mix (app.js + vinted.js); enda Följer är nu bredvid tiden/Fast pris.
 - Säljarfoto-texten återställd exakt som före borttagningen: overlayen "Säljarens foto · öppna ↗" nere på bilden och bildräknaren "1/5 · Säljarens foto 1 av 5" (även vid bläddring, upgrades10.js).
 - Cache-bust ?v=20261219saljartextkvar, SW v102. Testat headless mobilvy 390x844 syntetiska kort: exakt en Följer per kort, ingen i bildytan, overlay + räknare synliga, inga JS-fel; hela testsuiten grön, node --check grön. Skärmbild: workspace/pokemon-tradera-saljartextkvar/saljartext-kvar.png.
+
+## 2026-12-19 – Muse: namnbyte till PokéScalperGang
+- Robin 17:36: allt som heter PokéTradera ska heta PokéScalperGang. Namnet bytt överallt där det syns: laddskärm ("Laddar PokéScalperGang…"), login-sidan, sidtitlar, apple-mobile-web-app-title, manifestets name/short_name (hemskärmsnamnet), delningstexten i upgrades10.js, README-rubriken samt dokumentationen (FIREBASE-SETUP.md, PROXY-SETUP.md) och kommentarer i auth-chat/firebase-config/firestore.rules/functions. PriceCharting-user-agenten bytt till PokeScalperGang/1.0.
+- Tekniska id:n medvetet kvar (skulle annars bryta inloggning/data): Firebase-projektet `poketradera`, proxy-URL:en, lagringsnycklar (`poketradera-*`), window-globaler/event (`POKETRADERA_*`, `poketradera-auth`) och repo-/Pages-adressen pokemon-tradera. Äldre loggposter ovan behåller gamla namnet som historik.
+- Cache-bust ?v=20261219scalpergang, SW v103.

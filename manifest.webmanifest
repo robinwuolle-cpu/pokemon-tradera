@@ -34,9 +34,9 @@
     }
   ],
   "lang": "sv",
-  "name": "Pokémon Tradera — maxbud & bevakning",
+  "name": "PokéScalperGang — maxbud & bevakning",
   "scope": ".",
-  "short_name": "PokéTradera",
+  "short_name": "PokéScalperGang",
   "start_url": "index.html",
   "theme_color": "#14161c"
 }
