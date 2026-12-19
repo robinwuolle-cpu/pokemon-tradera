@@ -1628,14 +1628,18 @@ function render(keepKey){
         `${Math.round(CONDITION_FACTOR[cond]*100)}% av ${kr(basePriceSek(c))} = ` +
         `<strong>${kr(effPrice)}</strong> — maxbud räknat på skickpriset</div>` : "";
     const sellerUrl = isVinted(c) ? sellerCardsUrl(c) : null;
-    const sellerLine = c.seller
-      ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
+    // Säljarens namn + antal annonser ovanför säljarfoto-raden på
+    // bilden (Robin 2026-12-19 17:51), inte gömt under Visa mer.
+    // Tryck på namnet filtrerar på säljaren som förut; omdöme/risk
+    // ligger kvar under Visa mer.
+    const sellerOverlay = c.seller
+      ? `<div class="small seller seller-overlay">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
         (c.sellerCount > 1
           ? ` · ${c.sellerCount} ${isVinted(c) ? "annonser" : "auktioner idag"}`
           : ` · 1 ${isVinted(c) ? "annons" : "auktion idag"}`) +
-        (sellerUrl ? ` · <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a>` : "") + `</div>`
+        (sellerUrl ? ` · <a href="${esc(sellerUrl)}" aria-label="Alla säljarens Pokémonkort på Vinted">alla ↗</a>` : "") + `</div>`
       : sellerUrl
-        ? `<div class="small seller">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`
+        ? `<div class="small seller seller-overlay">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`
         : "";
     const slides0 = gallerySlides(c, c.thumbnail || c.sellerImage);
     const img = slides0[0]?.src || null;
@@ -1668,7 +1672,7 @@ function render(keepKey){
       ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
     const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}>
-      <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
+      <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerOverlay}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
         <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`
@@ -1692,7 +1696,7 @@ function render(keepKey){
         ${cmLine}
         ${pcLine}
         ${soldLine}
-        ${sellerLine}${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
+        ${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
         ${shipLine}
         ${condLine}
         ${isNonSingle(c) ? "" : condSelect}

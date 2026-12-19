@@ -633,11 +633,13 @@
       const soldLine=window.SoldArchive?.avgLine?window.SoldArchive.avgLine(c,show):"";
       const blend=show&&window.blendedValueSek?window.blendedValueSek(c):null;
       const sellerUrl=sellerCardsUrl(c);
-      const sellerLine=c.seller
-        ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
+      // Säljarens namn + antal annonser ovanför säljarfoto-raden
+      // på bilden (Robin 2026-12-19 17:51), inte under Visa mer.
+      const sellerOverlay=c.seller
+        ?`<div class="small seller seller-overlay">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
           (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+
-          (sellerUrl?` · <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a>`:"")+`</div>`
-        :sellerUrl?`<div class="small seller">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`:"";
+          (sellerUrl?` · <a href="${esc(sellerUrl)}" aria-label="Alla säljarens Pokémonkort på Vinted">alla ↗</a>`:"")+`</div>`
+        :sellerUrl?`<div class="small seller seller-overlay">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`:"";
       const profit=potentialProfitSek(c);
       const nowPrice=tot??c.currentPriceSek;
       // Under/över maxpris avgörs mot total inkl. avgift; okänd
@@ -667,7 +669,7 @@
         slides0=gallerySlides(c,sellerImg), img=slides0[0]?.src||null,
         sellerFirst=!!slides0[0]?.seller;
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
-        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
+        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerOverlay}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div class="badge-row-primary"><span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge time-badge">Fast pris</span>${markStar}</div>
@@ -680,7 +682,7 @@
           <div class="card-details"${expandedCards.has(cardKey(c))?"":" hidden"}>
           ${quickNote}
           ${priceTrendLine(c)}
-          ${cmLine}${pcLine}${soldLine}${sellerLine}${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
+          ${cmLine}${pcLine}${soldLine}${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
           ${isNonSingle(c)?"":`<label class="condition-picker">Skick:
