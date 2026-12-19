@@ -417,15 +417,9 @@ function checkFavoriteNotifications(){
     if (!seen || !favorites.length) continue;
     const hits = fresh.filter(c => isFavorite(c) && !isEndedCard(c));
     if (!hits.length) continue;
-    const box = $("favNotice");
-    box.hidden = false;
-    box.innerHTML = `★ <strong>${hits.length} ny${hits.length > 1 ? "a" : ""} favoritannons${hits.length > 1 ? "er" : ""}${MIX ? " på " + SOURCE_LABEL[source] : ""}:</strong> ` +
-      hits.map(c => `<a href="${esc(listingUrl(c))}">${esc(c.title)}</a>`).join(" · ") +
-      ` <button type="button" id="favNoticeClose">Stäng</button>`;
-    $("favNoticeClose").addEventListener("click", () => { box.hidden = true; });
-    if (window.Notification && Notification.permission === "granted")
-      new Notification("Ny favoritannons på " + SOURCE_LABEL[source],
-        {body: hits.map(c => c.title).join("\n")});
+    for (const c of hits)
+      notifyOnce("fav:" + source + ":" + rawCardKey(c),
+        "★ Ny favoritannons på " + SOURCE_LABEL[source], c.title, listingUrl(c));
   }
   return freshGroups;
 }
@@ -654,7 +648,19 @@ async function syncDialog(){
 const NOTIFIED_KEY = "pokemon-tradera-notified-v1";
 let notified = {};
 try { notified = JSON.parse(localStorage.getItem(NOTIFIED_KEY)) || {}; } catch {}
+function notificationListingUrl(value){
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port) return "";
+    const tradera = ["tradera.com", "www.tradera.com"].includes(url.hostname) && /^\/item\//.test(url.pathname);
+    const vinted = ["vinted.se", "www.vinted.se"].includes(url.hostname) && /^\/items\//.test(url.pathname);
+    if (!tradera && !vinted) return "";
+    url.protocol = "https:";
+    return url.href;
+  } catch { return ""; }
+}
 function notifyOnce(key, title, body, url){
+  url = notificationListingUrl(url);
   // notified[key]: tal = gammalt format (visad+skickad), objekt =
   // {page:ts} visad i sidan, {page:ts, phone:ts} även mobilnotis.
   // Saknas notistillstånd bränns inte nyckeln: ges tillstånd inom
@@ -662,18 +668,21 @@ function notifyOnce(key, title, body, url){
   const prev = notified[key];
   if (typeof prev === "number" || (prev && prev.phone)) return;
   const entry = (prev && typeof prev === "object") ? prev : {};
-  if (!entry.page) { showNotice(title, body); entry.page = Date.now(); }
-  if (window.Notification && Notification.permission === "granted") {
+  if (!entry.page) { showNotice(title, body, url); entry.page = Date.now(); }
+  if (url && window.Notification && Notification.permission === "granted") {
     entry.phone = Date.now();
     const opts = {body, tag:key, renotify:true,
       icon:"assets/icon-192.png?v=20261217pokeball2",
       badge:"assets/icon-192.png?v=20261217pokeball2",
-      data:{url: url || "index.html"}};
-    if (window.__psgNotify) window.__psgNotify(title, body, url || "index.html");
+      data:{url}};
+    if (window.__psgNotify) window.__psgNotify(title, body, url);
     else if (navigator.serviceWorker && navigator.serviceWorker.ready)
       navigator.serviceWorker.ready.then(reg =>
         reg.showNotification(title, opts)).catch(() => {});
-    else try { new Notification(title, opts); } catch {}
+    else try {
+      const note = new Notification(title, opts);
+      note.onclick = () => { note.close(); window.location.assign(url); };
+    } catch {}
   }
   notified[key] = entry;
   const keys = Object.keys(notified);
@@ -681,11 +690,12 @@ function notifyOnce(key, title, body, url){
     delete notified[k];
   try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified)); } catch {}
 }
-function showNotice(title, body){
+function showNotice(title, body, url){
   const box = $("favNotice");
   box.hidden = false;
   const row = document.createElement("div");
-  row.innerHTML = `<strong>${esc(title)}</strong> ${esc(body)}`;
+  row.innerHTML = `<strong>${esc(title)}</strong> ${esc(body)}` +
+    (url ? ` · <a href="${esc(url)}">Öppna annons</a>` : "");
   box.prepend(row);
   if (!$("favNoticeClose")) {
     const btn = document.createElement("button");

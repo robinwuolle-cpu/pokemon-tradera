@@ -37,10 +37,10 @@ for (const page of ["index.html", "vinted.html", "mix.html"]) {
   const authAt = html.indexOf("assets/auth-chat.js");
   check(page + " laddar återställd config", cfgAt >= 0);
   check(page + " config före auth-chat", cfgAt >= 0 && authAt > cfgAt);
-  check(page + " sw cache-bust configaterstalld",
-        html.includes("sw.js?v=20261219configaterstalld"));
+  check(page + " sw cache-bust notislankar",
+        html.includes("sw.js?v=20261219notislankar"));
 }
-check("SW v110", read("sw.js").includes("pokescalpergang-v110"));
+check("SW v111", read("sw.js").includes("pokescalpergang-v111"));
 
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("test_firebase_config OK");

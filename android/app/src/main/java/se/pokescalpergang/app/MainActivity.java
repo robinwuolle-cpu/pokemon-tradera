@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void notify(String title, String body, String url) {
             runOnUiThread(() -> Notify.show(MainActivity.this,
-                "web:" + title + ":" + body, title, body, url));
+                "web:" + title + ":" + body + ":" + url, title, body, url));
         }
 
         @JavascriptInterface
@@ -167,8 +167,10 @@ public class MainActivity extends Activity {
 
         String start = PollJobService.SITE;
         String extra = getIntent() != null ? getIntent().getStringExtra("url") : null;
-        if (extra != null && extra.startsWith("http")) start = extra;
-        if (saved != null) web.restoreState(saved);
+        if (extra != null && extra.startsWith("http")) {
+            getIntent().removeExtra("url");
+            web.loadUrl(extra);
+        } else if (saved != null) web.restoreState(saved);
         else web.loadUrl(start);
     }
 
