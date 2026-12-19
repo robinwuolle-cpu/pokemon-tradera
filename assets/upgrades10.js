@@ -40,15 +40,11 @@
     gallery.opener?.focus();
     gallery = null;
   }
-  function openGallery(cmp) {
-    closeGallery();
-    // Alla säljarbilder (data-compare-seller-images, JSON) + kortbilden
-    // sist. Äldre data utan lista: bara huvudfotot som förut.
-    let photos = [];
-    try { photos = JSON.parse(decodeURIComponent(
-      cmp.dataset.compareSellerImages || "")) || []; } catch {}
-    if (!Array.isArray(photos) || !photos.length)
-      photos = [cmp.dataset.compareSeller].filter(Boolean);
+  function gallerySlidesOf(wrap) {
+    let slides = [];
+    try { slides = JSON.parse(decodeURIComponent(
+      wrap.dataset.gallerySlides || "")) || []; } catch {}
+    if (!Array.isArray(slides)) return [];
     // Samma foto i flera storlekar (stor + thumbnail) = EN bild,
     // den största. Nyckeln struntar i storlekssegmentet i sökvägen.
     const photoKey = src => { try { const u = new URL(src);
@@ -59,32 +55,37 @@
       /large-fit|\/f(800|1024|1600)\//.test(src) ? 3
       : /thumbs|multithumb|250-square|310x430/.test(src) ? 0 : 1;
     const byPhoto = new Map();
-    for (const src of photos.filter(Boolean)) {
-      const big = largePhoto(src), k = photoKey(big);
+    for (const sl of slides.filter(x => x && x.src)) {
+      const big = {...sl, src: largePhoto(sl.src)}, k = photoKey(big.src);
       if (!byPhoto.has(k) ||
-          sizeScore(big) > sizeScore(byPhoto.get(k)))
+          sizeScore(big.src) > sizeScore(byPhoto.get(k).src))
         byPhoto.set(k, big);
     }
-    photos = [...byPhoto.values()];
-    const slides = photos.map((src, i) => ({
-      src, seller: true,
-      label: photos.length > 1
-        ? `Säljarens foto ${i + 1} av ${photos.length}` : "Säljarens foto",
-      hint: "Kolla skick, kanter och yta"}));
-    if (cmp.dataset.compareCard)
-      slides.push({src: cmp.dataset.compareCard, label: "Kortbild",
-        hint: "Så ska kortet se ut"});
+    return [...byPhoto.values()].map(sl => ({
+      src: sl.src, seller: !!sl.seller,
+      label: sl.label || (sl.seller ? "Säljarens foto" : "Kortbild"),
+      hint: sl.seller ? "Kolla skick, kanter och yta"
+                      : "Så ska kortet se ut"}));
+  }
+  function openGallery(cmp) {
+    closeGallery();
+    const slides = gallerySlidesOf(cmp);
     if (!slides.length) return;
-    let index = 0;
+    const photos = slides.filter(sl => sl.seller);
+    const hasCard = slides.some(sl => !sl.seller);
+    let index = Math.min(slides.length - 1,
+      Math.max(0, Number(cmp.dataset.galleryIndex) || 0));
     const overlay = document.createElement("div");
     overlay.className = "photo-gallery";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", "Jämför skickfoto");
     const tabsHtml =
-      `<button type="button" role="tab" data-gallery-tab="seller">` +
-      `Säljarens foto${photos.length > 1 ? ` (${photos.length})` : ""}</button>` +
-      (cmp.dataset.compareCard
+      (photos.length
+        ? `<button type="button" role="tab" data-gallery-tab="seller">` +
+          `Säljarens foto${photos.length > 1 ? ` (${photos.length})` : ""}</button>`
+        : "") +
+      (hasCard
         ? `<button type="button" role="tab" data-gallery-tab="card">Kortbild</button>`
         : "");
     overlay.innerHTML =
@@ -188,7 +189,7 @@
     overlay.querySelector(".prev").addEventListener("click", () => show(index - 1));
     overlay.querySelector(".next").addEventListener("click", () => show(index + 1));
     tabs.forEach(t => t.addEventListener("click", () =>
-      show(t.dataset.galleryTab === "card" ? slides.length - 1 : 0)));
+      show(t.dataset.galleryTab === "card" ? slides.findIndex(sl => !sl.seller) : slides.findIndex(sl => sl.seller))));
     overlay.querySelector(".photo-gallery-close")
       .addEventListener("click", closeGallery);
     overlay.addEventListener("click", e => {
@@ -257,7 +258,7 @@
       e.preventDefault();
       setScale(scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
     }, {passive: false});
-    show(0);
+    show(index);
     overlay.querySelector(".photo-gallery-close").focus();
   }
   document.addEventListener("keydown", e => {
@@ -268,9 +269,52 @@
     else if (e.key === "ArrowRight")
       gallery.overlay.querySelector(".next").click();
   });
+  // Pilar direkt vid annonsbilden (Robin 2026-12-19): bläddra
+  // kortbild + säljarbilder på plats, bara stora bilder och
+  // bilden byts först när nästa är helt laddad (aldrig suddig
+  // thumbnail/halvladdad). Tryck på bilden öppnar popupen med
+  // zoom på samma bild. Jämför skickfoto-knappen är borttagen.
   document.addEventListener("click", e => {
-    const cmp = e.target.closest("[data-compare-seller]");
-    if (cmp) { openGallery(cmp); return; }
+    const arrow = e.target.closest("[data-gallery-prev],[data-gallery-next]");
+    if (arrow) {
+      const wrap = arrow.closest("[data-gallery-slides]");
+      if (!wrap) return;
+      const slides = gallerySlidesOf(wrap);
+      if (slides.length < 2) return;
+      const dir = arrow.hasAttribute("data-gallery-next") ? 1 : -1;
+      const index = (Number(wrap.dataset.galleryIndex) || 0) + dir;
+      const next = ((index % slides.length) + slides.length) % slides.length;
+      const slide = slides[next];
+      let img = wrap.querySelector("img");
+      if (!img) { // kortbilden föll bort (fallback) — återskapa
+        img = document.createElement("img");
+        img.className = "cardimg"; img.alt = slide.label;
+        const noimg = wrap.querySelector(".noimg");
+        if (noimg) noimg.replaceWith(img); else wrap.prepend(img);
+      }
+      const count = wrap.querySelector("[data-gallery-count]");
+      wrap.dataset.galleryIndex = String(next);
+      if (count) count.textContent =
+        `${next + 1}/${slides.length} · ${slide.label}`;
+      if (img) {
+        const probe = new Image();
+        probe.onload = () => (probe.decode ? probe.decode()
+          : Promise.resolve()).then(() => {
+            if (Number(wrap.dataset.galleryIndex) !== next) return;
+            img.onerror = null;
+            img.classList.add("cardimg"); img.classList.remove("thumb");
+            img.src = slide.src; img.alt = slide.label;
+          }, () => {});
+        probe.src = slide.src;
+        if (probe.complete && probe.naturalWidth) probe.onload();
+      }
+      return;
+    }
+    const wrapImg = e.target.closest("[data-gallery-slides] img");
+    if (wrapImg) {
+      openGallery(wrapImg.closest("[data-gallery-slides]"));
+      return;
+    }
     // --- 7: äger-markering -------------------------------------------
     const own = e.target.closest("[data-owned-key]");
     if (own) {

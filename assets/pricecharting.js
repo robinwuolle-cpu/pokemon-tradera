@@ -343,3 +343,111 @@ window.cardmarketUrl = function (c) {
     "https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=" +
     encodeURIComponent(q || "Pokemon"));
 };
+
+// PriceCharting-pris utskrivet på annonskortet, likt sökfunktionen
+// (Robin 2026-12-19): ograderad $ (≈kr) · Grade 9 · PSA 10 ·
+// hämtat datum. Priserna bor i manual_index pricecharting-sektion
+// (hämtade server-side i rotation, bara en del av seten ännu), så
+// raden visas bara när pris faktiskt finns för det exakt matchade
+// kortet — annars ingen rad alls i stället för brus på varje kort.
+// Sektionen laddas asynkront en gång per session (sessionStorage
+// mellan sidorna) och fyller platshållarna i DOM:en, så listan
+// aldrig ritas om eller hoppar i scroll när priserna landar.
+let pcSection = null, pcLoading = null;
+function pcEsc(s) {
+  return String(s ?? "").replace(/[&<>"]/g,
+    c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+}
+function pcLidKey(lid) {
+  const l = String(lid || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const m = /^([a-z]*)0*(\d+)$/.exec(l);
+  return m ? m[1] + m[2] : l;
+}
+function pcCardKey(c) {
+  const cm = c && c.cardmarket;
+  if (!cm || !cm.setId || !cm.cardNumber) return null;
+  const lid = String(cm.cardNumber).split("/")[0];
+  return lid ? cm.setId + "|" + pcLidKey(lid) : null;
+}
+function pcVariantLabel(c) {
+  const t = (c && c.title) || "";
+  if (/reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo/i.test(t))
+    return "Reverse Holo";
+  if (/non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo/i.test(t))
+    return "Non-Holo";
+  if (/1st edition|first edition|1:a upplagan|första upplagan/i.test(t))
+    return "1st Edition";
+  if (/shadowless/i.test(t)) return "Shadowless";
+  if (/stamped/i.test(t)) return "Stamped";
+  return null;
+}
+function pcLineHtml(key, url, variant) {
+  const pc = pcSection;
+  const p = pc && pc.prices ? pc.prices[key] : null;
+  if (!p || p[0] == null) return "";
+  const usd = n => n == null ? null
+    : "$" + n.toLocaleString("en-US",
+        {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const link = `<a href="${pcEsc(url)}" target="_blank" ` +
+    `rel="noopener">PriceCharting ↗</a>: `;
+  // Hämtade priser är basproduktens; reverse/non-holo/1st
+  // edition/shadowless/stamped är egna produkter hos
+  // PriceCharting — säg det ärligt, som i sökfunktionen.
+  if (variant)
+    return link + `inget hämtat ${pcEsc(variant)}-pris ` +
+      `(basprodukt ograderad ${usd(p[0])})`;
+  const sek = pc.usdSek
+    ? ` (≈${Math.round(p[0] * pc.usdSek).toLocaleString("sv-SE")} kr)`
+    : "";
+  const grades = [p[1] != null ? `Grade 9 ${usd(p[1])}` : null,
+    p[2] != null ? `PSA 10 ${usd(p[2])}` : null]
+    .filter(Boolean).join(" · ");
+  return link + `ograderad <strong>${usd(p[0])}</strong>${sek}` +
+    (grades ? ` · ${grades}` : "") +
+    ` · hämtat ${pcEsc(p[3] || "")}` +
+    (pc.usdSek ? ` · 1 $ = ${pc.usdSek} kr` : "");
+}
+function pcFillPlaceholders() {
+  document.querySelectorAll("[data-pc-key]").forEach(el => {
+    const html = pcLineHtml(el.dataset.pcKey, el.dataset.pcUrl || "",
+      el.dataset.pcVariant || null);
+    if (html) el.innerHTML = html; else el.remove();
+  });
+}
+function pcLoadSection() {
+  if (pcSection || pcLoading) return;
+  try {
+    const cached = sessionStorage.getItem("poketradera-pc-section");
+    if (cached) { pcSection = JSON.parse(cached); pcFillPlaceholders(); return; }
+  } catch {}
+  pcLoading = fetch("data/manual_index.json", {cache: "no-store"})
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(idx => {
+      pcSection = (idx && idx.pricecharting) || {prices: {}};
+      try {
+        sessionStorage.setItem("poketradera-pc-section",
+          JSON.stringify(pcSection));
+      } catch {}
+      pcFillPlaceholders();
+    })
+    .catch(() => { pcSection = {prices: {}}; pcFillPlaceholders(); });
+}
+// show = exakt matchning (verifierad jämförelse eller graderat
+// exakt); osäker/felaktig matchning får aldrig ett pris som ser
+// exakt ut. Returnerar färdig rad, platshållare medan priserna
+// laddas, eller "" när inget hämtat pris finns.
+window.pcPriceLine = function (c, show) {
+  if (!show) return "";
+  const key = pcCardKey(c);
+  if (!key) return "";
+  const url = window.priceChartingUrl ? window.priceChartingUrl(c) : "";
+  const variant = pcVariantLabel(c);
+  if (pcSection) {
+    const html = pcLineHtml(key, url, variant);
+    return html ? `<div class="small">${html}</div>` : "";
+  }
+  pcLoadSection();
+  return `<div class="small" data-pc-key="${pcEsc(key)}" ` +
+    `data-pc-url="${pcEsc(url)}"` +
+    (variant ? ` data-pc-variant="${pcEsc(variant)}"` : "") + `></div>`;
+};

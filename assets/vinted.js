@@ -317,18 +317,35 @@
     if(!isMatched(c)||!cm||!(cm.trendEur>0)||!(cm.avg30Eur>0))return "";
     const pct=Math.round((cm.trendEur/cm.avg30Eur-1)*100);
     return `<div class="small trend-line">${pct>2?"↗":pct<-2?"↘":"→"} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; };
-  const upgradeActions=c=>{ const cm=c.cardmarket,own=isOwned(c);
-    // Bara stora bilder i popupen: gridens lilla sellerImage läggs
-    // inte till efter sellerImages — samma foto suddigt som extra
-    // bild att bläddra till. Bara reserv om ingen stor bild finns.
+  // Bara stora bilder: gridens lilla sellerImage läggs inte till
+  // efter sellerImages — samma foto suddigt som extra bild att
+  // bläddra till. Bara reserv om ingen stor bild finns.
+  const sellerPhotos=c=>{
     const bigPhotos=[...new Set((Array.isArray(c.sellerImages)?c.sellerImages:[])
       .map(sellerImageUrl).filter(Boolean))];
-    const photos=bigPhotos.length?bigPhotos:
-      [c.sellerImageLarge,c.sellerImage].map(sellerImageUrl).filter(Boolean).slice(0,1);
-    const sellerImg=photos[0], n=photos.length+(c.cardImage?1:0);
-    const compare=sellerImg&&(c.cardImage||photos.length>1)
-      ?`<button type="button" data-compare-card="${esc(c.cardImage||"")}" data-compare-seller="${esc(sellerImg)}" data-compare-seller-images="${esc(encodeURIComponent(JSON.stringify(photos)))}" aria-expanded="false">📷 Jämför skickfoto${n>2?` · ${n} bilder`:""}</button>`:"";
-    return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button>${compare}</div>`; };
+    return bigPhotos.length?bigPhotos:
+      [c.sellerImageLarge,c.sellerImage].map(sellerImageUrl).filter(Boolean).slice(0,1); };
+  const upgradeActions=c=>{ const cm=c.cardmarket,own=isOwned(c);
+    // Jämför skickfoto-knappen borttagen (Robin 2026-12-19): pilar
+    // direkt vid annonsbilden bläddrar bilderna, tryck på bilden
+    // öppnar popupen med zoom (upgrades10.js).
+    return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button></div>`; };
+  // Pilar höger/vänster direkt vid annonsbilden (Robin 2026-12-19).
+  const gallerySlides=(c,img)=>{
+    const photos=sellerPhotos(c).filter(u=>u!==c.cardImage);
+    const slides=c.cardImage
+      ? [{src:c.cardImage,label:"Kortbild",seller:false},
+         ...photos.map((u,i)=>({src:u,seller:true,
+           label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"}))]
+      : photos.map((u,i)=>({src:u,seller:true,
+          label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"}));
+    return slides.length?slides:(img?[{src:img,label:"Bild",seller:true}]:[]); };
+  const galleryAttrs=(c,img)=>{
+    const slides=gallerySlides(c,img);
+    return slides.length?` data-gallery-slides="${esc(encodeURIComponent(JSON.stringify(slides)))}" data-gallery-index="0"`:""; };
+  const galleryArrows=(c,img)=>{
+    const slides=gallerySlides(c,img);
+    return slides.length<2?"":`<button type="button" class="gallery-arrow prev" data-gallery-prev aria-label="Föregående bild">‹</button><button type="button" class="gallery-arrow next" data-gallery-next aria-label="Nästa bild">›</button><span class="gallery-count" data-gallery-count>1/${slides.length} · ${esc(slides[0].label)}</span>`; };
   const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
     c.seller?"name:"+c.seller.trim().toLowerCase():"";
   function fillSellers(){
@@ -602,6 +619,14 @@
         (cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
           ?` · ⚠️ osäker matchning (${cm.candidates} varianter) — inget jämförelsepris`:"")+
         (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"")+`</div>`:"";
+      // PriceCharting-pris utskrivet likt sökfunktionen (Robin
+      // 2026-12-19), bara vid exakt matchning — graderat exakt
+      // får också raden (Grade 9/PSA 10 är relevanta där).
+      const pcShow=show||(!!cm&&cm.confidence==="exact"&&
+        Number.isInteger(cm.idProduct)&&
+        (cm.candidates===1||cm.productMatch==="verified-id"||
+         cm.productMatch==="manual")&&c.kind==="graded"&&!c.suspect);
+      const pcLine=window.pcPriceLine?window.pcPriceLine(c,pcShow):"";
       const sellerUrl=sellerCardsUrl(c);
       const sellerLine=c.seller
         ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
@@ -635,7 +660,7 @@
       const img=safeUrl(c.cardImage,imageHosts), fallback=safeUrl(c.cardImageFallback,imageHosts),
         sellerImg=sellerImageUrl(c.sellerImage);
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
-        <div class="imgwrap">${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-seller="${esc(sellerImg||"")}" data-url="${esc(c.url)}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:sellerImg?`<img loading="lazy" class="cardimg sellerimg" src="${esc(sellerImg)}" data-seller="" onerror="imgFallbackVinted(this)" alt="${esc(c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button></div>
+        <div class="imgwrap"${galleryAttrs(c,img||sellerImg)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(img)}" data-fallback="${esc(fallback||"")}" data-seller="${esc(sellerImg||"")}" data-url="${esc(c.url)}" data-standard="${c.cardImageStandard?"1":""}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:sellerImg?`<img loading="lazy" class="cardimg sellerimg" src="${esc(sellerImg)}" data-seller="" onerror="imgFallbackVinted(this)" alt="${esc(c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img||sellerImg)}</div>
         ${img?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(c.url)}">säljarens foto på Vinted ↗</a></div>`:sellerImg?`<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(c.url)}">öppna annonsen ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
         <div class="body">
@@ -644,7 +669,7 @@
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickLine}
           ${priceTrendLine(c)}
-          ${cmLine}${sellerLine}
+          ${cmLine}${pcLine}${sellerLine}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
           <label class="condition-picker">Skick:
