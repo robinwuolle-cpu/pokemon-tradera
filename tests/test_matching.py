@@ -257,6 +257,25 @@ no_images = ship_card("Saknar bilder", -100, "2026-12-16T19:00:00+01:00",
 check("images unchecked refetched for photos",
       no_images in fetch.shipping_todo([no_images], 10))
 
+# 17c. Detaljtak 1200/körning (Robin 2026-12-19: alla bilder ska
+# dyka upp vid bläddring; tak 180 räckte inte för ~7200 annonser
+# när bara några körningar landar per dygn) + 429 avbryter direkt.
+import urllib.error as _ue
+_calls = []
+def _rate_limited(req, timeout=None):
+    import time as _t; _t.sleep(0.05)
+    _calls.append(req.full_url)
+    raise _ue.HTTPError(req.full_url, 429, "Too Many", None, None)
+_orig_urlopen = fetch.urllib.request.urlopen
+fetch.urllib.request.urlopen = _rate_limited
+try:
+    _cards = [ship_card(f"429-kort {i}", -10, "2026-12-19T20:00:00+01:00")
+              for i in range(50)]
+    fetch.enrich_shipping(_cards, "id", "key")
+finally:
+    fetch.urllib.request.urlopen = _orig_urlopen
+check("429 aborts detail fetch", len(_calls) <= 10, len(_calls))
+
 # 17b. Alla säljarbilder ur ItemResponse: största formatet per bild.
 # Traderas riktiga format (live-data 2026-12-19, Pinsir 9/64):
 # images/preview/thumbs/minithumb per foto — varje format blev förut

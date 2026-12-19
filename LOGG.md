@@ -441,3 +441,9 @@
 - Ordningen i bildbläddringen (pilar vid annonsbilden + popup) ändrad på Tradera+Vinted+Mix: alla säljarbilder först, kortbilden sist. Första bilden som visas på annonskortet är nu säljarens foto (stora formatet, aldrig suddig thumbnail); saknas säljarfoto visas kortbilden som förut. Faller säljarfotot laddas kortbilden som reserv.
 - Bildtexten under bilden säger "Säljarens foto först · kortbild sist" när säljarfoto finns.
 - Cache-bust ?v=20261219sellerfirst, service worker-cache v70.
+
+## 2026-12-19 – Muse: alla bilder vid bläddring — detalj-taken höjda
+- Robin 11:33: vid bläddring på annonsen ska alla bilder dyka upp, inte bara annonsbild + kortbild. Klienten bläddrade redan alla bilder som fanns i datan — problemet var täckningen: Tradera-detaljhämtningen (frakt + alla säljarbilder i samma anrop) var cappad till 180/körning och bara några körningar landar per dygn (GitHub-schemat tappas/försenas), så nästan alla av ~7 200 annonser hade bara huvudfotot i datan. Vinted-detaljtaket var 120/körning för 1 200 annonser.
+- Fix: Tradera-taket 180 → 1 200 detalj-anrop/körning i visningsordning (exakt matchade, störst underpris först) med cache som förut, så gallerierna fylls på några körningar. API-gränsen 10 000/dygn/metod skyddas av direkt avbrott vid 429 (köade anrop avbryts, resten nästa körning) i stället för att hamra vidare. Vinted `detail_photo_limit` 120 → 200 (max), samma 10 s paus/robots/stopp-regler; configändringen triggar full hämtning.
+- Ärligt: annonser vars detaljhämtning ännu inte nåtts visar fortfarande bara huvudfoto + kortbild tills deras tur kommer vid en senare körning — täckningen växer nu ~7× snabbare på Tradera.
+- Testat: regressionstest 429-avbrott (50 kort, ≤10 anrop), hela testsuiten grön.

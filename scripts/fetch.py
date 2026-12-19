@@ -6,7 +6,7 @@ Miljövariabler:
   EUR_SEK                          (valfri fast kurs, annars hämtas dagskurs)
   MOCK=1                           (använd tests/mock_tradera.json, ingen nyckel behövs)
   SKIP_CARDMARKET=1                (hoppa över Cardmarket, för snabba tester)
-  SHIPPING_MAX_PER_RUN             (tak för frakthämtningar/körning, std 180)
+  SHIPPING_MAX_PER_RUN             (tak för detaljhämtningar/körning, std 1200)
   SELL_FEE_PCT                     (försäljningsavgift % i maxbud, std 0)
 
 Skriver data/today.json. Utan nycklar (och utan MOCK) lämnas befintlig
@@ -1777,16 +1777,22 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
 
     Prioritet: exakt matchade i sidans standardordning (störst
     underpris först, sedan sluttid), därefter övriga på sluttid.
-    Tak per körning (SHIPPING_MAX_PER_RUN, std 180; 48 schemalagda
-    körningar/dygn -> max 8 640 anrop/dygn, under API-gränsen
-    10 000/dygn/metod för GET /v4/items/{id}). Fel lämnar frakten
+    Tak per körning (SHIPPING_MAX_PER_RUN, std 1200). Robin
+    2026-12-19: bläddringen ska visa ALLA bilder, men med tak 180
+    och bara några landade körningar per dygn (GitHub-schemat
+    tappas/försenas) hade nästan alla av ~7 200 annonser bara
+    huvudfotot i datan. 1200/körning i visningsordning + cache
+    fyller gallerierna på några körningar; API-gränsen är
+    10 000/dygn/metod och vid 429 avbryts hämtningen direkt
+    (resten provas nästa körning) i stället för att hamra vidare.
+    Fel lämnar frakten
     okänd och markeras inte som kontrollerad, så den provas igen.
     """
     if cap is None:
         try:
-            cap = int(os.environ.get("SHIPPING_MAX_PER_RUN") or 180)
+            cap = int(os.environ.get("SHIPPING_MAX_PER_RUN") or 1200)
         except ValueError:
-            cap = 180
+            cap = 1200
     todo = shipping_todo(cards, cap)
     if not todo:
         return 0
@@ -1804,7 +1810,8 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                     parse_seller_images(obj))
 
     done = errors = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
+    try:
         for fut in concurrent.futures.as_completed(
                 [pool.submit(fetch_one, c) for c in todo]):
             try:
@@ -1815,6 +1822,11 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                 if errors == 1:
                     print(f"VARNING: frakthämtning misslyckades: {e}",
                           file=sys.stderr)
+                if getattr(e, "code", None) == 429:
+                    print("Tradera 429: avbryter detaljhämtningen, "
+                          "resten nästa körning.", file=sys.stderr)
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
                 continue
             card["shippingSek"], card["pickupOnly"] = shipping_sek, pickup_only
             card["shippingChecked"] = True
@@ -1826,6 +1838,8 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
             if seller_id is not None and card.get("sellerId") is None:
                 card["sellerId"] = seller_id
             done += 1
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     if errors:
         print(f"Frakt: {errors} hämtningar misslyckades, lämnas okända.",
               file=sys.stderr)
