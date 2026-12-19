@@ -9,7 +9,7 @@ Miljövariabler:
   SHIPPING_MAX_PER_RUN             (tak för detaljhämtningar/körning, std 1200)
   SELL_FEE_PCT                     (försäljningsavgift % i maxbud, std 0)
 
-Skriver data/today.json. Utan nycklar (och utan MOCK) lämnas befintlig
+Skriver data/today.json. (Manuell körning triggad 2026-12-19 14:47 på Robins begäran.) Utan nycklar (och utan MOCK) lämnas befintlig
 data/today.json orörd och skriptet avslutar med kod 0 + varning, så att
 sidan kan publiceras innan secrets är satta.
 """
