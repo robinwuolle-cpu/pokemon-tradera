@@ -1675,7 +1675,7 @@ function render(keepKey){
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickGrid}
         <div class="links">${mb && underMax && !isEnded
-          ? `<a class="bid-btn" data-live-bidbtn href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
+          ? `<a class="bid-btn" data-live-bidbtn href="${esc(listingUrl(c))}">Till annonsen · max ${kr(mb)} ↗</a>`
           : `<a data-live-bidbtn href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
 </div>
         <button type="button" class="card-more-btn" data-card-more="${esc(cardKey(c))}" aria-expanded="${expandedCards.has(cardKey(c))}">${expandedCards.has(cardKey(c)) ? "Visa mindre ⌃" : "Visa mer ⌄"}</button>
@@ -1860,7 +1860,7 @@ window.poketraderaApplyLiveBids = function(items){
       if (btn && mbInfo && !live.isEnded) {
         if (under) {
           btn.className = "bid-btn";
-          btn.textContent = `🔨 Lägg bud · max ${kr(mbInfo.mb)} ↗`;
+          btn.textContent = `Till annonsen · max ${kr(mbInfo.mb)} ↗`;
         } else {
           btn.className = "";
           btn.textContent = "Tradera ↗";
