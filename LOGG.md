@@ -600,3 +600,7 @@
 ## 2026-12-19 – Muse: Till annonsen i stället för Lägg bud
 - Robin 16:38: vad är tanken med Lägg max bud — skriv Till annonsen i stället. Knappen öppnar annonsen och visar maxbeloppet, den lägger inget bud. Texten bytt på Tradera/Vinted/Mix (app.js inkl. realtidsuppdateringen av knappen, vinted.js): "Till annonsen · max X kr ↗" i stället för "🔨 Lägg bud"/"🛒 Köp på Vinted".
 - Cache-bust ?v=20261219tillannonsen, SW v95.
+
+## 2026-12-19 – Muse: ⭐ bredvid tiden ersätter Intressant under Visa mer
+- Robin 16:41: bredvid tiden ska det vara ⭐, den ersätter "intressant" under Visa mer. Stjärnknappen (data-mark=interested, samma märkning/notis/svep som förut) ligger nu direkt efter tidsbadgen på Tradera/Mix och efter Fast pris-badgen på Vinted; aktiv = gul fyllning, inaktiv = dämpad/grå. Intressant-knappen under Visa mer borttagen (Ointressant kvar där), och den gamla "⭐ intressant"-badgen borttagen eftersom aktiva stjärnan visar det.
+- Cache-bust ?v=20261219stjarnavidtiden, SW v96. Testat headless mobilvy 390x844 syntetiskt kort: ⭐ direkt efter "⏳ 27 h … kvar", klick aktiverar (gul), 0 intressant-knappar under Visa mer, ointressant kvar, inga JS-fel; hela testsuiten grön, node --check grön. Skärmbild: workspace/pokemon-tradera-stjarna/stjarna-vid-tiden.png.

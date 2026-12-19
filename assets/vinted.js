@@ -655,8 +655,8 @@
            :isNonSingle(c)?`<div class="small">💡 Inget maxpris: ${kindLabel(c)} — inget uppskattat värde för icke-singel.</div>`
            :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
-      const markBadge=mark==="interested"?'<span class="badge interested">⭐ intressant</span>'
-        :mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
+      const markBadge=mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
+      const markStar=`<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Ta bort intressant-markeringen":"Markera som intressant"}" title="${mark==="interested"?"Intressant — tryck för att ta bort":"Markera som intressant"}">⭐</button>`;
       const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
       const dupGroup=show&&cm?.idProduct?dupGroups.get(cm.idProduct):null;
       const dupBadge=dupGroup&&dupGroup.length>1?`<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0]===c?"billigast här ✓":"billigast "+kr(totalSek(dupGroup[0])??dupGroup[0].currentPriceSek)}</span>`:"";
@@ -669,7 +669,7 @@
         <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
-          <div><span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
+          <div><span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markStar}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickGrid}
           <div class="links">${mp&&underMax?`<a class="bid-btn" href="${esc(c.url)}">Till annonsen · max ${kr(mp)} ↗</a>`:`<a href="${esc(c.url)}">Vinted ↗</a>`}
@@ -687,7 +687,6 @@
               ${CONDITIONS.map(([v,label,f])=>`<option value="${v}"${v===cond?" selected":""}>${label} (${Math.round(f*100)}%)</option>`).join("")}
             </select></label>`}
           <div class="marks">
-            <button type="button" data-mark="interested" data-key="${esc(cardKey(c))}" class="${mark==="interested"?"active":""}" aria-pressed="${mark==="interested"}">⭐ Intressant</button>
             <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
           </div>
           ${upgradeActions(c)}
@@ -698,7 +697,7 @@
         </div></article>`;
     }).join("")+(total>list.length
       ?`<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>`:"")
-    :`<div class="empty">${view==="interested"?"Inga intressanta kort än — tryck ⭐ Intressant på ett kort så hamnar det här."
+    :`<div class="empty">${view==="interested"?"Inga intressanta kort än — tryck ⭐ på ett kort så hamnar det här."
         :view==="uninterested"?"Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         :view==="mismatched"?"Inga felmatchade kort — misstänkta felmatchningar och manuellt korrigerade kort hamnar här."
         :view==="favorites"?"Inga annonser matchar dina favoritsökord just nu."

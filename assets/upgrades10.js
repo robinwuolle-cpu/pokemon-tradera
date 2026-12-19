@@ -418,7 +418,7 @@
   async function exportInterested() {
     const list = interestedList();
     if (!list.length) { alert("Inga intressanta kort att exportera än — " +
-      "tryck ⭐ Intressant på ett kort först."); return; }
+      "tryck ⭐ bredvid tiden på ett kort först."); return; }
     const link = location.origin + location.pathname + "#lista=" +
       b64url(JSON.stringify(list));
     const text = "⭐ Mina intressanta Pokémonkort (" + list.length + "):\n" +
