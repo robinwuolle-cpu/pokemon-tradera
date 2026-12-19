@@ -1,6 +1,15 @@
 {
   "authorized": true,
-  "max_pages": 10,
+  "max_pages": 20,
   "delay_seconds": 10,
-  "resume_token": 0
+  "resume_token": 0,
+  "searches": [
+    "Pokémon Charizard",
+    "Pokémon PSA",
+    "Pokémon sealed",
+    "Pokémon Pikachu",
+    "Pokémon vintage",
+    "Pokémon 151"
+  ],
+  "search_pages": 1
 }

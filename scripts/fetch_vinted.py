@@ -31,7 +31,9 @@ USER_AGENT = "PokemonPriceComparison/1.0"
 SEARCH = BASE + "/catalog?search_text=Pok%C3%A9mon&order=newest_first"
 MAX_BYTES = 8_000_000
 LIMIT = 60  # maximalt antal verifierade annonser per katalogsida
-MAX_PAGES = 10
+MAX_PAGES = 20  # huvudflödet: 20 sidor à 60 = upp till 1 200 annonser
+MAX_LISTINGS = 1200  # tak för unika annonser per körning (riktade sökningar räknas in)
+MAX_SEARCHES = 8  # riktade sökord (Charizard/PSA/sealed ...) utöver huvudflödet
 MIN_DELAY = 10  # sekunder mellan katalogförfrågningar
 CONFIG = fetch.ROOT / "config/vinted.json"
 OUT = fetch.ROOT / "data/vinted.json"
@@ -690,6 +692,15 @@ def load_config(path=CONFIG):
         raise ValueError(f"delay_seconds måste vara mellan {MIN_DELAY} och 300.")
     if type(token) is not int or token < 0:
         raise ValueError("resume_token måste vara ett icke-negativt heltal.")
+    searches = config.get("searches", [])
+    if (not isinstance(searches, list) or len(searches) > MAX_SEARCHES
+            or any(not isinstance(s, str) or not 2 <= len(s.strip()) <= 40
+                   or not re.fullmatch(r"[\w éÉ+\-]+", s.strip()) for s in searches)):
+        raise ValueError(f"searches måste vara högst {MAX_SEARCHES} söktexter "
+                         "(2–40 tecken, bokstäver/siffror/mellanslag).")
+    search_pages = config.get("search_pages", 1)
+    if type(search_pages) is not int or not 1 <= search_pages <= 3:
+        raise ValueError("search_pages måste vara ett heltal mellan 1 och 3.")
     return config, pages, delay, token
 
 
@@ -718,18 +729,28 @@ def catalog_text(url):
         raise
 
 
-def catalog_url(page):
-    # Samma publika katalogsökning, endast sidnumret varierar.
+def catalog_url(page, search_text="Pokémon"):
+    # Samma publika katalogsökning, endast söktext och sidnummer varierar.
+    url = BASE + "/catalog?search_text=" + urllib.parse.quote(search_text) + "&order=newest_first"
     if page == 1:
-        return SEARCH
-    return SEARCH + "&page=" + str(page)
+        return url
+    return url + "&page=" + str(page)
 
 
-def fetch_pages(pages, delay):
+def fetch_pages(pages, delay, searches=(), search_pages=1):
+    """Hämta riktade sökningar först, sedan huvudflödet, tak MAX_LISTINGS.
+
+    Riktade sökord (Charizard/PSA/sealed ...) hämtas före huvudflödet så
+    fynden inte trängs ut av taket. Samma respektfulla takt som förut:
+    minst MIN_DELAY sekunder mellan varje kataloganrop, robots.txt och
+    stopp vid 401/403/429/451 gäller alla sökningar.
+    """
     if os.environ.get("VINTED_SCRAPING_AUTHORIZED") != "1":
         raise RuntimeError("Automatisk hämtning är inte aktiverad. Vinted-tillstånd krävs.")
     if not 1 <= pages <= MAX_PAGES or delay < MIN_DELAY:
         raise ValueError("Ogiltig sidgräns eller hastighet.")
+    if len(searches) > MAX_SEARCHES or not 1 <= search_pages <= 3:
+        raise ValueError("Ogiltiga riktade sökningar.")
     robots_text = catalog_text(BASE + "/robots.txt")
     robots = urllib.robotparser.RobotFileParser()
     robots.parse(robots_text.splitlines())
@@ -742,49 +763,56 @@ def fetch_pages(pages, delay):
         raise PauseScrape("robots.txt kräver längre pauser än workflowen stöder.")
     found = {}
     fetched = 0
-    note = None
-    for page in range(1, pages + 1):
-        url = catalog_url(page)
-        if not allowed_by_robots(robots_text, url):
-            raise PauseScrape("robots.txt tillåter inte kataloghämtning för den begärda sidan.")
-        time.sleep(delay)  # respektera också pausen efter robots.txt
-        html = catalog_text(url)
-        items = extract_listings(html)
-        fetched += 1
-        if not items:
-            if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
-                raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
-            if not found:
-                raise RuntimeError("Inga verifierbara annonser i HTML. Sidan kan vara tom eller ha ändrad layout.")
-            note = "Inga verifierbara annonser på en senare sida; hämtningen avslutades tidigt."
-            break
-        new_ids = 0
-        for item in items:
-            key = item["id"]
-            if key not in found:
-                found[key] = item
-                new_ids += 1
-            elif found[key].get("titleSource") == "url" and not item.get("titleSource"):
-                if not item.get("sellerUrl") and found[key].get("sellerUrl"):
+    notes = []
+    # (söktext, antal sidor): riktade först, huvudflödet sist.
+    plan = [(s, search_pages) for s in searches] + [("Pokémon", pages)]
+    for search_text, page_count in plan:
+        for page in range(1, page_count + 1):
+            if len(found) >= MAX_LISTINGS:
+                break
+            url = catalog_url(page, search_text)
+            if not allowed_by_robots(robots_text, url):
+                raise PauseScrape("robots.txt tillåter inte kataloghämtning för den begärda sidan.")
+            time.sleep(delay)  # respektera också pausen efter robots.txt
+            html = catalog_text(url)
+            items = extract_listings(html)
+            fetched += 1
+            if not items:
+                if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
+                    raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
+                if not found and search_text == "Pokémon":
+                    raise RuntimeError("Inga verifierbara annonser i HTML. Sidan kan vara tom eller ha ändrad layout.")
+                notes.append(f"Inga verifierbara annonser för sökningen {search_text!r} sida {page}; den sökningen avslutades.")
+                break
+            new_ids = 0
+            for item in items:
+                key = item["id"]
+                if key not in found:
+                    if len(found) >= MAX_LISTINGS:
+                        break
+                    found[key] = item
+                    new_ids += 1
+                elif found[key].get("titleSource") == "url" and not item.get("titleSource"):
+                    if not item.get("sellerUrl") and found[key].get("sellerUrl"):
+                        for k in ("seller", "sellerId", "sellerUrl"):
+                            item[k] = found[key].get(k)
+                    item["sellerImages"] = merge_seller_images(
+                        item.get("sellerImages"), found[key].get("sellerImages"))
+                    if not item.get("sellerImageLarge"):
+                        item["sellerImageLarge"] = found[key].get("sellerImageLarge")
+                    found[key] = item
+                elif not found[key].get("sellerUrl") and item.get("sellerUrl"):
                     for k in ("seller", "sellerId", "sellerUrl"):
-                        item[k] = found[key].get(k)
-                item["sellerImages"] = merge_seller_images(
-                    item.get("sellerImages"), found[key].get("sellerImages"))
-                if not item.get("sellerImageLarge"):
-                    item["sellerImageLarge"] = found[key].get("sellerImageLarge")
-                found[key] = item
-            elif not found[key].get("sellerUrl") and item.get("sellerUrl"):
-                for k in ("seller", "sellerId", "sellerUrl"):
-                    found[key][k] = item.get(k)
-            if key in found:
-                found[key]["sellerImages"] = merge_seller_images(
-                    found[key].get("sellerImages"), item.get("sellerImages"))
-                if not found[key].get("sellerImageLarge"):
-                    found[key]["sellerImageLarge"] = item.get("sellerImageLarge")
-        if not new_ids:
-            note = "Vinted returnerade en sida utan nya annons-id:n; inga fler sidor hämtades."
-            break
-    return list(found.values())[:pages * LIMIT], fetched, note
+                        found[key][k] = item.get(k)
+                if key in found:
+                    found[key]["sellerImages"] = merge_seller_images(
+                        found[key].get("sellerImages"), item.get("sellerImages"))
+                    if not found[key].get("sellerImageLarge"):
+                        found[key]["sellerImageLarge"] = item.get("sellerImageLarge")
+            if not new_ids:
+                notes.append(f"Sökningen {search_text!r} gav en sida utan nya annons-id:n; inga fler sidor för den sökningen.")
+                break
+    return list(found.values())[:MAX_LISTINGS], fetched, (" ".join(notes) or None)
 
 
 def pause_active(old, token, now):
@@ -909,6 +937,7 @@ def main():
     fetched = 1
     page_limit = 1
     note = None
+    searches = []
     try:
         if args.html:
             listings = extract_listings(args.html.read_text(encoding="utf-8"))
@@ -922,7 +951,10 @@ def main():
             if pause_active(old, token, now):
                 print("Vinted-hämtning pausad. Gör inga nätverksanrop.")
                 return 0
-            listings, fetched, note = fetch_pages(page_limit, delay)
+            searches = config.get("searches", [])
+            listings, fetched, note = fetch_pages(
+                page_limit, delay, searches=searches,
+                search_pages=config.get("search_pages", 1))
     except PauseScrape as e:
         print(f"VARNING: Vinted: {e}", file=sys.stderr)
         old.update({"status": "paused", "lastAttemptAt": stamp, "message": str(e),
@@ -942,7 +974,8 @@ def main():
     rate, rate_source = fetch.eur_sek()
     cards = build_cards(listings, cm, rate, fetch.load_setdb())
     write_data(args.output, {"status": "partial" if note else "ok", "generatedAt": stamp, "lastAttemptAt": stamp,
-                            "pagesFetched": fetched, "pageLimit": page_limit, "message": note,
+                            "pagesFetched": fetched, "pageLimit": page_limit, "searches": searches,
+                            "listingLimit": MAX_LISTINGS, "message": note,
                             "source": "lokal HTML" if args.html else "Vinted publik HTML",
                             "eurSek": rate, "eurSekSource": rate_source, "cardmarketAvailable": bool(cm),
                             "count": len(cards), "cards": cards})

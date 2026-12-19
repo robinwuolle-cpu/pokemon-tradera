@@ -248,6 +248,36 @@ class VintedTest(unittest.TestCase):
         self.assertIsNone(note)
         self.assertEqual(get.call_count,11)
 
+    def test_targeted_searches_first_and_listing_cap(self):
+        robots = "User-agent: *\nDisallow: /private"
+        # Riktad sökning först (id 100,101), sedan huvudflödet (1,2 / 3,4).
+        responses = [robots, self.catalog_fixture(100,101),
+                     self.catalog_fixture(1,2), self.catalog_fixture(3,4)]
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v,"get_text",side_effect=responses) as get, patch.object(v.time,"sleep") as sleep:
+            items, pages, note = v.fetch_pages(2,10,searches=["Pokémon Charizard"],search_pages=1)
+        self.assertEqual([x["id"] for x in items], ["100","101","1","2","3","4"])
+        self.assertEqual(pages,3)
+        self.assertIsNone(note)
+        urls=[c.args[0] for c in get.call_args_list[1:]]
+        self.assertIn("search_text=Pok%C3%A9mon%20Charizard", urls[0])
+        self.assertIn("search_text=Pok%C3%A9mon&", urls[1])
+        self.assertTrue(urls[2].endswith("&page=2"))
+        self.assertTrue(all(c.args[0]==10 for c in sleep.call_args_list))
+        # Taket: riktade fynd trängs aldrig ut av huvudflödet.
+        responses = [robots, self.catalog_fixture(100,101), self.catalog_fixture(1,2)]
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v,"get_text",side_effect=responses), patch.object(v.time,"sleep"), patch.object(v,"MAX_LISTINGS",3):
+            items, pages, note = v.fetch_pages(2,10,searches=["Pokémon PSA"],search_pages=1)
+        self.assertEqual([x["id"] for x in items], ["100","101","1"])
+
+    def test_twenty_pages_reach_1200(self):
+        robots = "User-agent: *\nDisallow: /private"
+        responses = [robots] + [self.catalog_fixture(*range(p*60+1,p*60+61)) for p in range(20)]
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v,"get_text",side_effect=responses) as get, patch.object(v.time,"sleep"):
+            items, pages, note = v.fetch_pages(20,10)
+        self.assertEqual(len(items),1200)
+        self.assertEqual(pages,20)
+        self.assertEqual(get.call_count,21)
+
     def test_robots_pauses_before_catalog(self):
         with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED":"1"}), patch.object(v,"get_text",return_value="User-agent: *\nDisallow: /catalog") as get, patch.object(v.time,"sleep"):
             with self.assertRaises(v.PauseScrape):

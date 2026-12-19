@@ -149,7 +149,9 @@ jämförelsepris. Den hämtar inte användarnamn eller säljarfoton.
 förbjuder scraping utan tillstånd. Skriptet använder inte privata API:er,
 inloggning, sessionscookies, proxyrotation, CAPTCHA-lösning eller andra
 kringgåenden. Det kontrollerar robots.txt för varje katalogadress, hämtar sidvis högst
-10 sidor per körning (upp till 600 identifierbara, unika annonser), väntar
+20 sidor huvudflöde plus riktade sökningar (Charizard/PSA/sealed/Pikachu/vintage/151,
+1 sida var, hämtas först så fynden inte trängs ut) per körning — upp till
+1 200 identifierbara, unika annonser totalt — väntar
 minst 10 sekunder mellan anrop och respekterar i förekommande fall längre
 väntetider från robots.txt. Hämtningen avbryts om en sida inte ger nya
 annons-id:n, vid nekad åtkomst eller ändrad layout. Vid nekad åtkomst
@@ -162,7 +164,8 @@ behålls tidigare data med tydlig pausstatus.
 3. Kontrollera fliken Vinted och workflow-loggen. Vinted-HTML:en kan ändras;
    exakt antal annonser beror på Vinteds svar.
 
-Styr sidgräns via `max_pages` (1–10) och paus via `delay_seconds`
+Styr sidgräns via `max_pages` (1–20), riktade sökord via `searches`
+(högst 8) + `search_pages` (1–3) och paus via `delay_seconds`
 (minst 10) i `config/vinted.json`. Vid HTTP 429 väntar även framtida
 körningar minst 24 timmar eller längre enligt Retry-After. Vid HTTP
 401/403/451, nekad robots.txt eller verifieringshinder förblir hämtningen
