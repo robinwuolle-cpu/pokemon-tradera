@@ -454,7 +454,8 @@ function syncStoresFromStorage(){
 // Skickjusterat marknadspris: trendpris x skickfaktor när betyg satt,
 // annars trendpriset som det är. Maxbud/vinst räknas på detta pris.
 function basePriceSek(c){
-  const blend = window.pcBlendedSek ? window.pcBlendedSek(c) : null;
+  // Värde = snitt CM+PC+sålda när flera källor finns (sold.js).
+  const blend = window.blendedValueSek ? window.blendedValueSek(c) : null;
   return blend ? blend.value : c.normalPriceSek;
 }
 function effectivePriceSek(c){
@@ -486,7 +487,7 @@ function maxBidFor(c){
   if (!mb && exclShip) mb = Math.floor(eff / 1.35);
   // Skick eller snittvärde: serverns maxbud (bara Cardmarket)
   // gäller inte — räkna om på det värde kortet visar.
-  if (conditionOf(c) || (window.pcBlendedSek && window.pcBlendedSek(c)))
+  if (conditionOf(c) || (window.blendedValueSek && window.blendedValueSek(c)))
     mb = Math.floor(eff / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
   return mb > 0 ? {mb, exclShip: !!exclShip} : null;
 }
@@ -1505,8 +1506,8 @@ function render(keepKey){
     // 2026-12-19), bara verifierade slutpriser ur sålda-arkivet.
     const soldLine = window.SoldArchive?.avgLine
       ? window.SoldArchive.avgLine(c, showPrice) : "";
-    const blend = showPrice && window.pcBlendedSek
-      ? window.pcBlendedSek(c) : null;
+    const blend = showPrice && window.blendedValueSek
+      ? window.blendedValueSek(c) : null;
     // Frakt alltid synlig; okänd visas ärligt, aldrig gissad.
     const shipLine = `<div class="small">🚚 Frakt: ` +
       (c.shippingSek != null ? (c.shippingSek === 0 ? "gratis" : kr(c.shippingSek))
@@ -1555,9 +1556,9 @@ function render(keepKey){
         `${nowBids != null ? ` (${nowBids} bud)` : ""}</span>` +
         `<strong data-live-price>${kr(nowPrice)}</strong>` +
         `<small class="live-dot" data-live-dot hidden>● live</small></div>` +
-      `<div><span>Värde${cond ? " (skickpris)" : blend ? " (snitt CM+PC)" : ""}</span>` +
+      `<div><span>Värde${cond ? " (skickpris)" : blend ? ` (${blend.label})` : ""}</span>` +
         `<strong>${showPrice ? kr(effPrice) : "–"}</strong>` +
-        (blend && showPrice ? `<small>snitt Cardmarket ${kr(blend.cmSek)} · PriceCharting ${kr(blend.pcSek)}</small>` : "") +
+        (blend && showPrice ? `<small>${blend.detail}</small>` : "") +
         (diff ? `<small data-live-diff>${diff} mot värde</small>` : "") + `</div>` +
       `<div data-live-maxcell class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
         `<strong>${mb ? kr(mb) : "–"}</strong>` +
@@ -1828,7 +1829,11 @@ async function loadData(){
     $("grid").innerHTML = `<div class="empty">Kunde inte ladda data — ladda om sidan.</div>`;
     return;
   }
-  await refreshManualPrices();
+  // PC-priser + sålda-arkivet laddas före render så snittvärdet
+  // (CM+PC+sålda) gäller direkt, utan omritning/scrollhopp.
+  await Promise.all([refreshManualPrices(),
+    window.SoldArchive ? window.SoldArchive.ensureNewest()
+      .then(syncSold).catch(() => {}) : null]);
   const fresh = [];
   const warnings = [];
   for (const [source, d] of loaded) {

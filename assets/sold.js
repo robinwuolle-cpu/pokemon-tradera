@@ -188,13 +188,55 @@
       if (html) el.innerHTML = html; else el.remove();
     });
   }
+  function eligibleForAvg(c){
+    const cm = c && c.cardmarket;
+    return !!cm && c.kind === "ungraded" && !c.suspect &&
+      cm.confidence === "exact" && Number.isInteger(cm.idProduct) &&
+      (cm.candidates === 1 || cm.productMatch === "verified-id" ||
+        cm.productMatch === "manual") &&
+      !VARIANT_RE.test(c.title || "");
+  }
+  // Verifierat sålda-snitt för kortet, eller null (arkivet inte
+  // laddat än, variant/graderat/osäkert, eller inga sålda).
+  function avgStats(c){
+    if (!eligibleForAvg(c) || !loadedMonths.size) return null;
+    return statsByProduct().get(c.cardmarket.idProduct) || null;
+  }
+  // Värde = snitt av tillgängliga källor (Robin 2026-12-19:
+  // sålda-snittet räknas in): Cardmarket + PriceCharting +
+  // sålda-snitt, lika vikt per källa. Bara exakt matchat
+  // ograderat utan variantpåstående och med Cardmarket-pris;
+  // osäkert Cardmarket-pris snittas aldrig. Finns bara
+  // Cardmarket returneras null (värdet är då Cardmarket som
+  // förut). Sålda-delen är bara verifierade slutpriser med bud.
+  function blended(c){
+    if (!eligibleForAvg(c) || c.priceUncertain ||
+        (c.cardmarket && c.cardmarket.priceUncertain) ||
+        !Number.isFinite(c.normalPriceSek) || c.normalPriceSek <= 0)
+      return null;
+    const pc = window.pcBlendedSek ? window.pcBlendedSek(c) : null;
+    const st = avgStats(c);
+    const soldSek = st ? Math.round(st.avg) : null;
+    const parts = [c.normalPriceSek];
+    if (pc) parts.push(pc.pcSek);
+    if (soldSek > 0) parts.push(soldSek);
+    if (parts.length < 2) return null;
+    const names = ["CM", ...(pc ? ["PC"] : []),
+      ...(soldSek > 0 ? ["sålda"] : [])];
+    const detail = [`Cardmarket ${kr(c.normalPriceSek)}`,
+      ...(pc ? [`PriceCharting ${kr(pc.pcSek)}`] : []),
+      ...(soldSek > 0 ? [`Sålda ${kr(soldSek)} (${st.count} sålda)`] : [])]
+      .join(" · ");
+    return {value: Math.round(parts.reduce((s,v)=>s+v,0) / parts.length),
+      cmSek: c.normalPriceSek, pcSek: pc ? pc.pcSek : null,
+      soldSek: soldSek > 0 ? soldSek : null,
+      soldCount: st ? st.count : 0,
+      label: "snitt " + names.join("+"), detail: "snitt " + detail};
+  }
+  window.blendedValueSek = blended;
   function avgLine(c, show){
     const cm = c && c.cardmarket;
-    if (!show || !cm || c.kind !== "ungraded" || c.suspect ||
-        cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
-        !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
-          cm.productMatch === "manual") ||
-        VARIANT_RE.test(c.title || ""))
+    if (!show || !eligibleForAvg(c))
       return "";
     if (loadedMonths.size) {
       const html = avgLineHtml(cm.idProduct);
@@ -207,6 +249,7 @@
   }
   window.SoldArchive = {loadIndex, ensureNewest, loadOlder, hasOlder,
     records, rowsFor, stats, tableHtml, isVerified, flagOf, avgLine,
+    avgStats, blended,
     get index(){ return index; },
     get loadedMonths(){ return loadedMonths; }};
 })();

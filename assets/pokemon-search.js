@@ -57,7 +57,10 @@
       .catch(() => null);
     const [today, vinted, index] = await Promise.all([
       get("data/today.json"), get("data/vinted.json"),
-      get("data/manual_index.json")]);
+      get("data/manual_index.json"),
+      // Sålda-arkivet före render: värdet är snitt CM+PC+sålda.
+      window.SoldArchive ? window.SoldArchive.ensureNewest()
+        .catch(() => null) : null]);
     cache = {today, vinted, index,
       pc: (index && index.pricecharting) || null,
       eurSek: (today && today.eurSek) || (vinted && vinted.eurSek) || 11};
@@ -571,16 +574,36 @@
       const avg30Eur = useHolo ? cand.avg30HoloEur : cand.avg30Eur;
       const basis = priceBasisEur(trendEur, avg30Eur);
       const cmSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
-      // Snitt CM+PC även i söken (Robin 2026-12-19, punkt 1): samma
-      // värde som annonskorten. Bara basprodukten — variantpåstående
-      // (reverse/non-holo/1st/shadowless/stamped) får inget snitt,
-      // och osäkert Cardmarket-pris snittas aldrig.
+      // Snitt CM+PC+sålda även i söken (Robin 2026-12-19): samma
+      // värde som annonskorten, lika vikt per källa. Bara
+      // basprodukten — variantpåstående (reverse/non-holo/1st/
+      // shadowless/stamped) får inget snitt, och osäkert
+      // Cardmarket-pris snittas aldrig. Sålda-delen är bara
+      // verifierade slutpriser med bud ur arkivet.
       const pcP = cache.pc && cache.pc.prices ? cache.pc.prices[cand.key] : null;
       const pcSek = pcP && pcP[0] != null && cache.pc.usdSek &&
         (!parsed.variant || parsed.variant === "holo")
         ? Math.round(pcP[0] * cache.pc.usdSek) : null;
-      const blendSek = cmSek != null && pcSek != null && !basis.uncertain
-        ? Math.round((cmSek + pcSek) / 2) : null;
+      const soldSt = window.SoldArchive && cand.idProduct != null &&
+        (!parsed.variant || parsed.variant === "holo")
+        ? window.SoldArchive.avgStats({kind: "ungraded",
+            title: `${cand.name} ${cand.label}`,
+            cardmarket: {confidence: "exact", candidates: 1,
+              idProduct: cand.idProduct}}) : null;
+      const soldSek = soldSt ? Math.round(soldSt.avg) : null;
+      const blendParts = cmSek != null && !basis.uncertain
+        ? [cmSek, ...(pcSek != null ? [pcSek] : []),
+           ...(soldSek > 0 ? [soldSek] : [])] : [];
+      const blendSek = blendParts.length > 1
+        ? Math.round(blendParts.reduce((a,b)=>a+b,0) / blendParts.length)
+        : null;
+      const blendLabel = blendSek != null
+        ? "snitt " + ["CM", ...(pcSek != null ? ["PC"] : []),
+            ...(soldSek > 0 ? ["sålda"] : [])].join("+") +
+          ` · Cardmarket ${kr(cmSek)}` +
+          (pcSek != null ? ` · PriceCharting ${kr(pcSek)}` : "") +
+          (soldSek > 0 ? ` · Sålda ${kr(soldSek)} (${soldSt.count} sålda)` : "")
+        : null;
       const valueSek = blendSek ?? cmSek;
       const cmCard = {title: `${cand.name} ${
           candClassic && parsed.num != null && parsed.denom != null
@@ -606,8 +629,8 @@
           <div><a class="poke-search-source" href="${esc(cmUrl)}">Cardmarket ↗</a>: ${basis.uncertain
             ? "⚠️ osäkert pris (trend/30d avviker >10×)"
             : valueSek != null
-              ? `värde <strong>${kr(valueSek)}</strong>${blendSek != null
-                  ? ` (snitt CM+PC · Cardmarket ${kr(cmSek)} · PriceCharting ${kr(pcSek)})`
+              ? `värde <strong>${kr(valueSek)}</strong>${blendLabel
+                  ? ` (${blendLabel})`
                   : useHolo ? " (holo-pris)" : ""}`
               : "inget pris i prisguiden"}
             <span class="poke-search-meta">trend ${trendEur ?? "–"} € ·

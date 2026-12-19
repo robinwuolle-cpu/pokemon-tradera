@@ -82,7 +82,7 @@
   const CONDITION_LABEL=Object.fromEntries(CONDITIONS.map(([v,l])=>[v,l]));
   const CONDITION_FACTOR=Object.fromEntries(CONDITIONS.map(([v,,f])=>[v,f]));
   const conditionOf=c=>CONDITION_LABEL[conditions[cardKey(c)]]?conditions[cardKey(c)]:"";
-  const basePriceSek=c=>{const b=window.pcBlendedSek?window.pcBlendedSek(c):null;
+  const basePriceSek=c=>{const b=window.blendedValueSek?window.blendedValueSek(c):null;
     return b?b.value:c.normalPriceSek;};
   const effectivePriceSek=c=>{const base=basePriceSek(c);
     return base==null?null:(conditionOf(c)?Math.round(base*CONDITION_FACTOR[conditionOf(c)]):base);};
@@ -627,7 +627,7 @@
       const pcLine=window.pcPriceLine?window.pcPriceLine(c,pcShow):"";
       // Sålda-snitt (Tradera-arkivet) likt Cardmarket/PriceCharting.
       const soldLine=window.SoldArchive?.avgLine?window.SoldArchive.avgLine(c,show):"";
-      const blend=show&&window.pcBlendedSek?window.pcBlendedSek(c):null;
+      const blend=show&&window.blendedValueSek?window.blendedValueSek(c):null;
       const sellerUrl=sellerCardsUrl(c);
       const sellerLine=c.seller
         ?`<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
@@ -642,8 +642,8 @@
       const quickLine=`<div class="quick">`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
         (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`+
-        `<div><span>Värde${cond?" (skickpris)":blend?" (snitt CM+PC)":""}</span><strong>${show?kr(eff):"–"}</strong>`+
-        (blend&&show?`<small>snitt Cardmarket ${kr(blend.cmSek)} · PriceCharting ${kr(blend.pcSek)}</small>`:"")+
+        `<div><span>Värde${cond?" (skickpris)":blend?` (${blend.label})`:""}</span><strong>${show?kr(eff):"–"}</strong>`+
+        (blend&&show?`<small>${blend.detail}</small>`:"")+
         (diff?`<small>${diff} mot värde</small>`:"")+`</div>`+
         `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${mp?kr(mp):"–"}</strong>`+
         (mp?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
@@ -740,7 +740,9 @@
   reloadStoresFromStorage();
   return fetch("data/vinted.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
   .then(async d=>{
-    await refreshManualPrices();
+    // PC-priser + sålda-arkivet före render: snitt CM+PC+sålda direkt.
+    await Promise.all([refreshManualPrices(),
+      window.SoldArchive?window.SoldArchive.ensureNewest().catch(()=>{}):null]);
     eurSek=Number(d.eurSek)||eurSek;
     cards=Array.isArray(d.cards)?d.cards.filter(c=>c&&typeof c.title==="string"&&Number.isFinite(c.currentPriceSek)&&safeUrl(c.url,vintedHosts)):[];
     for(const c of cards)applyManual(c);

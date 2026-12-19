@@ -404,7 +404,7 @@
         seen.add(c.url);
         out.push({source, title: c.title || "", url: c.url || "",
           price: c.currentPriceSek ?? null,
-          value: (window.pcBlendedSek && window.pcBlendedSek(c)?.value) ?? c.normalPriceSek ?? null,
+          value: (window.blendedValueSek && window.blendedValueSek(c)?.value) ?? c.normalPriceSek ?? null,
           end: c.endDate || null});
       }
     }
