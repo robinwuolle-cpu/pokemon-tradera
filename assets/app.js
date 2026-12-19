@@ -717,10 +717,22 @@ function priceTrendLine(c){ const cm=c.cardmarket;
   const arrow=pct>2?"↗":pct<-2?"↘":"→";
   return `<div class="small trend-line">${arrow} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; }
 // 4+7 knappar under kortet; fotjämförelsen hanteras av upgrades10.js.
+function sellerPhotos(c){
+  // Alla säljarbilder till popupen (Tradera sellerImages ur detalj-
+  // anropet, Vinted sellerImages ur katalogen). Bara https på
+  // Traderas/Vinteds bildvärdar; huvudfotot först som reserv.
+  const ok=u=>{ try{const x=new URL(u);
+    return x.protocol==="https:"&&(x.hostname==="img.tradera.net"||
+      x.hostname==="vinted.net"||x.hostname.endsWith(".vinted.net"))?x.href:null;
+  }catch{return null;} };
+  const list=[...(Array.isArray(c.sellerImages)?c.sellerImages:[]),
+    c.sellerImageLarge,c.thumbnail,c.sellerImage].map(ok).filter(Boolean);
+  return [...new Set(list)]; }
 function upgradeActions(c){ const cm=c.cardmarket, own=isOwned(c);
-  const sellerPhoto=c.sellerImageLarge||c.thumbnail||c.sellerImage;
-  const compare=c.cardImage&&sellerPhoto&&sellerPhoto!==c.cardImage
-    ?`<button type="button" data-compare-card="${esc(c.cardImage)}" data-compare-seller="${esc(sellerPhoto)}" data-compare-seller-fallback="${esc(c.thumbnail||c.sellerImage||sellerPhoto)}" aria-expanded="false">📷 Jämför skickfoto</button>`:"";
+  const photos=sellerPhotos(c), sellerPhoto=photos[0];
+  const n=photos.length+(c.cardImage?1:0);
+  const compare=sellerPhoto&&(c.cardImage||photos.length>1)&&sellerPhoto!==c.cardImage
+    ?`<button type="button" data-compare-card="${esc(c.cardImage||"")}" data-compare-seller="${esc(sellerPhoto)}" data-compare-seller-fallback="${esc(c.thumbnail||c.sellerImage||sellerPhoto)}" data-compare-seller-images="${esc(encodeURIComponent(JSON.stringify(photos)))}" aria-expanded="false">📷 Jämför skickfoto${n>2?` · ${n} bilder`:""}</button>`:"";
   return `<div class="marks upgrade-actions">`+
     `<button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button>`+
     compare+`</div>`; }

@@ -211,12 +211,57 @@ def largest_image(value):
     return max(same, key=image_size_score)
 
 
+def all_seller_images(value):
+    """Alla säljarbilder, största signerade varianten per foto.
+
+    Katalogens flight-data/JSON-LD kan bära annonsens alla foton
+    (photos-lista med thumbnails i flera storlekar per foto).
+    Gruppera på foto-token (t/<token>/) och välj största varianten
+    per foto, i den ordning fotona först syns — popupen bläddrar
+    dem alla. Bara https på *.vinted.net (seller_image-validering).
+    """
+    urls = []
+    def collect(v):
+        if isinstance(v, str):
+            img = seller_image(v)
+            if img:
+                urls.append(img)
+        elif isinstance(v, list):
+            for x in v:
+                collect(x)
+        elif isinstance(v, dict):
+            for k in ("url", "contentUrl", "src"):
+                if isinstance(v.get(k), str):
+                    collect(v[k])
+            for k in ("thumbnails", "photos", "photo", "images", "image"):
+                if k in v:
+                    collect(v[k])
+    collect(value)
+    best, order = {}, []
+    for u in urls:
+        m = re.search(r"/t/([^/]+)/", u)
+        key = m.group(1) if m else u
+        if key not in best:
+            order.append(key)
+            best[key] = u
+        elif image_size_score(u) > image_size_score(best[key]):
+            best[key] = u
+    return [best[k] for k in order][:20]
+
+
+def merge_seller_images(*lists):
+    """Slå ihop bildlistor utan dubbletter (största varianten vinner)."""
+    return all_seller_images([u for lst in lists for u in (lst or [])])
+
+
 def flight_photos(html):
-    """Största signerade fotot per annons-id ur flight-datan.
+    """Alla signerade foton per annons-id ur flight-datan.
 
     Katalogkorten bär fotoobjekt med flera signerade storlekar
-    (310x430 i griden, f800 för galleriet). Bara berikning av redan
-    extraherade annonser — inga nya annonser skapas härifrån.
+    (310x430 i griden, f800 för galleriet) och ibland annonsens alla
+    foton (photos). Returnerar {id: [största varianten per foto]}.
+    Bara berikning av redan extraherade annonser — inga nya
+    annonser skapas härifrån.
     """
     parts, start = [], 'self.__next_f.push([1,"'
     i = html.find(start)
@@ -250,11 +295,11 @@ def flight_photos(html):
             item = entry.get("productItem") or entry
             if not isinstance(item, dict) or item.get("id") is None:
                 continue
-            big = largest_image([item.get(k) for k in
-                                 ("photo", "photos", "image", "images")
-                                 if item.get(k)])
-            if big and image_size_score(big) > 430:
-                photos[str(item["id"])] = big
+            imgs = all_seller_images([item.get(k) for k in
+                                      ("photos", "photo", "images", "image")
+                                      if item.get(k)])
+            if imgs:
+                photos[str(item["id"])] = imgs
         at = stream.find(mark, at + len(mark))
     return photos
 
@@ -428,7 +473,7 @@ def extract_listings(html):
     doc.feed(html)
     results = {}
 
-    def add(url, title, amount, explicit_total=None, image=None, seller=None, image_large=None):
+    def add(url, title, amount, explicit_total=None, image=None, seller=None, image_large=None, images=None):
         url = vinted_url(url)
         if not url or not amount:
             return
@@ -446,7 +491,11 @@ def extract_listings(html):
                     "sellerImageLarge": largest_image(image_large)
                     if image_large and image_size_score(
                         largest_image(image_large) or "") > image_size_score(
-                        seller_image(image) or "") else None}
+                        seller_image(image) or "") else None,
+                    "sellerImages": merge_seller_images(
+                        all_seller_images(images),
+                        all_seller_images(image_large),
+                        all_seller_images(image))}
             if from_url:
                 item["titleSource"] = "url"
             label_total = total_from_label(title, amount)
@@ -463,6 +512,9 @@ def extract_listings(html):
                     item["sellerImage"] = previous.get("sellerImage")
                 if previous is not None and not item.get("sellerImageLarge"):
                     item["sellerImageLarge"] = previous.get("sellerImageLarge")
+                if previous is not None:
+                    item["sellerImages"] = merge_seller_images(
+                        item.get("sellerImages"), previous.get("sellerImages"))
                 if previous is not None and not item.get("sellerUrl"):
                     for k in ("seller", "sellerId", "sellerUrl"):
                         item[k] = previous.get(k)
@@ -472,6 +524,8 @@ def extract_listings(html):
                     previous["sellerImage"] = item["sellerImage"]
                 if not previous.get("sellerImageLarge") and item.get("sellerImageLarge"):
                     previous["sellerImageLarge"] = item["sellerImageLarge"]
+                previous["sellerImages"] = merge_seller_images(
+                    previous.get("sellerImages"), item.get("sellerImages"))
                 if not previous.get("sellerUrl") and item.get("sellerUrl"):
                     for k in ("seller", "sellerId", "sellerUrl"):
                         previous[k] = item.get(k)
@@ -507,6 +561,7 @@ def extract_listings(html):
                     add(product.get("url") or offer.get("url"), product.get("name"),
                         money(offer.get("price"), offer.get("priceCurrency")),
                         image=product.get("image"), image_large=product.get("image"),
+                        images=product.get("image"),
                         seller=seller_info(offer.get("seller")
                                            or product.get("seller")))
                     break
@@ -541,8 +596,9 @@ def extract_listings(html):
                     totals.append(total)
         if len(set(prices)) == 1:
             total = totals[0] if len(set(totals)) == 1 else None
-            image = next((img_src(n.attrs) for n in descendants
-                          if n.tag == "img" and img_src(n.attrs)), None)
+            grid_images = [img_src(n.attrs) for n in descendants
+                           if n.tag == "img" and img_src(n.attrs)]
+            image = grid_images[0] if grid_images else None
             # Säljarlänk i kortet (/member/<id>-<login>); flera olika
             # säljare i samma wrapper = inget enskilt kort, ingen gissning.
             members = {}
@@ -557,23 +613,27 @@ def extract_listings(html):
             if len(members) == 1:
                 profile, name = next(iter(members.items()))
                 seller = seller_info({"url": profile, "login": name})
-            add(url, title, prices[0], total, image=image, seller=seller)
+            add(url, title, prices[0], total, image=image, seller=seller, images=grid_images)
     # Flight-datan berikar annonser där DOM:en saknade säljarlänk.
     for key, info in flight_sellers(html).items():
         item = results.get(key)
         if item is not None and not item.get("sellerUrl"):
             item["seller"], item["sellerId"], item["sellerUrl"] = info
-    # Större signerat foto (f800) ur flight-datan till foto-popupen;
-    # gridens 310x430 blir suddig förstorad. Bara samma foto-token.
-    for key, big in flight_photos(html).items():
+    # Alla signerade foton (största varianten, f800) ur flight-datan
+    # till foto-popupen; gridens 310x430 blir suddig förstorad.
+    for key, imgs in flight_photos(html).items():
         item = results.get(key)
         if item is None:
             continue
+        item["sellerImages"] = merge_seller_images(
+            imgs, item.get("sellerImages"))
         cur = item.get("sellerImage") or ""
         tok = lambda u: (re.search(r"/t/([^/]+)/", u or "") or [None, None])[1]
-        if not cur or tok(big) == tok(cur):
-            if image_size_score(big) > image_size_score(cur):
-                item["sellerImageLarge"] = big
+        same = [u for u in item["sellerImages"] if tok(u) == tok(cur)]
+        big = same[0] if same else (item["sellerImages"][0]
+                                    if item["sellerImages"] else None)
+        if big and image_size_score(big) > image_size_score(cur):
+            item["sellerImageLarge"] = big
     return list(results.values())[:LIMIT]
 
 
@@ -708,10 +768,19 @@ def fetch_pages(pages, delay):
                 if not item.get("sellerUrl") and found[key].get("sellerUrl"):
                     for k in ("seller", "sellerId", "sellerUrl"):
                         item[k] = found[key].get(k)
+                item["sellerImages"] = merge_seller_images(
+                    item.get("sellerImages"), found[key].get("sellerImages"))
+                if not item.get("sellerImageLarge"):
+                    item["sellerImageLarge"] = found[key].get("sellerImageLarge")
                 found[key] = item
             elif not found[key].get("sellerUrl") and item.get("sellerUrl"):
                 for k in ("seller", "sellerId", "sellerUrl"):
                     found[key][k] = item.get(k)
+            if key in found:
+                found[key]["sellerImages"] = merge_seller_images(
+                    found[key].get("sellerImages"), item.get("sellerImages"))
+                if not found[key].get("sellerImageLarge"):
+                    found[key]["sellerImageLarge"] = item.get("sellerImageLarge")
         if not new_ids:
             note = "Vinted returnerade en sida utan nya annons-id:n; inga fler sidor hämtades."
             break
@@ -803,7 +872,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "seller", "sellerId", "sellerUrl") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "seller", "sellerId", "sellerUrl") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")

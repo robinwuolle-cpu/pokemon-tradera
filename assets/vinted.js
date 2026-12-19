@@ -317,9 +317,12 @@
     if(!isMatched(c)||!cm||!(cm.trendEur>0)||!(cm.avg30Eur>0))return "";
     const pct=Math.round((cm.trendEur/cm.avg30Eur-1)*100);
     return `<div class="small trend-line">${pct>2?"↗":pct<-2?"↘":"→"} Prisutveckling: trend ${pct>0?"+":""}${pct}% mot 30-dagars snitt (${cm.trendEur} € mot ${cm.avg30Eur} €)</div>`; };
-  const upgradeActions=c=>{ const cm=c.cardmarket,own=isOwned(c),sellerImg=sellerImageUrl(c.sellerImageLarge)||sellerImageUrl(c.sellerImage);
-    const compare=c.cardImage&&sellerImg
-      ?`<button type="button" data-compare-card="${esc(c.cardImage)}" data-compare-seller="${esc(sellerImg)}" data-compare-seller-fallback="${esc(sellerImageUrl(c.sellerImage)||sellerImg)}" aria-expanded="false">📷 Jämför skickfoto</button>`:"";
+  const upgradeActions=c=>{ const cm=c.cardmarket,own=isOwned(c);
+    const photos=[...new Set([...(Array.isArray(c.sellerImages)?c.sellerImages:[]),
+      c.sellerImageLarge,c.sellerImage].map(sellerImageUrl).filter(Boolean))];
+    const sellerImg=photos[0], n=photos.length+(c.cardImage?1:0);
+    const compare=sellerImg&&(c.cardImage||photos.length>1)
+      ?`<button type="button" data-compare-card="${esc(c.cardImage||"")}" data-compare-seller="${esc(sellerImg)}" data-compare-seller-fallback="${esc(sellerImageUrl(c.sellerImage)||sellerImg)}" data-compare-seller-images="${esc(encodeURIComponent(JSON.stringify(photos)))}" aria-expanded="false">📷 Jämför skickfoto${n>2?` · ${n} bilder`:""}</button>`:"";
     return `<div class="marks upgrade-actions"><button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button>${compare}</div>`; };
   const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
     c.seller?"name:"+c.seller.trim().toLowerCase():"";

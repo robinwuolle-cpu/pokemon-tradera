@@ -39,32 +39,45 @@
   }
   function openGallery(cmp) {
     closeGallery();
-    const slides = [
-      {src: largePhoto(cmp.dataset.compareSeller),
-       fallback: cmp.dataset.compareSellerFallback || cmp.dataset.compareSeller,
-       label: "Säljarens foto",
-       hint: "Kolla skick, kanter och yta"},
-      {src: cmp.dataset.compareCard, label: "Kortbild",
-       hint: "Så ska kortet se ut"}];
+    // Alla säljarbilder (data-compare-seller-images, JSON) + kortbilden
+    // sist. Äldre data utan lista: bara huvudfotot som förut.
+    let photos = [];
+    try { photos = JSON.parse(decodeURIComponent(
+      cmp.dataset.compareSellerImages || "")) || []; } catch {}
+    if (!Array.isArray(photos) || !photos.length)
+      photos = [cmp.dataset.compareSeller].filter(Boolean);
+    photos = [...new Set(photos.filter(Boolean))];
+    const slides = photos.map((src, i) => ({
+      src: largePhoto(src), fallback: src, seller: true,
+      label: photos.length > 1
+        ? `Säljarens foto ${i + 1} av ${photos.length}` : "Säljarens foto",
+      hint: "Kolla skick, kanter och yta"}));
+    if (cmp.dataset.compareCard)
+      slides.push({src: cmp.dataset.compareCard, label: "Kortbild",
+        hint: "Så ska kortet se ut"});
+    if (!slides.length) return;
     let index = 0;
     const overlay = document.createElement("div");
     overlay.className = "photo-gallery";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", "Jämför skickfoto");
+    const tabsHtml =
+      `<button type="button" role="tab" data-gallery-tab="seller">` +
+      `Säljarens foto${photos.length > 1 ? ` (${photos.length})` : ""}</button>` +
+      (cmp.dataset.compareCard
+        ? `<button type="button" role="tab" data-gallery-tab="card">Kortbild</button>`
+        : "");
     overlay.innerHTML =
       `<div class="photo-gallery-box">
         <div class="photo-gallery-top">
-          <div class="photo-gallery-tabs" role="tablist">` +
-          slides.map((s, i) =>
-            `<button type="button" role="tab" data-gallery-tab="${i}">${esc(s.label)}</button>`).join("") +
-          `</div>
+          <div class="photo-gallery-tabs" role="tablist">${tabsHtml}</div>
           <button type="button" class="photo-gallery-close" aria-label="Stäng">✕</button>
         </div>
         <div class="photo-gallery-stage">
           <button type="button" class="photo-gallery-arrow prev" aria-label="Föregående bild">‹</button>
           <figure>
-            <img alt="">
+            <img alt="" draggable="false">
             <figcaption><strong></strong><span></span></figcaption>
           </figure>
           <button type="button" class="photo-gallery-arrow next" aria-label="Nästa bild">›</button>
@@ -83,8 +96,29 @@
     const count = overlay.querySelector(".photo-gallery-count");
     const tabs = [...overlay.querySelectorAll("[data-gallery-tab]")];
     const dots = [...overlay.querySelectorAll(".photo-gallery-dots span")];
+    const stage = overlay.querySelector(".photo-gallery-stage");
+    // Zoom: nyp (pinch), dubbeltryck/dubbelklick, mushjul; dra för
+    // att panorera när inzoomad. Svep bläddrar bara i normalläge.
+    let scale = 1, tx = 0, ty = 0;
+    const applyZoom = () => {
+      const r = stage.getBoundingClientRect();
+      const mx = Math.max(0, (scale - 1) * r.width / 2);
+      const my = Math.max(0, (scale - 1) * r.height / 2);
+      tx = Math.max(-mx, Math.min(mx, tx));
+      ty = Math.max(-my, Math.min(my, ty));
+      img.style.transform =
+        `translate(${tx}px, ${ty}px) scale(${scale})`;
+      stage.classList.toggle("zoomed", scale > 1);
+    };
+    const resetZoom = () => { scale = 1; tx = 0; ty = 0; applyZoom(); };
+    const setScale = next => {
+      scale = Math.max(1, Math.min(5, next));
+      if (scale === 1) { tx = 0; ty = 0; }
+      applyZoom();
+    };
     const show = i => {
       index = (i + slides.length) % slides.length;
+      resetZoom();
       img.onerror = slides[index].fallback &&
         slides[index].fallback !== slides[index].src
         ? () => { img.onerror = null; img.src = slides[index].fallback; }
@@ -93,33 +127,93 @@
       img.alt = slides[index].label;
       caption.textContent = slides[index].label;
       hint.textContent = slides[index].hint;
-      count.textContent = `${index + 1} / ${slides.length} · svep eller använd pilarna`;
-      tabs.forEach((t, j) => {
-        t.classList.toggle("active", j === index);
-        t.setAttribute("aria-selected", String(j === index));
+      count.textContent = `${index + 1} / ${slides.length} · ` +
+        `svep eller använd pilarna · nyp/dubbeltryck för zoom`;
+      tabs.forEach(t => {
+        const active = t.dataset.galleryTab === "card"
+          ? !slides[index].seller : !!slides[index].seller;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", String(active));
       });
       dots.forEach((d, j) => d.classList.toggle("active", j === index));
+      // Förladda grannbilderna så bläddringen känns direkt.
+      for (const j of [index - 1, index + 1]) {
+        const s2 = slides[(j + slides.length) % slides.length];
+        if (s2 && s2.src !== slides[index].src) new Image().src = s2.src;
+      }
     };
     overlay.querySelector(".prev").addEventListener("click", () => show(index - 1));
     overlay.querySelector(".next").addEventListener("click", () => show(index + 1));
-    tabs.forEach(t => t.addEventListener("click",
-      () => show(Number(t.dataset.galleryTab))));
+    tabs.forEach(t => t.addEventListener("click", () =>
+      show(t.dataset.galleryTab === "card" ? slides.length - 1 : 0)));
     overlay.querySelector(".photo-gallery-close")
       .addEventListener("click", closeGallery);
     overlay.addEventListener("click", e => {
       if (e.target === overlay) closeGallery();
     });
-    // Svep på bilden (touch + mus via pointer events).
-    let startX = null;
-    const stage = overlay.querySelector(".photo-gallery-stage");
-    stage.addEventListener("pointerdown", e => { startX = e.clientX; });
-    stage.addEventListener("pointerup", e => {
-      if (startX === null) return;
-      const dx = e.clientX - startX;
-      startX = null;
-      if (Math.abs(dx) >= 40) show(index + (dx < 0 ? 1 : -1));
+    // Pekare: 1 finger = svep (normalläge) eller panorera (zoom),
+    // 2 fingrar = nyp-zoom. Dubbeltryck växlar zoom.
+    const pointers = new Map();
+    let startX = null, startY = null, moved = 0, pinchDist = 0,
+        pinchScale = 1, lastTap = 0, lastTapX = 0, lastTapY = 0;
+    stage.addEventListener("pointerdown", e => {
+      if (e.target.closest("button")) return;
+      pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      if (pointers.size === 1) {
+        startX = e.clientX; startY = e.clientY; moved = 0;
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        pinchScale = scale;
+      }
     });
-    stage.addEventListener("pointercancel", () => { startX = null; });
+    stage.addEventListener("pointermove", e => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchDist > 0) setScale(pinchScale * dist / pinchDist);
+        moved = 999;
+      } else if (pointers.size === 1) {
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (scale > 1) { tx += dx; ty += dy; applyZoom(); }
+      }
+    });
+    const endPointer = e => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.delete(e.pointerId);
+      if (pointers.size) return;
+      const now = Date.now();
+      if (moved < 12 && startX !== null) {
+        // Dubbeltryck: zooma in/ut.
+        if (now - lastTap < 350 &&
+            Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 40) {
+          setScale(scale > 1 ? 1 : 2.5);
+          lastTap = 0;
+        } else {
+          lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY;
+        }
+      } else if (scale === 1 && startX !== null) {
+        const dx = e.clientX - startX;
+        if (Math.abs(dx) >= 40) show(index + (dx < 0 ? 1 : -1));
+      }
+      startX = startY = null;
+    };
+    stage.addEventListener("pointerup", endPointer);
+    stage.addEventListener("pointercancel", e => {
+      pointers.delete(e.pointerId);
+      if (!pointers.size) startX = startY = null;
+    });
+    // Ingen separat dblclick-lyssnare: dubbeltrycket ovan fångar
+    // även musens dubbelklick (två pointerup), annars togglar båda.
+    stage.addEventListener("wheel", e => {
+      e.preventDefault();
+      setScale(scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+    }, {passive: false});
     show(0);
     overlay.querySelector(".photo-gallery-close").focus();
   }
@@ -132,7 +226,7 @@
       gallery.overlay.querySelector(".next").click();
   });
   document.addEventListener("click", e => {
-    const cmp = e.target.closest("[data-compare-card]");
+    const cmp = e.target.closest("[data-compare-seller]");
     if (cmp) { openGallery(cmp); return; }
     // --- 7: äger-markering -------------------------------------------
     const own = e.target.closest("[data-owned-key]");

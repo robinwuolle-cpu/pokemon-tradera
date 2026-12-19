@@ -54,7 +54,7 @@ class VintedTest(unittest.TestCase):
         self.assertEqual(v.extract_listings(html), [
             {"id":"123", "title":"Charizard 4/102", "url":"https://www.vinted.se/items/123-charizard",
              "price":150.0,"currency":"SEK","seller":None,"sellerId":None,
-             "sellerUrl":None,"sellerImage":None,"sellerImageLarge":None}])
+             "sellerUrl":None,"sellerImage":None,"sellerImageLarge":None,"sellerImages":[]}])
 
     def test_seller_link_grid_flight_and_jsonld(self):
         # Säljarlänk i grid-kortet: namn + profil-URL plockas ut så
@@ -149,6 +149,36 @@ class VintedTest(unittest.TestCase):
         item = v.extract_listings(html)[0]
         self.assertEqual(item["sellerImage"], small)
         self.assertEqual(item["sellerImageLarge"], big)
+        self.assertEqual(item["sellerImages"], [big])
+
+    def test_all_seller_photos_from_flight(self):
+        # Annonsens alla foton (photos) till popupen: största
+        # signerade varianten per foto, i ordning, inga dubbletter.
+        import json as _json
+        def u(tok, size, sig):
+            return f"https://images1.vinted.net/t/{tok}/{size}/x.webp?s={sig}"
+        stream = _json.dumps({"items": {"items": [
+            {"productItem": {"id": 790, "title": "Mew 151", "photos": [
+                {"url": u("05_aaa", "310x430", 1), "thumbnails": [
+                    {"url": u("05_aaa", "310x430", 1)},
+                    {"url": u("05_aaa", "f800", 2)}]},
+                {"url": u("05_bbb", "310x430", 3), "thumbnails": [
+                    {"url": u("05_bbb", "f800", 4)}]},
+                {"url": u("05_ccc", "310x430", 5)}]},
+             "user": {"id": 777, "login": "mew_seller"}}]}})
+        flight = ('<script>self.__next_f.push([1,'
+                  + _json.dumps("x" + stream) + '])</script>')
+        html = flight + """
+        <div data-testid="grid-item">
+          <a href="/items/790-mew" title="Mew 151"></a>
+          <img src="%s">
+          <p data-testid="item--price-text">80 kr</p>
+        </div>""" % u("05_aaa", "310x430", 1)
+        item = v.extract_listings(html)[0]
+        self.assertEqual(item["sellerImages"], [
+            u("05_aaa", "f800", 2), u("05_bbb", "f800", 4),
+            u("05_ccc", "310x430", 5)])
+        self.assertEqual(item["sellerImageLarge"], u("05_aaa", "f800", 2))
 
     def test_generic_brand_and_image_alt(self):
         html = """

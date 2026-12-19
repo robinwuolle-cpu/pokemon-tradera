@@ -243,12 +243,39 @@ todo = fetch.shipping_todo([early_small, unmatched, mightyena], 10)
 check("shipping priority deal first", todo[0] is mightyena, [c["title"] for c in todo])
 check("shipping priority unmatched last", todo[-1] is unmatched)
 checked = ship_card("Redan kontrollerad", -100, "2026-12-16T19:00:00+01:00",
-                    shippingChecked=True)
+                    shippingChecked=True, imagesChecked=True)
 check("shipping checked not refetched",
       checked not in fetch.shipping_todo([checked, mightyena], 10))
-known = ship_card("Känd frakt", -100, "2026-12-16T19:00:00+01:00", shippingSek=49)
+known = ship_card("Känd frakt", -100, "2026-12-16T19:00:00+01:00", shippingSek=49,
+                  imagesChecked=True)
 check("shipping known not refetched",
       known not in fetch.shipping_todo([known], 10))
+# Samma detalj-anrop ger alla säljarbilder: kort vars bilder inte
+# kontrollerats hämtas även om frakten redan är känd/kontrollerad.
+no_images = ship_card("Saknar bilder", -100, "2026-12-16T19:00:00+01:00",
+                      shippingSek=49, shippingChecked=True)
+check("images unchecked refetched for photos",
+      no_images in fetch.shipping_todo([no_images], 10))
+
+# 17b. Alla säljarbilder ur ItemResponse: största formatet per bild.
+imgs = fetch.parse_seller_images({
+    "detailedImageLinks": [
+        {"url": "https://img.tradera.net/thumbs/111/aaa.jpg", "format": "thumbs"},
+        {"url": "https://img.tradera.net/large-fit/111/aaa.jpg", "format": "large-fit"},
+        {"url": "https://img.tradera.net/medium/111/bbb.jpg", "format": "medium"},
+        {"url": "https://img.tradera.net/large-fit/111/bbb.jpg", "format": "large-fit"},
+        {"url": "https://evil.example/large-fit/111/ccc.jpg", "format": "large-fit"}],
+    "imageLinks": ["http://img.tradera.net/thumbs/111/aaa.jpg",
+                   "https://img.tradera.net/thumbs/111/ddd.jpg"],
+    "thumbnailLink": "https://img.tradera.net/thumbs/111/aaa.jpg"})
+check("seller images all, largest per photo", imgs == [
+    "https://img.tradera.net/large-fit/111/aaa.jpg",
+    "https://img.tradera.net/large-fit/111/bbb.jpg",
+    "https://img.tradera.net/thumbs/111/ddd.jpg"], imgs)
+check("seller images thumbnail fallback", fetch.parse_seller_images(
+    {"thumbnailLink": "https://img.tradera.net/thumbs/9/x.jpg"}) ==
+    ["https://img.tradera.net/thumbs/9/x.jpg"])
+check("seller images none", fetch.parse_seller_images({}) == [])
 
 # 18. Slutpriser ur pricing/sold-items: merge + 14-dagarsrensning.
 now = datetime.now(fetch.TZ)

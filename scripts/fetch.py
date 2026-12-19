@@ -1458,6 +1458,58 @@ def parse_seller(obj):
     return name or None, sid
 
 
+def parse_seller_images(obj):
+    """Alla säljarbilder ur Tradera-item, största varianten per bild.
+
+    ItemResponse (GET /v4/items/{id}) har imageLinks (alla bilder) och
+    detailedImageLinks [{url, format}] med samma bild i flera format
+    (thumbs/medium/large-fit ...). Gruppera på bildens identitet
+    (sökvägen efter formatsegmentet) och välj största formatet, så
+    popupen kan bläddra ALLA bilder skarpt, inte bara thumbnailen.
+    Bara https på img.tradera.net; främmande URL:er ur svaret släpps
+    aldrig igenom. Sökresultatet saknar oftast fälten -> [] och
+    enrich_shipping fyller på från detalj-anropet.
+    """
+    if not isinstance(obj, dict):
+        return []
+    rank = {"large-fit": 5, "large": 4, "medium": 3, "250-square": 2,
+            "multithumb": 1, "thumbs": 1}
+    best, order = {}, []
+    def add(url, fmt=None):
+        if not isinstance(url, str) or not url.strip():
+            return
+        u = urllib.parse.urlparse(url.strip())
+        if u.hostname != "img.tradera.net" or u.scheme not in ("http", "https"):
+            return
+        parts = [x for x in u.path.split("/") if x]
+        if not parts:
+            return
+        fmt = (fmt or parts[0]).lower()
+        key = "/".join(parts[1:]) if parts[0].lower() in rank and len(parts) > 1 else u.path
+        score = rank.get(fmt, 0)
+        clean = urllib.parse.urlunparse(
+            ("https", u.netloc, u.path, "", u.query, ""))
+        if key not in best:
+            order.append(key)
+            best[key] = (score, clean)
+        elif score > best[key][0]:
+            best[key] = (score, clean)
+    detailed = obj.get("detailedImageLinks")
+    if isinstance(detailed, list):
+        for entry in detailed:
+            if isinstance(entry, dict):
+                add(entry.get("url"), entry.get("format"))
+            elif isinstance(entry, str):
+                add(entry)
+    links = obj.get("imageLinks")
+    if isinstance(links, list):
+        for url in links:
+            add(url)
+    if not order:
+        add(obj.get("thumbnailLink"))
+    return [best[k][1] for k in order][:20]
+
+
 def seller_key(card):
     """Stabil nyckel för samma säljare: id först, annars namn (case-insens.)."""
     if card.get("sellerId") is not None:
@@ -1580,6 +1632,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             pickup_only = bool(cached.get("pickupOnly"))
         seller = seller or cached.get("seller")
         seller_id = seller_id if seller_id is not None else cached.get("sellerId")
+        seller_images = parse_seller_images(it) or cached.get("sellerImages") or []
         img, img_fallback, img_standard = (card_images(title, db)
                                            if kind != "lot"
                                            else (None, None, False))
@@ -1600,6 +1653,9 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             # Frakt synlig per auktion; None = okänd (visas ärligt så).
             "shippingSek": shipping_sek, "pickupOnly": pickup_only,
             "shippingChecked": bool(cached.get("shippingChecked")),
+            # Alla säljarbilder till foto-popupen (bläddra fram/bak).
+            "sellerImages": seller_images,
+            "imagesChecked": bool(cached.get("imagesChecked")),
             # Säljare för filter/gruppering "samma säljare" (samfrakt!).
             "seller": seller, "sellerId": seller_id, "sellerCount": None,
             "maxBidSek": None, "maxBidExclShipping": False,
@@ -1687,9 +1743,14 @@ def shipping_todo(cards, cap):
     täckning mellan körningar i stället för att bränna taket på
     samma annonser.
     """
-    todo = [c for c in cards if c.get("shippingSek") is None
-            and not c.get("pickupOnly") and not c.get("shippingChecked")
-            and c.get("id") is not None]
+    # Samma detalj-anrop ger frakt OCH alla säljarbilder: hämta kort
+    # som saknar frakt (okontrollerade) eller ännu inte fått bilderna
+    # kontrollerade, så popupen kan bläddra alla foton. imagesChecked
+    # stoppar omhämtning av annonser med bara en bild.
+    todo = [c for c in cards if c.get("id") is not None and (
+            (c.get("shippingSek") is None and not c.get("pickupOnly")
+             and not c.get("shippingChecked"))
+            or not c.get("imagesChecked"))]
     todo.sort(key=shipping_priority)
     return todo[:max(cap, 0)]
 
@@ -1722,14 +1783,16 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                                      headers=headers)
         with urllib.request.urlopen(req, timeout=20) as r:
             obj = json.loads(r.read().decode("utf-8"))
-            return card, parse_shipping(obj), parse_seller(obj)
+            return (card, parse_shipping(obj), parse_seller(obj),
+                    parse_seller_images(obj))
 
     done = errors = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         for fut in concurrent.futures.as_completed(
                 [pool.submit(fetch_one, c) for c in todo]):
             try:
-                card, (shipping_sek, pickup_only), (seller, seller_id) = fut.result()
+                (card, (shipping_sek, pickup_only), (seller, seller_id),
+                 images) = fut.result()
             except Exception as e:
                 errors += 1
                 if errors == 1:
@@ -1738,6 +1801,9 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
                 continue
             card["shippingSek"], card["pickupOnly"] = shipping_sek, pickup_only
             card["shippingChecked"] = True
+            if images:
+                card["sellerImages"] = images
+            card["imagesChecked"] = True
             if seller and not card.get("seller"):
                 card["seller"] = seller
             if seller_id is not None and card.get("sellerId") is None:
@@ -1928,6 +1994,10 @@ def main():
         fetched = enrich_shipping(cards, app_id, app_key)
         known = sum(1 for c in cards if c.get("shippingSek") is not None)
         print(f"Frakt: {known}/{len(cards)} känd ({fetched} nyhämtade).")
+        multi = sum(1 for c in cards if len(c.get("sellerImages") or []) > 1)
+        checked = sum(1 for c in cards if c.get("imagesChecked"))
+        print(f"Bilder: {checked}/{len(cards)} kontrollerade, "
+              f"{multi} med flera säljarbilder.")
     final_prices = {}
     if app_id and app_key and not mock \
             and os.environ.get("SKIP_FINAL_PRICES") != "1":
