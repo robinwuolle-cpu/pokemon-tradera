@@ -1,0 +1,62 @@
+name: Vinted – isolerad åtkomstkontroll
+on:
+  push:
+    branches: [diagnose-vinted-20261219]
+    paths: ['.github/workflows/vinted-diagnose.yml']
+permissions:
+  contents: read
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kontrollera endast åtkomst, utan omdirigering eller datainsamling
+        env:
+          VINTED_OVERRIDE: ${{ vars.VINTED_SCRAPING_AUTHORIZED }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+          sys.path.insert(0, "scripts")
+          import fetch_vinted as v
+          config = json.load(open("config/vinted.json"))
+          if config.get("authorized") is not True or os.environ.get("VINTED_OVERRIDE") == "0":
+              sys.exit("Tillstånd ej aktivt; ingen kontroll.")
+          class DiagnosticRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(DiagnosticRedirect())
+          def request(url):
+              return opener.open(urllib.request.Request(url, headers={"User-Agent":v.USER_AGENT,"Accept":"text/html,text/plain"}), timeout=25)
+          def describe(e):
+              location = urllib.parse.urlsplit(urllib.parse.urljoin(e.url, e.headers.get("Location", "")))
+              origin = f"{location.scheme}://{location.hostname}"
+              path = location.path
+              if not re.fullmatch(r"/items/[0-9]+(?:-[a-zA-Z0-9-]+)?", path):
+                  path = "/" + path.strip("/").split("/")[0] if path else "/"
+              print(f"HTTP {e.code}; redirect-origin={origin}; redirect-path={path}; has-query={bool(location.query)}")
+              if e.code == 429:
+                  print("Rate limit; inga fler anrop. Retry-After:", e.headers.get("Retry-After","saknas"))
+          try:
+              with request(v.BASE+"/robots.txt") as response:
+                  robots = response.read(500000).decode("utf-8", "replace")
+          except urllib.error.HTTPError as e:
+              describe(e)
+              sys.exit("robots.txt ej tillgänglig; inga fler anrop.")
+          url = v.BASE + "/items/11265586115-karta-pokemon-gengar-ex-104162"
+          if not v.allowed_by_robots(robots, url):
+              sys.exit("robots.txt tillåter inte detaljsidan; inga fler anrop.")
+          delay = v.robots_delay(robots, config.get("delay_seconds",10))
+          time.sleep(delay)
+          try:
+              with request(url) as response:
+                  # Läs endast en begränsad början för att känna igen eventuell spärrsida.
+                  sample = response.read(65536).decode("utf-8", "replace")
+                  print(f"HTTP {response.status}; challenge={bool(re.search(r'verify (?:that )?you are human|access denied|request blocked|captcha challenge',sample,re.I))}; listing_id_present={'11265586115' in sample}")
+          except urllib.error.HTTPError as e:
+              describe(e)
+          print("Åtkomstkontroll avslutad. Inga omdirigeringar följda; ingen data publicerad.")
+          PY
