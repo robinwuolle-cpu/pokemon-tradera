@@ -1218,7 +1218,7 @@ def http_json(url, headers=None, body=None, timeout=60):
     last, buf = None, b""
     for attempt in range(25):
         hdrs = {
-            "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+            "User-Agent": "Mozilla/5.0 (pokescalpergang price comparison)",
             "Accept": "application/json",
             **({"Content-Type": "application/json"} if data else {}),
             **(headers or {}),
@@ -1673,7 +1673,7 @@ def enrich_seller_feedback(cards, app_id, app_key, cap=None, cache=None,
         return 0
     headers = {"X-App-Id": str(app_id).strip(),
                "X-App-Key": str(app_key).strip(),
-               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "User-Agent": "Mozilla/5.0 (pokescalpergang price comparison)",
                "Accept": "application/json"}
     stamp = now.date().isoformat()
     def fetch_one(sid):
@@ -2013,7 +2013,7 @@ def enrich_shipping(cards, app_id, app_key, cap=None):
         return 0
     headers = {"X-App-Id": str(app_id).strip(),
                "X-App-Key": str(app_key).strip(),
-               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "User-Agent": "Mozilla/5.0 (pokescalpergang price comparison)",
                "Accept": "application/json"}
 
     def fetch_one(card):
@@ -2292,7 +2292,7 @@ def fill_pending_finals(records, app_id, app_key, cap=None,
         return 0
     headers = {"X-App-Id": str(app_id).strip(),
                "X-App-Key": str(app_key).strip(),
-               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "User-Agent": "Mozilla/5.0 (pokescalpergang price comparison)",
                "Accept": "application/json"}
     def default_fetch(rec):
         req = urllib.request.Request(f"{TRADERA}/items/{rec['id']}",
@@ -2362,7 +2362,7 @@ def enrich_sold_records(records, app_id, app_key, cm=None, rate=11.0,
         return 0, 0
     headers = {"X-App-Id": str(app_id).strip(),
                "X-App-Key": str(app_key).strip(),
-               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "User-Agent": "Mozilla/5.0 (pokescalpergang price comparison)",
                "Accept": "application/json"}
     def default_fetch(rec):
         req = urllib.request.Request(f"{TRADERA}/items/{rec['id']}",

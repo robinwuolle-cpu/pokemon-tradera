@@ -42,7 +42,7 @@ def main():
     out = {}
     for set_id, slug in SETS.items():
         url = f"https://pokemon.cardcorpus.com/v1/sets/english/{slug}.json"
-        req = urllib.request.Request(url, headers={"User-Agent": "pokemon-tradera"})
+        req = urllib.request.Request(url, headers={"User-Agent": "pokescalpergang"})
         with urllib.request.urlopen(req, timeout=60) as r:
             data = json.load(r)
         images = {}

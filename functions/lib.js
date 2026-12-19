@@ -94,7 +94,7 @@ function createHandler(deps) {
         "X-App-Id": String(appId || "").trim(),
         "X-App-Key": String(appKey || "").trim(),
         "Accept": "application/json",
-        "User-Agent": "pokemon-tradera realtime proxy",
+        "User-Agent": "pokescalpergang realtime proxy",
       },
       signal: AbortSignal.timeout(8000),
     }));

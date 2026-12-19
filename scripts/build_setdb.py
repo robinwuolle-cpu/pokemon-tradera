@@ -32,7 +32,7 @@ def get_json(url):
     for _ in range(4):
         try:
             req = urllib.request.Request(url, headers={
-                "User-Agent": "pokemon-tradera setdb builder",
+                "User-Agent": "pokescalpergang setdb builder",
                 "Accept-Encoding": "gzip"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 raw = r.read()
