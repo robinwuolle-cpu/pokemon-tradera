@@ -1045,7 +1045,7 @@ function timeLeft(end){
   const ms = new Date(end) - Date.now();
   if (ms <= 0) return "Avslutad";
   const s = Math.floor(ms/1000), m = Math.floor(s/60), h = Math.floor(m/60);
-  if (h) return `${h} h ${m%60} min ${s%60} s kvar`;
+  if (h) return `${h} h ${m%60} min`; // sekunder bort över 1 h så ⭐ Följer får plats bredvid tiden
   if (m) return `${m} min ${s%60} s kvar`;
   return `${s} s kvar`;
 }
@@ -1646,10 +1646,10 @@ function render(keepKey){
     const msLeft = c.endDate ? new Date(c.endDate) - Date.now() : Infinity;
     const watch = view === "interested" && mark === "interested";
     const endingSoon = watch && msLeft > 0 && msLeft <= 5 * 60 * 1000;
-    // ⭐ Följer på översta raden (Robin 16:54), bredvid rubriken och
-    // favoritstjärnan; aktiv = intressant, ingen separat badge behövs.
+    // ⭐ Följer bredvid tiden (Robin 16:59): primärraden är nowrap
+    // så knappen aldrig flyttar ner till en egen rad.
     const markBadge = mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
-    const markStar = `<button type="button" class="badge mark-star mark-star-top${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Sluta följa annonsen":"Följ annonsen"}" title="${mark==="interested"?"Följer — tryck för att sluta följa":"Följ annonsen"}">⭐ Följer</button>`;
+    const markStar = `<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Sluta följa annonsen":"Följ annonsen"}" title="${mark==="interested"?"Följer — tryck för att sluta följa":"Följ annonsen"}">⭐ Följer</button>`;
     const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>` : "";
     const condSelect = `<label class="condition-picker">Skick:
           <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
@@ -1670,9 +1670,9 @@ function render(keepKey){
       <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}${markStar}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
-        <div>${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>
-        ${isVinted(c) ? `<span class="badge">Fast pris</span>`
-          : `<span class="badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
+        <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`
+          : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markStar}</div>
+        ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||(watch&&msLeft>0)||c.suspect||manualOf(c)||(cm&&cm.confidence==="uncertain")?`<div class="badge-row-secondary">${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickGrid}
         <div class="links">${mb && underMax && !isEnded
@@ -1705,7 +1705,7 @@ function render(keepKey){
   }).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
     : `<div class="empty">${view === "interested"
-        ? "Inga intressanta kort än — tryck ⭐ Följer överst på ett kort så hamnar det här, i sluttidsordning."
+        ? "Inga intressanta kort än — tryck ⭐ Följer bredvid tiden på ett kort så hamnar det här, i sluttidsordning."
         : view === "uninterested"
         ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         : view === "ended"
