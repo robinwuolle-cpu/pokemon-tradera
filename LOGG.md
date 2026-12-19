@@ -626,3 +626,7 @@
 - Katalogavbrott sparar verifierade delresultat med uttrycklig status (utan nya annonser bevaras tidigare snapshot). Katalogen skrivs atomärt före separat detaljfas; utförda detaljanrop räknas även vid avbrott. HTTP 404/410 för enskild detalj ger 24 h omhämtningspaus, övriga åtkomstspärrar stoppar alla anrop; 429-paus kan inte kortas med resume_token.
 - Återanvänder robots.txt/crawl-delay i båda faserna, gemensam tidsbudget; fotocache bara vid verifierat identiskt huvudfoto. Tom detaljbild får tillfällig omhämtningspaus i stället för permanent verifierad cache. Actions-sammanfattning skiljer paus, prisomräkning och ny hämtning.
 - Offline: 32 Vinted-tester gröna (4 nya), befintliga test_matching.py och test_pricecharting.py gröna, Python-syntaxkontroll grön. Inga Vinted-anrop gjorda, ingen ändring av resume_token eller tillstånd. Ändringar i scripts/fetch_vinted.py, tests/test_vinted.py, README.md och denna logg.
+
+## 2026-12-19 – Muse: säljarfoto-texten borttagen
+- Robin 17:10: bort med säljarfoto-texten på kortet. Overlayen "Säljarens foto · öppna ↗" nere på bilden borttagen på Tradera/Vinted/Mix (app.js + vinted.js), och bildräknaren visar nu bara "1/5" i stället för "1/5 · Säljarens foto 1 av 5" (även vid bläddring, upgrades10.js).
+- Cache-bust ?v=20261219ingensaljartext, SW v101. Testat: hela testsuiten grön (matching/Vinted/PriceCharting/card-scan/category), node --check grön.
