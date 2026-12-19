@@ -659,7 +659,8 @@ function notifyOnce(key, title, body, url){
       icon:"assets/icon-192.png?v=20261217pokeball2",
       badge:"assets/icon-192.png?v=20261217pokeball2",
       data:{url: url || "index.html"}};
-    if (navigator.serviceWorker && navigator.serviceWorker.ready)
+    if (window.__psgNotify) window.__psgNotify(title, body, url || "index.html");
+    else if (navigator.serviceWorker && navigator.serviceWorker.ready)
       navigator.serviceWorker.ready.then(reg =>
         reg.showNotification(title, opts)).catch(() => {});
     else try { new Notification(title, opts); } catch {}
