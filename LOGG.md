@@ -604,3 +604,7 @@
 ## 2026-12-19 – Muse: ⭐ bredvid tiden ersätter Intressant under Visa mer
 - Robin 16:41: bredvid tiden ska det vara ⭐, den ersätter "intressant" under Visa mer. Stjärnknappen (data-mark=interested, samma märkning/notis/svep som förut) ligger nu direkt efter tidsbadgen på Tradera/Mix och efter Fast pris-badgen på Vinted; aktiv = gul fyllning, inaktiv = dämpad/grå. Intressant-knappen under Visa mer borttagen (Ointressant kvar där), och den gamla "⭐ intressant"-badgen borttagen eftersom aktiva stjärnan visar det.
 - Cache-bust ?v=20261219stjarnavidtiden, SW v96. Testat headless mobilvy 390x844 syntetiskt kort: ⭐ direkt efter "⏳ 27 h … kvar", klick aktiverar (gul), 0 intressant-knappar under Visa mer, ointressant kvar, inga JS-fel; hela testsuiten grön, node --check grön. Skärmbild: workspace/pokemon-tradera-stjarna/stjarna-vid-tiden.png.
+
+## 2026-12-19 – Muse: "Följer" efter stjärnan
+- Robin 16:49: det ska stå Följer efter stjärnan. Stjärnknappen bredvid tiden heter nu "⭐ Följer" på Tradera/Vinted/Mix (app.js + vinted.js), aktiv = gul fyllning med mörk fet text, inaktiv = dämpad. Aria/title: "Följ annonsen" / "Följer — tryck för att sluta följa". Samma märkning som förut.
+- Cache-bust ?v=20261219foljer, SW v97. Testat: hela testsuiten grön (matching/Vinted/PriceCharting/card-scan/category), node --check grön, headless mobilvy 390x844 med riktig style.css: båda lägena visar "⭐ Följer", inga JS-fel. Skärmbild: workspace/pokemon-tradera-foljer/foljer.png.

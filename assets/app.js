@@ -1649,7 +1649,7 @@ function render(keepKey){
     // ⭐ bredvid tiden (Robin 16:41) ersätter Intressant-knappen under
     // Visa mer; aktiv stjärna = intressant, ingen separat badge behövs.
     const markBadge = mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
-    const markStar = `<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Ta bort intressant-markeringen":"Markera som intressant"}" title="${mark==="interested"?"Intressant — tryck för att ta bort":"Markera som intressant"}">⭐</button>`;
+    const markStar = `<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Sluta följa annonsen":"Följ annonsen"}" title="${mark==="interested"?"Följer — tryck för att sluta följa":"Följ annonsen"}">⭐ Följer</button>`;
     const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>` : "";
     const condSelect = `<label class="condition-picker">Skick:
           <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
@@ -1705,7 +1705,7 @@ function render(keepKey){
   }).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
     : `<div class="empty">${view === "interested"
-        ? "Inga intressanta kort än — tryck ⭐ bredvid tiden på ett kort så hamnar det här, i sluttidsordning."
+        ? "Inga intressanta kort än — tryck ⭐ Följer bredvid tiden på ett kort så hamnar det här, i sluttidsordning."
         : view === "uninterested"
         ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         : view === "ended"

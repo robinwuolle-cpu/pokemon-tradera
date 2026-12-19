@@ -49,9 +49,9 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .marks button.active[data-mark=interested]{color:#14161c;background:var(--gold);border-color:var(--gold);font-weight:700}
 .marks button.active[data-mark=uninterested]{color:var(--txt);background:#4a3038;border-color:var(--bad);font-weight:700}
 .badge.interested{color:var(--gold);border-color:var(--gold)}
-button.badge.mark-star{cursor:pointer;background:none;font:inherit;line-height:1.4;padding:1px 7px;opacity:.45;filter:grayscale(1)}
+button.badge.mark-star{cursor:pointer;background:none;font:inherit;line-height:1.4;padding:1px 9px;opacity:.8;filter:grayscale(1)}
 button.badge.mark-star:hover{opacity:.85;filter:none}
-button.badge.mark-star.active{opacity:1;filter:none;background:var(--gold);border-color:var(--gold)}
+button.badge.mark-star.active{opacity:1;filter:none;background:var(--gold);border-color:var(--gold);color:#14161c;font-weight:700}
 .badge.uninterested{color:var(--bad);border-color:var(--bad)}
 .card.marked-interested{border-color:var(--gold)}
 .card.marked-uninterested{opacity:.65}

@@ -656,7 +656,7 @@
            :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
       const markBadge=mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
-      const markStar=`<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Ta bort intressant-markeringen":"Markera som intressant"}" title="${mark==="interested"?"Intressant — tryck för att ta bort":"Markera som intressant"}">⭐</button>`;
+      const markStar=`<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Sluta följa annonsen":"Följ annonsen"}" title="${mark==="interested"?"Följer — tryck för att sluta följa":"Följ annonsen"}">⭐ Följer</button>`;
       const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
       const dupGroup=show&&cm?.idProduct?dupGroups.get(cm.idProduct):null;
       const dupBadge=dupGroup&&dupGroup.length>1?`<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0]===c?"billigast här ✓":"billigast "+kr(totalSek(dupGroup[0])??dupGroup[0].currentPriceSek)}</span>`:"";
@@ -697,7 +697,7 @@
         </div></article>`;
     }).join("")+(total>list.length
       ?`<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>`:"")
-    :`<div class="empty">${view==="interested"?"Inga intressanta kort än — tryck ⭐ på ett kort så hamnar det här."
+    :`<div class="empty">${view==="interested"?"Inga intressanta kort än — tryck ⭐ Följer på ett kort så hamnar det här."
         :view==="uninterested"?"Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         :view==="mismatched"?"Inga felmatchade kort — misstänkta felmatchningar och manuellt korrigerade kort hamnar här."
         :view==="favorites"?"Inga annonser matchar dina favoritsökord just nu."
