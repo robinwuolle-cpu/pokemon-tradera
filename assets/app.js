@@ -897,7 +897,7 @@ function bidHistoryLine(c){
     (new Date(last.t) - new Date(first.t)) / 360000) / 10);
   const moved = last.priceSek !== first.priceSek ||
     (last.bidCount ?? 0) !== (first.bidCount ?? 0);
-  return `<div class="small bidhist">📈 Budhistorik ${spark} ` +
+  return `<div class="small bidhist" data-bidhist>📈 Budhistorik ${spark} ` +
     `${kr(first.priceSek)} → ${kr(last.priceSek)}` +
     (first.bidCount != null && last.bidCount != null
       ? ` · ${first.bidCount} → ${last.bidCount} bud` : "") +
@@ -905,7 +905,8 @@ function bidHistoryLine(c){
     (moved ? "" : " · står still") +
     (((last.bidCount ?? 0) - (first.bidCount ?? 0) >= 3 ||
       (first.priceSek > 0 && last.priceSek >= first.priceSek * 1.2))
-      ? " · ⚠️ budkrig på gång" : "") + `</div>`;
+      ? " · ⚠️ budkrig på gång" : "") +
+    (c.liveAt ? ` · <span class="live-dot">● live</span>` : "") + `</div>`;
 }
 // Säljarsamfrakt: flera kort hos samma säljare med EN frakt.
 // Antagnade som visas öppet: en frakt = högsta enskilda frakten
@@ -1670,7 +1671,7 @@ function render(keepKey){
           ? `<div class="small">⏳ Slutpris hämtas från Tradera — budet ovan är sista hämtade före avslut och kan ha höjts efteråt.</div>` : ""}
         ${c.finalPriceOnly
           ? `<div class="small">Bara slutpriset sparat (äldre såld annons — titel/matchning saknas i arkivet).</div>` : ""}
-        ${bidHistoryLine(c)}
+        ${bidHistoryLine(c) || `<div data-bidhist-slot></div>`}
         ${priceTrendLine(c)}
         ${cmLine}
         ${pcLine}
@@ -1682,8 +1683,8 @@ function render(keepKey){
         ${markBtns}
         ${upgradeActions(c)}
         <div class="links">${mb && underMax && !isEnded
-          ? `<a class="bid-btn" href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
-          : `<a href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
+          ? `<a class="bid-btn" data-live-bidbtn href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
+          : `<a data-live-bidbtn href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
         <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
         <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a>${cm?.idProduct && cm?.name && cm.confidence === "exact"
           ? `<button type="button" class="sold-table-btn" data-sold-card="${esc(cm.name + " " + (cm.cardNumber || ""))}">📊 Sålda för kortet — tabell</button>` : ""}</div>
@@ -1771,14 +1772,37 @@ window.poketraderaApplyLiveBids = function(items){
       c.currentPriceSek = live.currentPriceSek;
       if (live.bidCount != null) c.bidCount = live.bidCount;
       if (live.endDate) c.endDate = live.endDate;
+      c.liveAt = Date.now();
+      // Avslutad med bud: livepriset ÄR slutpriset (proxyn skickar
+      // aldrig nextBid/utrop som slutpris) — fyll i direkt i
+      // stället för att vänta på nästa serverhämtning.
+      if (live.isEnded && c.bidCount) {
+        c.finalPriceSek = live.currentPriceSek;
+        c.finalBidCount = c.bidCount;
+      }
       c.diffPct = (c.normalPriceSek)
         ? Math.round((c.currentPriceSek / c.normalPriceSek - 1) * 100) : null;
-      if (was === c.currentPriceSek && wasBids === c.bidCount) continue;
-      changed++;
+      const moved = was !== c.currentPriceSek || wasBids !== c.bidCount;
+      if (moved) {
+        changed++;
+        // Budhistoriken i realtid (Robin 2026-12-19): lägg livepunkten
+        // till historiken så grafen/raderna rör sig direkt, inte först
+        // vid nästa serverhämtning. Samma tak som servern (48).
+        const hist = Array.isArray(c.bidHistory) ? c.bidHistory : [];
+        const last = hist[hist.length - 1];
+        if (!last || last.priceSek !== c.currentPriceSek ||
+            (last.bidCount ?? null) !== (c.bidCount ?? null)) {
+          hist.push({t: new Date().toISOString(),
+            priceSek: c.currentPriceSek, bidCount: c.bidCount ?? null});
+          c.bidHistory = hist.slice(-48);
+        }
+      }
       const key = MIX ? "tradera:" + id : id;
       const el = document.querySelector(
         `#grid article.card[data-key="${CSS.escape(key)}"]`);
       if (!el) continue;
+      // ● live visas vid varje lyckat live-svar, även oförändrat bud —
+      // annars ser Robin aldrig att realtiden är på.
       const priceEl = el.querySelector("[data-live-price]");
       if (priceEl) priceEl.textContent = kr(c.currentPriceSek);
       const labelEl = el.querySelector("[data-live-label]");
@@ -1801,13 +1825,35 @@ window.poketraderaApplyLiveBids = function(items){
       if (diffEl && effDiff != null)
         diffEl.innerHTML = `<span class="diff ${effDiff<0?"good":"bad"}">` +
           `${effDiff>0?"+":""}${effDiff}%</span> mot värde`;
-      el.classList.remove("live-flash");
-      void el.offsetWidth;
-      el.classList.add("live-flash");
+      // Budhistorik-raden på plats (skapas om den saknades).
+      const histHtml = bidHistoryLine(c);
+      const histEl = el.querySelector("[data-bidhist]");
+      if (histHtml && histEl) histEl.outerHTML = histHtml;
+      else if (histHtml) {
+        const slot = el.querySelector("[data-bidhist-slot]");
+        if (slot) slot.outerHTML = histHtml;
+      }
+      // Budknappen följer livebudet: över maxbud = ingen huvudhandling.
+      const btn = el.querySelector("[data-live-bidbtn]");
+      if (btn && mbInfo && !live.isEnded) {
+        if (under) {
+          btn.className = "bid-btn";
+          btn.textContent = `🔨 Lägg bud · max ${kr(mbInfo.mb)} ↗`;
+        } else {
+          btn.className = "";
+          btn.textContent = "Tradera ↗";
+        }
+      }
+      if (moved) {
+        el.classList.remove("live-flash");
+        void el.offsetWidth;
+        el.classList.add("live-flash");
+      }
     }
   }
   return changed;
 };
+
 
 document.querySelectorAll("[data-view]").forEach(b =>
   b.addEventListener("click", () => {

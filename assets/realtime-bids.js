@@ -73,7 +73,21 @@
       schedule(nextDelay());
       return;
     }
-    var ids = [...visible.keys()].slice(0, 12);
+    // Närmast avslut först (de buden rör sig), avslutade för mer än
+    // 10 minuter sedan pollas inte — slutpriset är redan hämtat då
+    // och kvoten (10 000/dygn) ska gå till pågående auktioner.
+    // Nyss avslutade pollas kvar en stund så slutpriset landar live.
+    var nowMs = Date.now();
+    var ids = [...visible.entries()]
+      .filter(function (e) { return e[1] > nowMs - 10 * 60 * 1000; })
+      .sort(function (a, b) {
+        var ae = a[1] <= nowMs, be = b[1] <= nowMs;
+        if (ae !== be) return ae ? 1 : -1;
+        return a[1] - b[1];
+      })
+      .slice(0, 12)
+      .map(function (e) { return e[0]; });
+    if (!ids.length) { schedule(nextDelay()); return; }
     var token = null;
     try {
       token = window.poketraderaIdToken

@@ -27,6 +27,26 @@ test("bidFields plockar bara budfält", () => {
     endDate: "2999-01-01T00:00:00Z", isEnded: false});
 });
 
+test("avslutad utan bud får inget falskt slutpris", () => {
+  const out = bidFields({totalBids: 0, nextBid: 100, openingBid: 90,
+    buyItNowPrice: 500, endDate: "2020-01-01T00:00:00Z"}, Date.now());
+  assert.equal(out.currentPriceSek, null);
+  assert.equal(out.isEnded, true);
+});
+
+test("avslutad med bud ger vinnande bud som slutpris", () => {
+  const out = bidFields({totalBids: 39, maxBid: 902, nextBid: 950,
+    endDate: "2020-01-01T00:00:00Z"}, Date.now());
+  assert.equal(out.currentPriceSek, 902);
+  assert.equal(out.bidCount, 39);
+});
+
+test("pågående utan bud visar priset att slå", () => {
+  const out = bidFields({totalBids: 0, nextBid: 100,
+    endDate: "2999-01-01T00:00:00Z"}, Date.now());
+  assert.equal(out.currentPriceSek, 100);
+});
+
 test("kräver inloggning och tillåten origin", async () => {
   const h = createHandler({fetchFn: async () => { throw new Error("no"); },
     verifyToken: async () => { throw new Error("bad"); },

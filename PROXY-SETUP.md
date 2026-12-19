@@ -66,8 +66,10 @@ firebase deploy --only functions:traderaBids
    släpps ingen igenom).
 2. Ladda om PokéTradera-appen, logga in som vanligt och titta på
    ett Tradera-kort: inom ~15 sekunder ska budcellen få en grön
-   **● live**-markering och budet uppdateras på plats när det
-   ändras (kort som slutar inom 10 minuter pollas var 6:e sekund).
+   **● live**-markering (även om budet står still) och budet,
+   diffen, budknappen och **budhistorik-raden** uppdateras på
+   plats när budet ändras (kort som slutar inom 10 minuter
+   pollas var 6:e sekund, närmast avslut först).
 3. Säg till Baxter om live-markeringen inte dyker upp, så felsöker
    han (funktionsloggarna finns i Firebase Console → Functions →
    traderaBids → Logs).

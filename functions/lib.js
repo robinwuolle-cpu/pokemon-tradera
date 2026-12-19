@@ -38,15 +38,20 @@ function bidFields(item, now) {
   const ended = item.isEnded === true ||
     (endDate != null && new Date(endDate).getTime() <= now);
   const bidCount = num(item.totalBids) ?? num(item.bidCount);
+  const winning = num(item.soldPrice) ?? num(item.finalPrice) ??
+    num(item.winningBid) ?? num(item.maxBid) ?? num(item.currentBid);
   return {
     // Sista/nuvarande bud = högsta lagda bud. nextBid är nästa
     // budsteg (över sista budet) och köp-nu är inget bud — de
-    // används bara som pris att slå när inga bud finns.
-    currentPriceSek: num(item.soldPrice) ?? num(item.finalPrice) ??
-      num(item.winningBid) ?? num(item.maxBid) ?? num(item.currentBid) ??
-      (bidCount ? null
-        : num(item.nextBid) ?? num(item.openingBid) ??
-          num(item.buyItNowPrice)),
+    // används bara som pris att slå när inga bud finns OCH
+    // auktionen pågår. Avslutad utan bud har inget slutpris:
+    // utropspriset får aldrig visas som sålt (Robin 2026-12-19,
+    // sista bud stämde ej).
+    currentPriceSek: ended
+      ? (bidCount ? winning : null)
+      : winning ?? (bidCount ? null
+          : num(item.nextBid) ?? num(item.openingBid) ??
+            num(item.buyItNowPrice)),
     bidCount,
     nextBidSek: num(item.nextBid),
     buyItNowSek: num(item.buyItNowPrice),
