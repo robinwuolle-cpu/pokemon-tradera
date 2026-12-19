@@ -59,7 +59,9 @@
     if (r.finalFlag) return r.finalFlag;
     if (r.finalPriceSek == null) return null;
     if (r.finalPriceOnly) return "bara slutpris sparat — kortet okänt";
-    if (r.currentPriceSek != null && r.finalPriceSek < r.currentPriceSek)
+    const lastKnown = r.lastKnownBidSek ??
+      (r.currentPriceSek !== r.finalPriceSek ? r.currentPriceSek : null);
+    if (lastKnown != null && r.finalPriceSek < lastKnown)
       return "slutpris under sista kända bud — kontrollera";
     if (r.suspect) return "misstänkt felmatchning — kortet osäkert";
     if (r.kind && r.kind !== "ungraded")

@@ -1545,7 +1545,7 @@ function render(keepKey){
       : "osäker matchning — tryck ⚠️ för att rätta";
     const quickLine = `<div class="quick">` +
       `<div data-live-cell class="${mb ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
-          ? (final != null ? "Slutpris" : "Sista bud")
+          ? (final != null ? "Slutpris" : "Sista hämtade bud")
           : isVinted(c) ? (c.buyerTotalPriceSek != null ? "Pris inkl. avgift" : "Annonspris")
           : "Nuvarande bud"}` +
         `${nowBids != null ? ` (${nowBids} bud)` : ""}</span>` +
@@ -1625,7 +1625,7 @@ function render(keepKey){
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickLine}
         ${isEnded && final == null && !isVinted(c)
-          ? `<div class="small">⏳ Slutpris hämtas från Tradera — uppdateras automatiskt, sista bud ovan tills dess.</div>` : ""}
+          ? `<div class="small">⏳ Slutpris hämtas från Tradera — budet ovan är sista hämtade före avslut och kan ha höjts efteråt.</div>` : ""}
         ${c.finalPriceOnly
           ? `<div class="small">Bara slutpriset sparat (äldre såld annons — titel/matchning saknas i arkivet).</div>` : ""}
         ${bidHistoryLine(c)}
@@ -1740,7 +1740,7 @@ window.poketraderaApplyLiveBids = function(items){
       if (priceEl) priceEl.textContent = kr(c.currentPriceSek);
       const labelEl = el.querySelector("[data-live-label]");
       if (labelEl) labelEl.textContent =
-        (live.isEnded || isEndedCard(c) ? "Sista bud" : "Nuvarande bud") +
+        (live.isEnded || isEndedCard(c) ? "Slutpris" : "Nuvarande bud") +
         (c.bidCount != null ? ` (${c.bidCount} bud)` : "");
       const dot = el.querySelector("[data-live-dot]");
       if (dot) dot.hidden = false;
@@ -1869,13 +1869,29 @@ async function loadData(){
   checkEndingSoonNotifications();
   // Spara slutpriset i den märkta kopian, så det finns kvar även
   // efter att serverns slutpriscache (14 dagar) rensats.
-  for (const c of Object.values(markedCards)) {
-    if (!c || isVinted(c)) continue;
+  // Sista bud = slutpris när det är känt (Robin 2026-12-19: sista
+  // bud stämde ej — snapshoten före avslut kan vara timmar gammal).
+  // Synka currentPriceSek/bidCount till slutpriset på avslutade
+  // kort + märkta kopior; gamla snapshoten sparas som lastKnown*.
+  const syncFinal = c => {
+    if (!c || isVinted(c)) return;
     const f = finalPrices[rawCardKey(c)];
     if (f && c.finalPriceSek == null) {
       c.finalPriceSek = f.soldPriceSek; c.finalBidCount = f.bidCount;
     }
-  }
+    if (c.finalPriceSek != null && isEndedCard(c)) {
+      if (c.lastKnownBidSek == null && c.currentPriceSek != null &&
+          c.currentPriceSek !== c.finalPriceSek)
+        c.lastKnownBidSek = c.currentPriceSek;
+      c.currentPriceSek = c.finalPriceSek;
+      if (c.finalBidCount != null) c.bidCount = c.finalBidCount;
+      c.diffPct = c.normalPriceSek
+        ? Math.round((c.currentPriceSek / c.normalPriceSek - 1) * 100)
+        : c.diffPct;
+    }
+  };
+  for (const c of cards) syncFinal(c);
+  for (const c of Object.values(markedCards)) syncFinal(c);
   if (cards.length) {
     for (const c of cards) if (markOf(c)) markedCards[cardKey(c)] = c;
     // Rensa ALDRIG märkning/skick för att annonsen lämnat datan:

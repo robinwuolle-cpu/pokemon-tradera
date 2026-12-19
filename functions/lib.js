@@ -37,10 +37,17 @@ function bidFields(item, now) {
   const endDate = typeof item.endDate === "string" ? item.endDate : null;
   const ended = item.isEnded === true ||
     (endDate != null && new Date(endDate).getTime() <= now);
+  const bidCount = num(item.totalBids) ?? num(item.bidCount);
   return {
-    currentPriceSek: num(item.maxBid) ?? num(item.nextBid) ??
-      num(item.openingBid) ?? num(item.buyItNowPrice),
-    bidCount: num(item.totalBids) ?? num(item.bidCount),
+    // Sista/nuvarande bud = högsta lagda bud. nextBid är nästa
+    // budsteg (över sista budet) och köp-nu är inget bud — de
+    // används bara som pris att slå när inga bud finns.
+    currentPriceSek: num(item.soldPrice) ?? num(item.finalPrice) ??
+      num(item.winningBid) ?? num(item.maxBid) ?? num(item.currentBid) ??
+      (bidCount ? null
+        : num(item.nextBid) ?? num(item.openingBid) ??
+          num(item.buyItNowPrice)),
+    bidCount,
     nextBidSek: num(item.nextBid),
     buyItNowSek: num(item.buyItNowPrice),
     endDate,

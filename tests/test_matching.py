@@ -424,6 +424,48 @@ cleaned = fetch.merge_sold_archive(minimal, [], {}, now)
 check("sold enrich failed minimal pruned",
       [r["id"] for r in cleaned] == [30], cleaned)
 
+# 18e. Sista bud = slutpris (Robin 2026-12-19: sista bud stämde ej).
+sync = fetch.merge_sold_archive([], [
+    {"id": 40, "title": "Pikachu 6/12", "endDate": now.isoformat(),
+     "bidCount": 2, "currentPriceSek": 50, "kind": "ungraded",
+     "normalPriceSek": 200,
+     "cardmarket": {"name": "Pikachu", "cardNumber": "6/12",
+                    "idProduct": 99, "confidence": "exact"}}],
+    {"40": {"soldPriceSek": 180, "bidCount": 7,
+            "endDate": now.isoformat()}}, now)
+check("sista bud synkas till slutpris", sync[0]["currentPriceSek"] == 180
+      and sync[0]["bidCount"] == 7 and sync[0]["lastKnownBidSek"] == 50
+      and sync[0]["lastKnownBidCount"] == 2
+      and sync[0]["finalVerified"] is True, sync)
+# Flaggan final<snapshot överlever synken.
+check("flagga kvar efter synk", wrong[0]["currentPriceSek"] == 100
+      and wrong[0]["lastKnownBidSek"] == 500
+      and "under sista" in (wrong[0].get("finalFlag") or ""), wrong)
+# Väntande utan slutpris (titel utan "pokemon") fylls från detalj.
+pending = [{"id": 41, "title": "Pikachu 6/12", "endDate": now.isoformat(),
+            "bidCount": 3, "currentPriceSek": 60, "kind": "ungraded",
+            "cardmarket": {"name": "Pikachu", "cardNumber": "6/12",
+                           "idProduct": 99, "confidence": "exact"}},
+           {"id": 42, "title": "Pågående", "endDate": (now + timedelta(days=1)).isoformat(),
+            "bidCount": 1, "currentPriceSek": 10}]
+filled = fetch.fill_pending_finals(
+    pending, "id", "key", now=now,
+    fetch_item=lambda rec: {"maxBid": 210, "nextBid": 220,
+                            "totalBids": 9, "endDate": rec["endDate"]})
+check("väntande slutpris från detalj, ej nextBid", filled == 1
+      and pending[0]["finalPriceSek"] == 210
+      and pending[0]["finalBidCount"] == 9
+      and "finalPriceSek" not in pending[1], pending)
+# build: nextBid är aldrig sista bud när bud finns.
+nb = fetch.build([{"id": 43, "shortDescription": "Pikachu 6/12",
+                   "nextBid": 220, "bidCount": 4,
+                   "endDate": now.isoformat()}], None, 11.0, DB)
+check("nextBid ej sista bud", nb[0]["currentPriceSek"] is None, nb)
+nb0 = fetch.build([{"id": 44, "shortDescription": "Pikachu 6/12",
+                    "nextBid": 50, "bidCount": 0,
+                    "endDate": now.isoformat()}], None, 11.0, DB)
+check("utan bud visas utropspris", nb0[0]["currentPriceSek"] == 50, nb0)
+
 # 19. Manuellt matchningsindex: setdb-kort -> Cardmarket-produkt/pris.
 idx = fetch.build_manual_index(fake_cm(), DB)
 check("manual index charizard", "base1|4" in idx["cards"]

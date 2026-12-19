@@ -1594,9 +1594,23 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
     for it in items:
         title = it.get("shortDescription") or it.get("title") or ""
         kind, grade = classify(it)
-        current = it.get("maxBid")
-        if current is None:
-            current = it.get("nextBid") or it.get("buyItNowPrice")
+        bid_count = it.get("bidCount")
+        if bid_count is None:
+            bid_count = it.get("totalBids")
+        # Sista/nuvarande bud är högsta lagda bud — aldrig nextBid
+        # (nästa budsteg, en increment över sista budet) eller
+        # köp-nu-priset när bud finns (Robin 2026-12-19: sista bud
+        # stämde ej). Utan bud är nextBid/utropspriset priset att
+        # slå, och används bara då för diff/sortering.
+        current = None
+        for f in ("maxBid", "currentBid", "winningBid", "soldPrice",
+                  "finalPrice"):
+            if it.get(f) is not None:
+                current = it[f]
+                break
+        if current is None and not bid_count:
+            current = it.get("nextBid") or it.get("openingBid") \
+                or it.get("buyItNowPrice")
         match = None
         if cm and kind != "lot":
             # Promo/nummer/set först (exakt kort). Namn-fallback bara om den
@@ -1622,7 +1636,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             normal_sek = round(eur * rate) if eur else None
             if current and normal_sek:
                 diff_pct = round((current - normal_sek) / normal_sek * 100)
-            suspect = sanity_check(current, normal_sek, it.get("bidCount"),
+            suspect = sanity_check(current, normal_sek, bid_count,
                                    it.get("endDate"))
             if suspect:
                 # Omförsök med starkare identifiering (promo/nummer) om
@@ -1670,7 +1684,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "cardImageStandard": img_standard,
             "variantNote": variant_note(title),
             "url": https_url(it.get("itemUrl")) or f"https://www.tradera.com/item/{it.get('id')}",
-            "currentPriceSek": current, "bidCount": it.get("bidCount"),
+            "currentPriceSek": current, "bidCount": bid_count,
             "buyItNowSek": it.get("buyItNowPrice"),
             "endDate": it.get("endDate"), "kind": kind, "grade": grade,
             "cardmarket": match, "normalPriceSek": normal_sek,
@@ -1906,7 +1920,8 @@ _SOLD_FIELDS = ("id", "title", "url", "thumbnail", "seller", "sellerId",
                 "normalPriceSek", "maxBidSek", "maxBidExclShipping",
                 "diffPct", "suspect", "finalPriceSek", "finalBidCount",
                 "finalPriceOnly", "finalVerified", "finalFlag", "sellerImages",
-                "enrichChecked", "enrichFailed")
+                "enrichChecked", "enrichFailed", "lastKnownBidSek",
+                "lastKnownBidCount")
 _SOLD_CM_FIELDS = ("name", "setName", "setId", "cardNumber", "idProduct",
                    "confidence", "method", "trendEur", "avg30Eur",
                    "candidates", "productMatch", "finish")
@@ -1954,11 +1969,19 @@ def verify_final_price(rec):
         return False, "slutpris saknas/är 0"
     if rec.get("finalPriceOnly"):
         return False, "bara slutpris sparat — kortet okänt"
-    last_bid = rec.get("currentPriceSek")
+    # currentPriceSek synkas till slutpriset i merge (sista bud =
+    # slutpris); jämförelsen mot snapshoten före avslut görs mot
+    # lastKnownBidSek så flaggan inte försvinner av synken.
+    last_bid = rec.get("lastKnownBidSek")
+    if last_bid is None and rec.get("currentPriceSek") != final:
+        last_bid = rec.get("currentPriceSek")
     if last_bid is not None and final < last_bid:
         return False, "slutpris under sista kända bud — kontrollera"
-    if (rec.get("finalBidCount") is not None and rec.get("bidCount") is not None
-            and rec["finalBidCount"] < rec["bidCount"]):
+    known_bids = rec.get("lastKnownBidCount")
+    if known_bids is None and rec.get("bidCount") != rec.get("finalBidCount"):
+        known_bids = rec.get("bidCount")
+    if (rec.get("finalBidCount") is not None and known_bids is not None
+            and rec["finalBidCount"] < known_bids):
         return False, "budantalet krympte — kontrollera"
     if rec.get("suspect"):
         return False, "misstänkt felmatchning — kortet osäkert"
@@ -2012,6 +2035,27 @@ def merge_sold_archive(prev_records, ended_cards, final_prices, now=None):
         if not rec.get("endDate") and f.get("endDate"):
             rec["endDate"] = f["endDate"]
     for rec in by_id.values():
+        if rec.get("finalPriceSek") is not None:
+            # Sista bud ÄR slutpriset (vinnande bud exkl. frakt).
+            # Snapshoten före avslut (currentPriceSek/bidCount från
+            # sista hämtningen, kan vara timmar gammal) sparas som
+            # lastKnown* för verifieringen, men visas aldrig som
+            # sista bud — det var felet Robin såg 2026-12-19.
+            if rec.get("lastKnownBidSek") is None and \
+                    rec.get("currentPriceSek") is not None and \
+                    rec["currentPriceSek"] != rec["finalPriceSek"]:
+                rec["lastKnownBidSek"] = rec["currentPriceSek"]
+            if rec.get("lastKnownBidCount") is None and \
+                    rec.get("bidCount") is not None and \
+                    rec["bidCount"] != rec.get("finalBidCount"):
+                rec["lastKnownBidCount"] = rec["bidCount"]
+            rec["currentPriceSek"] = rec["finalPriceSek"]
+            if rec.get("finalBidCount") is not None:
+                rec["bidCount"] = rec["finalBidCount"]
+            if rec.get("normalPriceSek"):
+                rec["diffPct"] = round(
+                    (rec["finalPriceSek"] - rec["normalPriceSek"])
+                    / rec["normalPriceSek"] * 100)
         verified, flag = verify_final_price(rec)
         rec["finalVerified"] = verified or None
         rec["finalFlag"] = flag
@@ -2029,6 +2073,78 @@ def merge_sold_archive(prev_records, ended_cards, final_prices, now=None):
         out.append(_drop_empty(rec))
     out.sort(key=lambda r: r.get("endDate") or "", reverse=True)
     return out
+
+
+def fill_pending_finals(records, app_id, app_key, cap=None,
+                        fetch_item=None, now=None):
+    """Fyll slutpris för väntande arkivposter direkt från Traderas
+    detalj-API. pricing/sold-items söker bara "pokemon" — titlar
+    utan ordet (t.ex. "Pikachu 6/12") får aldrig slutpris där och
+    kortet visade då sista hämtade bud före avslut som "Sista bud",
+    vilket inte stämde (Robin 2026-12-19). Detaljen för en avslutad
+    annons ger vinnande bud (maxBid m.fl.) + budantal; nextBid och
+    köp-nu används aldrig som slutpris. Nyast först, tak per
+    körning, 429 avbryter direkt."""
+    now = now or datetime.now(TZ)
+    if cap is None:
+        try:
+            cap = int(os.environ.get("SOLD_FINAL_MAX_PER_RUN") or 400)
+        except ValueError:
+            cap = 400
+    todo = [r for r in records
+            if r.get("finalPriceSek") is None and r.get("title")
+            and (r.get("bidCount") or r.get("finalBidCount"))
+            and (parse_dt(r.get("endDate")) or now) <= now]
+    todo.sort(key=lambda r: r.get("endDate") or "", reverse=True)
+    todo = todo[:max(cap, 0)]
+    if not todo:
+        return 0
+    headers = {"X-App-Id": str(app_id).strip(),
+               "X-App-Key": str(app_key).strip(),
+               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "Accept": "application/json"}
+    def default_fetch(rec):
+        req = urllib.request.Request(f"{TRADERA}/items/{rec['id']}",
+                                     headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    fetch_item = fetch_item or default_fetch
+    done = 0
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
+    try:
+        futs = {pool.submit(fetch_item, r): r for r in todo}
+        for fut in concurrent.futures.as_completed(futs):
+            rec = futs[fut]
+            try:
+                obj = fut.result()
+            except Exception as e:
+                if getattr(e, "code", None) == 429:
+                    print("Tradera 429: avbryter slutpris-fyllningen, "
+                          "resten nästa körning.", file=sys.stderr)
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
+                continue
+            if not isinstance(obj, dict):
+                continue
+            bids = obj.get("totalBids")
+            if bids is None:
+                bids = obj.get("bidCount")
+            price = None
+            for f in ("soldPrice", "finalPrice", "winningBid",
+                      "maxBid", "currentBid"):
+                if obj.get(f) is not None:
+                    price = obj[f]
+                    break
+            end = parse_dt(obj.get("endDate") or rec.get("endDate"))
+            ended = obj.get("isEnded") is True or (end and end <= now)
+            if not ended or not bids or not price:
+                continue
+            rec["finalPriceSek"] = price
+            rec["finalBidCount"] = bids
+            done += 1
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return done
 
 
 def enrich_sold_records(records, app_id, app_key, cm=None, rate=11.0,
@@ -2392,6 +2508,20 @@ def main():
                  if (parse_dt(c.get("endDate")) or now) <= now]
         records = merge_sold_archive(previous_sold_records(), ended,
                                      final_prices, now)
+        if app_id and app_key and os.environ.get("SKIP_SOLD_FINAL") != "1":
+            filled = fill_pending_finals(records, app_id, app_key, now=now)
+            if filled:
+                records = merge_sold_archive(records, [], {}, now)
+                print(f"Sålda-arkiv: {filled} väntande fick slutpris "
+                      f"från detalj-API:t.")
+                # finalPrices-cachen (Avslutade märkta) får samma
+                # slutpriser så sista bud stämmer även där.
+                for r in records:
+                    if r.get("finalPriceSek") is not None:
+                        final_prices[str(r["id"])] = {
+                            "soldPriceSek": r["finalPriceSek"],
+                            "bidCount": r.get("finalBidCount"),
+                            "endDate": r.get("endDate")}
         if app_id and app_key and os.environ.get("SKIP_SOLD_ENRICH") != "1":
             done, failed = enrich_sold_records(records, app_id, app_key,
                                                cm, rate, db)
