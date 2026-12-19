@@ -528,3 +528,9 @@
 ## 2026-12-19 – Muse: Pokémon-silhuetter i skanningsbakgrunden
 - Robins önskemål: koden bakom fotot i Matrix-skanningen ska vara Pokémon-silhuetter i blå kodstil. Stora Pikachu- (vänster), Charizard- (höger) och Bulbasaur-silhuetter (nederst) bakom fotoramen, fyllda med blå kodtext (01⚡</>, PIKA·025) och glödande kontur; kodregnet dämpat så silhuetterna syns, fotoramen något smalare så öron/vingar/lök sticker fram runt fotot.
 - Cache-bust `?v=20261219silhuetter`, SW v83. Skärmbild kontrollerad i mobilvy 390×780 med Robins Cobalion-foto.
+
+## 2026-12-19 – Muse: skanningsanimation med laserlinjer, Matrix borttagen
+- Robin 13:57: strecket ska åka upp/ner och höger/vänster med fler linjer, bara över kortrutan; laser mot namnets textfält, sedan kortnumret, sedan symbolerna; avslut med blå silhuett runt hela kortet, symboler, namn och kortnummer.
+- Byggt i assets/card-scan.js: faser kopplade till OCR-passen — svep (3 horisontella + 3 vertikala linjer över kortrutan), namn (laser sveper i NAMN-rutan överst), symbol (SYMBOL-rutan nere till höger), nummer (NUMMER-rutan nere till vänster), finale (blå silhuett ritas runt kort + namn + nummer + symboler i tur och ordning, behålls i resultatvyn). Reduced-motion respekteras.
+- Robin 13:58: ta bort Pokémon-matrixen, gör som innan, behåll laseranimationen utan matrix/silhuetter. Kodregn, silhuetter och Matrix-rubrik borttagna; ren helskärmsvy med laserfaserna kvar.
+- Cache-bust `?v=20261219laserutanmatrix`, SW v84. Testat headless mobilvy 390×780 med stubbad OCR och Robins Cobalion-foto: faserna sweep → name → finale verifierade med skärmbilder, inga JS-fel; node --check grön, testsuiten grön.

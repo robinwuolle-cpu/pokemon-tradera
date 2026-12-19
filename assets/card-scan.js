@@ -1,4 +1,5 @@
-// Bildskanning (Robin 2026-12-19): helskärm Matrix high-tech.
+// Bildskanning (Robin 2026-12-19): helskärm med laseranimation
+// (Matrix/silhuetter borttagna på Robins önskemål, lasern kvar).
 // Fota/ladda upp kort, OCR i webbläsaren, korrigera läst namn mot
 // Cardmarket-indexet (nummer 64/86 är entydigt Cobalion ex även om
 // OCR läser BASIC som "Bazi") och kör samma kortsök som sökfältet.
@@ -209,13 +210,8 @@
   #matrixScan{position:fixed;inset:0;z-index:9999;background:#01030a;color:#b6e3ff;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
   #matrixScan[hidden]{display:none}
-  #matrixRain{position:absolute;inset:0;width:100%;height:100%;opacity:.32}
-  #matrixScan .ms-silhouettes{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.9;filter:drop-shadow(0 0 18px rgba(0,170,255,.55))}
-  #matrixScan .ms-sil{fill:url(#msCode);stroke:#4dc3ff;stroke-width:2.2;stroke-linejoin:round}
-  #matrixScan .ms-sil-name{fill:rgba(125,212,255,.75);font:700 17px ui-monospace,monospace;letter-spacing:5px}
   #matrixScan .ms-vignette{position:absolute;inset:0;pointer-events:none;
-    background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.82) 100%),
-    repeating-linear-gradient(0deg,rgba(0,190,255,.035) 0 1px,transparent 1px 4px)}
+    background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.55) 100%)}
   #matrixScan .ms-inner{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;
     align-items:center;padding:max(18px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));
     box-sizing:border-box;overflow-y:auto}
@@ -236,6 +232,54 @@
   #matrixScan .ms-line{position:absolute;left:0;right:0;height:3px;z-index:2;pointer-events:none;
     background:#bae6ff;box-shadow:0 0 18px 5px rgba(0,190,255,.85);animation:msSweep 1.7s ease-in-out infinite alternate}
   @keyframes msSweep{from{top:2%}to{top:97%}}
+  /* Skanningsanimation (Robin 2026-12-19): flera linjer upp/ner +
+     höger/vänster bara över kortrutan, sedan laser mot namn,
+     kortnummer och symboler, avslut med blå silhuett runt allt. */
+  #matrixScan .ms-cardbox{position:absolute;left:13%;top:9%;width:64%;height:82%;z-index:2;pointer-events:none}
+  #matrixScan .ms-hline,#matrixScan .ms-vline{position:absolute;pointer-events:none;opacity:0;
+    background:#bae6ff;box-shadow:0 0 16px 4px rgba(0,190,255,.8)}
+  #matrixScan .ms-hline{left:0;right:0;height:2px}
+  #matrixScan .ms-vline{top:0;bottom:0;width:2px}
+  #matrixScan .ms-frame[data-phase="sweep"] .ms-hline{opacity:1;animation:msSweepY 1.5s ease-in-out infinite alternate}
+  #matrixScan .ms-frame[data-phase="sweep"] .ms-vline{opacity:.85;animation:msSweepX 1.9s ease-in-out infinite alternate}
+  #matrixScan .ms-h2{animation-delay:-.5s!important}#matrixScan .ms-h3{animation-delay:-1s!important}
+  #matrixScan .ms-v2{animation-delay:-.65s!important}#matrixScan .ms-v3{animation-delay:-1.3s!important}
+  @keyframes msSweepY{from{top:1%}to{top:98%}}
+  @keyframes msSweepX{from{left:1%}to{left:98%}}
+  #matrixScan .ms-target{position:absolute;z-index:3;pointer-events:none;opacity:0;overflow:hidden;
+    border:1.5px solid rgba(125,212,255,.25);border-radius:4px;transition:opacity .3s,border-color .3s,box-shadow .3s}
+  #matrixScan .ms-target .ms-laser{position:absolute;left:0;right:0;height:2px;top:0;
+    background:#eaf6ff;box-shadow:0 0 14px 4px rgba(0,190,255,.95)}
+  #matrixScan .ms-target .ms-tag{position:absolute;top:-1px;left:4px;font-size:8px;letter-spacing:.18em;
+    color:#b6e3ff;text-shadow:0 0 8px #00aaff}
+  #matrixScan .ms-t-name{left:4%;top:2%;width:92%;height:11%}
+  #matrixScan .ms-t-number{left:2%;bottom:1%;width:42%;height:9%}
+  #matrixScan .ms-t-symbol{right:2%;bottom:1%;width:52%;height:9%}
+  #matrixScan .ms-frame[data-phase="name"] .ms-t-name,
+  #matrixScan .ms-frame[data-phase="number"] .ms-t-number,
+  #matrixScan .ms-frame[data-phase="symbol"] .ms-t-symbol{opacity:1;border-color:#7dd4ff;
+    box-shadow:0 0 18px rgba(0,190,255,.75),inset 0 0 18px rgba(0,190,255,.35)}
+  #matrixScan .ms-frame[data-phase="name"] .ms-t-name .ms-laser,
+  #matrixScan .ms-frame[data-phase="number"] .ms-t-number .ms-laser,
+  #matrixScan .ms-frame[data-phase="symbol"] .ms-t-symbol .ms-laser{animation:msLaser .85s ease-in-out infinite alternate}
+  @keyframes msLaser{from{top:4%}to{top:92%}}
+  #matrixScan .ms-frame[data-phase="name"] .ms-hline,
+  #matrixScan .ms-frame[data-phase="number"] .ms-hline,
+  #matrixScan .ms-frame[data-phase="symbol"] .ms-hline{opacity:.35;animation:msSweepY 2.6s ease-in-out infinite alternate}
+  /* Avslut: blå silhuett ritas runt kort + namn + nummer + symboler */
+  #matrixScan .ms-outline{position:absolute;z-index:3;pointer-events:none;opacity:0;border-radius:8px;
+    border:2.5px solid #4dc3ff;box-shadow:0 0 22px rgba(0,190,255,.9),inset 0 0 22px rgba(0,190,255,.35)}
+  #matrixScan .ms-o-card{inset:-1.5%}
+  #matrixScan .ms-o-name{left:4%;top:2%;width:92%;height:11%;border-radius:4px}
+  #matrixScan .ms-o-number{left:2%;bottom:1%;width:42%;height:9%;border-radius:4px}
+  #matrixScan .ms-o-symbol{right:2%;bottom:1%;width:52%;height:9%;border-radius:4px}
+  #matrixScan .ms-frame[data-phase="finale"] .ms-outline{animation:msTrace 1.1s ease-out forwards}
+  #matrixScan .ms-frame[data-phase="finale"] .ms-o-name{animation-delay:.25s}
+  #matrixScan .ms-frame[data-phase="finale"] .ms-o-number{animation-delay:.5s}
+  #matrixScan .ms-frame[data-phase="finale"] .ms-o-symbol{animation-delay:.7s}
+  #matrixScan .ms-frame[data-phase="finale"] .ms-target{opacity:.55;border-color:rgba(125,212,255,.6)}
+  @keyframes msTrace{0%{opacity:0;clip-path:inset(0 100% 100% 0)}
+    55%{opacity:1;clip-path:inset(0 0 55% 0)}100%{opacity:1;clip-path:inset(0 0 0 0)}}
   #matrixScan .ms-grid{position:absolute;inset:0;z-index:1;pointer-events:none;
     background:linear-gradient(rgba(0,190,255,.13) 1px,transparent 1px),
     linear-gradient(90deg,rgba(0,190,255,.13) 1px,transparent 1px);background-size:44px 44px}
@@ -253,13 +297,9 @@
     padding:13px 18px;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 0 22px rgba(0,170,255,.65)}
   #matrixScan details{width:min(620px,100%);margin:14px auto 0;color:#7dd4ff}
   #matrixScan pre{white-space:pre-wrap;text-align:left;font-size:12px}
-  #matrixScan .ms-poke{position:absolute;bottom:8px;z-index:0;margin:0;pointer-events:none;
-    font-size:7px;line-height:1.15;letter-spacing:1px;color:rgba(0,190,255,.34);
-    text-shadow:0 0 8px rgba(0,170,255,.8);white-space:pre}
-  #matrixScan .ms-pika{left:10px}
-  #matrixScan .ms-zard{right:10px;text-align:right}
-  @media (max-width:560px){#matrixScan .ms-poke{font-size:5px;opacity:.75}}
-  @media (prefers-reduced-motion:reduce){#matrixScan .ms-line{animation:none;top:50%}}`;
+  @media (prefers-reduced-motion:reduce){#matrixScan .ms-line,#matrixScan .ms-hline,
+    #matrixScan .ms-vline,#matrixScan .ms-laser{animation:none!important}
+    #matrixScan .ms-frame[data-phase="finale"] .ms-outline{animation:none;opacity:1}}`;
   document.head.appendChild(style);
 
   const btn = document.createElement("button");
@@ -278,87 +318,40 @@
   overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "Kortskanning");
   document.body.appendChild(overlay);
-  const PIKA = [
-    "  /\\  /\\      P I K A C H U",
-    " /  \\/  \\    ⚡ 0 2 5 ⚡",
-    "|  o  o  |   /\\___/\\",
-    " \\  __  /   ( o   o )",
-    "  \\____/     \\  w  /",
-    "   |  |   ⚡   \\___/  ⚡",
-    "  _|  |_      | | |",
-    " (___|___)   _| | |_"].join("\\n");
-  const ZARD = [
-    "C H A R I Z A R D  /\\",
-    "   0 0 6  *     /  \\___",
-    "      /\\___/\\   /  /\\   \\",
-    "     ( o   o ) /  /  \\___\\",
-    "      \\  ~  / /  /",
-    "   ___/     \\/  /  *",
-    "  /  /\\_____/  /",
-    "  \\_/  \\_____/"].join("\\n");
-  let scanToken = 0, rainStop = null;
+  let scanToken = 0;
 
-  function startRain() {
-    const canvas = overlay.querySelector("#matrixRain");
-    if (!canvas || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const ctx = canvas.getContext("2d");
-    let w, h, cols, drops, raf, last = 0;
-    const chars = "PIKACHUCHARIZARD⚡アイウエオカキクケコ0123456789<>/\\|";
-    const resize = () => {
-      w = canvas.width = innerWidth; h = canvas.height = innerHeight;
-      cols = Math.floor(w / 18); drops = Array.from({length: cols}, () => Math.random() * -40);
-    };
-    resize(); addEventListener("resize", resize);
-    const tick = t => {
-      raf = requestAnimationFrame(tick);
-      if (t - last < 55) return; last = t;
-      ctx.fillStyle = "rgba(1,3,10,.16)"; ctx.fillRect(0, 0, w, h);
-      ctx.font = "16px monospace";
-      for (let i = 0; i < cols; i++) {
-        ctx.fillStyle = Math.random() > .94 ? "#d8f0ff" : "#0099ff";
-        ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 18, drops[i] * 18);
-        drops[i] = drops[i] * 18 > h && Math.random() > .975 ? 0 : drops[i] + 1;
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    rainStop = () => { cancelAnimationFrame(raf); removeEventListener("resize", resize); };
-  }
   function closeScan() {
     scanToken++;
-    if (rainStop) rainStop(); rainStop = null;
     overlay.hidden = true; document.body.style.overflow = "";
   }
-  function shell(url, inner) {
-    overlay.innerHTML = `<canvas id="matrixRain"></canvas>
-      <svg class="ms-silhouettes" viewBox="0 0 500 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs><pattern id="msCode" width="40" height="18" patternUnits="userSpaceOnUse">
-          <rect width="40" height="18" fill="rgba(0,90,200,.38)"/>
-          <text x="1" y="8" fill="rgba(160,225,255,.95)" font-family="monospace" font-size="7">01⚡&lt;/&gt;</text>
-          <text x="4" y="16" fill="rgba(125,212,255,.8)" font-family="monospace" font-size="6">PIKA·025</text>
-        </pattern></defs>
-        <g transform="translate(-62,105) scale(1.35)">
-          <path class="ms-sil" d="M28 8 L58 54 Q72 40 90 44 L108 6 L114 52 Q136 64 132 90 L168 68 L152 96 L182 88 L156 116 L184 120 L138 140 Q132 168 104 174 L100 194 L80 194 L76 176 Q48 170 40 142 L20 168 L12 150 L36 118 Q24 92 40 70 Z"/>
-          <text class="ms-sil-name" x="38" y="212">PIKACHU</text></g>
-        <g transform="translate(312,80) scale(1.25)">
-          <path class="ms-sil" d="M42 38 L70 24 L82 42 L96 28 L100 56 Q142 12 188 24 L160 60 L192 58 L154 88 L180 96 L134 112 Q142 146 118 166 L126 194 L104 194 L96 168 Q68 160 60 130 L30 158 L46 116 Q28 94 48 72 L28 54 L52 58 Z"/>
-          <path class="ms-sil" d="M18 158 Q2 178 18 196 Q38 184 34 162 Q28 176 18 158Z"/>
-          <text class="ms-sil-name" x="34" y="216">CHARIZARD</text></g>
-        <g transform="translate(138,635) scale(1.25)" opacity=".82">
-          <path class="ms-sil" d="M55 72 L40 38 L74 58 Q80 24 105 16 Q130 24 136 58 L170 38 L155 72 Q182 86 184 118 Q184 146 162 152 L166 182 L142 182 L134 158 L76 158 L68 182 L44 182 L48 150 Q26 140 28 112 Q30 84 55 72Z"/>
-          <text class="ms-sil-name" x="28" y="204">BULBASAUR</text></g>
-      </svg><div class="ms-vignette"></div>
+  function setPhase(phase) {
+    const f = overlay.querySelector(".ms-frame");
+    if (f) f.dataset.phase = phase;
+  }
+  function shell(url, inner, phase) {
+    overlay.innerHTML = `<div class="ms-vignette"></div>
       <div class="ms-inner">
-        <div class="ms-head"><span>POKÉSCAN // MATRIX</span>
+        <div class="ms-head"><span>SKANNA KORT</span>
           <button type="button" class="ms-close" aria-label="Stäng skanningen">✕ STÄNG</button></div>
-        <div class="ms-frame"><img src="${url}" alt="Skannat kort">
-          <div class="ms-grid"></div><div class="ms-line"></div>
+        <div class="ms-frame" data-phase="${phase || "sweep"}"><img src="${url}" alt="Skannat kort">
+          <div class="ms-grid"></div>
+          <div class="ms-cardbox">
+            <div class="ms-hline ms-h1"></div><div class="ms-hline ms-h2"></div><div class="ms-hline ms-h3"></div>
+            <div class="ms-vline ms-v1"></div><div class="ms-vline ms-v2"></div><div class="ms-vline ms-v3"></div>
+            <div class="ms-target ms-t-name"><span class="ms-tag">NAMN</span><div class="ms-laser"></div></div>
+            <div class="ms-target ms-t-number"><span class="ms-tag">NUMMER</span><div class="ms-laser"></div></div>
+            <div class="ms-target ms-t-symbol"><span class="ms-tag">SYMBOL</span><div class="ms-laser"></div></div>
+            <div class="ms-outline ms-o-card"></div>
+            <div class="ms-outline ms-o-name"></div>
+            <div class="ms-outline ms-o-number"></div>
+            <div class="ms-outline ms-o-symbol"></div>
+          </div>
           <span class="ms-corner ms-c1"></span><span class="ms-corner ms-c2"></span>
           <span class="ms-corner ms-c3"></span><span class="ms-corner ms-c4"></span></div>
         <div class="ms-status">${inner}</div>
       </div>`;
     overlay.hidden = false; document.body.style.overflow = "hidden";
     overlay.querySelector(".ms-close").addEventListener("click", closeScan);
-    startRain();
   }
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !overlay.hidden) closeScan(); });
 
@@ -436,22 +429,22 @@
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
       const passes = [
-        ["mid", false, "Analyserar kortet"],
-        ["tight", false, "Zoomar in på kortet"],
-        ["nameBand", true, "Läser namnremsan"],
-        ["center", false, "Analyserar hela bilden"]];
+        ["mid", false, "Skannar kortrutan", "sweep"],
+        ["tight", false, "Zoomar in på kortet", "sweep"],
+        ["nameBand", true, "Laser mot namnet", "name"],
+        ["center", false, "Laser mot symbolerna", "symbol"]];
       const texts = [];
       for (let i = 0; i < passes.length; i++) {
         if (token !== scanToken) return;
-        step(passes[i][2]);
+        step(passes[i][2]); setPhase(passes[i][3]);
         const r = await T.recognize(prep(img, passes[i][0], passes[i][1]), "eng", {
           tessedit_pageseg_mode: "6",
           logger: m => { if (m.status === "recognizing text") prog((i + (m.progress || 0)) / 5); }});
         texts.push(r.data.text);
       }
       let parsed = parseOcr(texts.join("\n"));
+      setPhase("number"); step("Laser mot kortnumret");
       if (!parsed.number && !parsed.promo) {
-        step("Läser kortnumret");
         for (const region of ["numBand", "tight"]) {
           const r = await T.recognize(prep(img, region, region === "numBand"), "eng",
             {tessedit_pageseg_mode: "6"});
@@ -464,7 +457,9 @@
         }
       }
       if (token !== scanToken) return;
-      prog(1); step("Matchar mot kortindexet");
+      prog(1); step("Matchar mot kortindexet"); setPhase("finale");
+      await new Promise(r => setTimeout(r, 1150));
+      if (token !== scanToken) return;
       parsed = correctOcr(parsed, cards);
       const confident = !!(parsed.query && (parsed.number || parsed.promo) &&
         (!parsed.ambiguous || parsed.name));
@@ -484,7 +479,7 @@
         <form id="scanFix"><input id="scanQuery" type="search" value="${esc(parsed.query)}"
           placeholder="Namn nummer, t.ex. Cobalion ex 64/86" autocomplete="off">
           <button class="ms-go" type="submit">SÖK VÄRDE</button></form>
-        <details><summary>Text som lästes</summary><pre>${esc(texts.join("\n---\n"))}</pre></details>`);
+        <details><summary>Text som lästes</summary><pre>${esc(texts.join("\n---\n"))}</pre></details>`, "finale");
       overlay.querySelector("#scanFix").addEventListener("submit", e => {
         e.preventDefault();
         const q = overlay.querySelector("#scanQuery").value.trim();
