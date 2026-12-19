@@ -432,3 +432,10 @@ main{gap:18px;padding-bottom:32px}
 .card-details[hidden]{display:none}
 .card-details>.small{border-top:1px solid rgba(255,255,255,.05);padding-top:8px}
 .gallery-count{left:auto;right:8px;transform:none}
+
+/* Följer-knappen på översta raden (Robin 2026-12-19 16:54):
+   bredvid rubriken, till vänster om favoritstjärnan — wrappar
+   aldrig ner till en egen rad under tidsbadgen. */
+.card-title-top{right:158px}
+button.badge.mark-star-top{position:absolute;top:8px;right:58px;z-index:2;height:36px;padding:0 11px;border-radius:99px;background:rgba(16,18,24,.72);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:13.5px;line-height:1;backdrop-filter:blur(3px);white-space:nowrap}
+button.badge.mark-star-top.active{background:var(--gold);border-color:var(--gold);color:#14161c}
