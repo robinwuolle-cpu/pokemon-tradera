@@ -204,7 +204,7 @@ Katalogens verifierade annonser sparas atomärt före detaljfasen. Om kataloghä
 avbryts efter några sidor visas endast de nya, verifierade delresultaten med
 tydlig status; utan nya annonser behålls föregående snapshot. En omdirigering
 (loggad med HTTP-kod och sökväg), verifieringshinder eller nekad åtkomst
-stoppar alla Vinted-anrop, även i detaljfasen. Ingen omdirigering följs.
+stoppar alla Vinted-anrop, även i detaljfasen. Enda undantaget är HTTP 301/307/308 till en ny slug på exakt samma HTTPS-origin och samma numeriska annons-id, utan query/fragment. Detaljfasen får då göra högst ett separat anrop efter robots.txt-kontroll, ordinarie väntetid och kontroll av anropstak/tidsbudget. Andra omdirigeringar och redirectkedjor pausar fortfarande hela hämtningen.
 Vid HTTP 404/410 på en enskild detaljsida används katalogens bild och
 detaljen får 24 timmars omhämtningspaus. Tom bilddata räknas inte som verifierad
 cache. Fotocache återanvänds endast vid samma identifierbara huvudfoto.

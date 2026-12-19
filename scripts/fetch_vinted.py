@@ -1034,8 +1034,36 @@ def extract_listings(html):
     return list(results.values())[:LIMIT]
 
 
+def canonical_item_redirect(source, target, code):
+    """Enbart strikt samma HTTPS-origin och samma numeriska annons-id."""
+    if code not in {301, 307, 308}:
+        return None
+    try:
+        src = urllib.parse.urlsplit(source)
+        dst = urllib.parse.urlsplit(target)
+    except ValueError:
+        return None
+    pattern = r"/items/([0-9]+)(?:-[A-Za-z0-9-]+)?/?"
+    original = re.fullmatch(pattern, src.path)
+    redirected = re.fullmatch(pattern, dst.path)
+    if (src.scheme == dst.scheme == "https"
+            and src.netloc == dst.netloc == "www.vinted.se"
+            and not src.query and not src.fragment
+            and not dst.query and not dst.fragment
+            and original and redirected
+            and original.group(1) == redirected.group(1)
+            and src.path != dst.path):
+        return target
+    return None
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        canonical = canonical_item_redirect(req.full_url, newurl, code)
+        if canonical:
+            # Följs aldrig automatiskt av urllib. Endast detaljfasen får
+            # göra ett nytt, uttryckligt robots- och tidskontrollerat anrop.
+            raise CanonicalItemRedirect(canonical)
         raise PauseScrape(f"Omdirigering från Vinted (HTTP {code}, {urllib.parse.urlsplit(req.full_url).path}) — hämtningen pausas tills åtkomsten kontrollerats.")
 
 
@@ -1074,6 +1102,13 @@ class PauseScrape(RuntimeError):
     def __init__(self, message, until=None):
         super().__init__(message)
         self.until = until
+
+
+class CanonicalItemRedirect(PauseScrape):
+    """En normal adressändring; okontrollerad eller upprepad redirect pausar."""
+    def __init__(self, target):
+        super().__init__("Vinted ändrade adressen för samma annons.")
+        self.target = target
 
 
 def load_config(path=CONFIG):
@@ -1314,7 +1349,7 @@ def enrich_detail_photos(cards, delay, limit, deadline=None, robots_text=None, s
     if limit <= 0:
         return 0
     stats = stats if stats is not None else {}
-    stats.update(done=0, attempted=0, gone=0)
+    stats.update(done=0, attempted=0, gone=0, canonicalRedirects=0)
     now = datetime.now(fetch.TZ)
 
     def deferred(card):
@@ -1344,6 +1379,8 @@ def enrich_detail_photos(cards, delay, limit, deadline=None, robots_text=None, s
         # innan commit och bara omprisning landade. Bryt i tid
         # så katalogdatan + hunnna detaljer alltid sparas;
         # resten fylls nästa körning via cachen.
+        if stats["attempted"] >= limit:
+            break
         if deadline is not None and time.monotonic() + delay + 30 > deadline:
             stats["budgetReached"] = True
             print(f"Vinted: tidsbudget nådd efter {done} "
@@ -1362,7 +1399,23 @@ def enrich_detail_photos(cards, delay, limit, deadline=None, robots_text=None, s
         time.sleep(delay)
         stats["attempted"] += 1
         try:
-            html = catalog_text(url)
+            try:
+                html = catalog_text(url)
+            except CanonicalItemRedirect as redirect:
+                target = redirect.target
+                # Försvar på två nivåer: kontrollera även det mottagna målet här.
+                if not canonical_item_redirect(url, target, 307) or not allowed_by_robots(robots_text, target):
+                    raise PauseScrape("Omdirigerad annonsadress ej tillåten; hämtningen pausas.")
+                if stats["attempted"] >= limit or (deadline is not None and time.monotonic() + delay + 30 > deadline):
+                    stats["budgetReached"] = True
+                    break
+                time.sleep(delay)
+                stats["attempted"] += 1
+                stats["canonicalRedirects"] += 1
+                # En andra redirect bubblar upp och pausar. Ingen kedja.
+                html = catalog_text(target)
+                card["url"] = target
+                print(f"Vinted: verifierad adressändring för annons {listing_id(url)}.")
         except urllib.error.HTTPError as e:
             if e.code not in {404, 410}:
                 raise
@@ -1533,7 +1586,8 @@ def report_status(data, operation):
             for label, key in (("Annonser", "count"), ("Katalogsidor", "pagesFetched"),
                                ("Hämtade detaljer", "detailPhotosFetched"),
                                ("Detaljanrop", "detailRequests"),
-                               ("Otillgängliga detaljer", "detailUnavailable")):
+                               ("Otillgängliga detaljer", "detailUnavailable"),
+                               ("Adressändringar", "detailCanonicalRedirects")):
                 value = data.get(key)
                 if type(value) is int:
                     out.write(f"- {label}: {value}\n")
@@ -1657,6 +1711,7 @@ def main():
         data.update(detailPhotosFetched=detail_stats.get("done", 0),
                     detailRequests=detail_stats.get("attempted", 0),
                     detailUnavailable=detail_stats.get("gone", 0),
+                    detailCanonicalRedirects=detail_stats.get("canonicalRedirects", 0),
                     detailPhotosChecked=sum(1 for c in cards if c.get("imagesChecked")),
                     sellerNames=sum(1 for c in cards if c.get("seller")),
                     sellerIds=sum(1 for c in cards if c.get("sellerId")),

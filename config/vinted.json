@@ -2,7 +2,7 @@
   "authorized": true,
   "max_pages": 10,
   "delay_seconds": 10,
-  "resume_token": 0,
+  "resume_token": 1,
   "searches": [
     "Pokémon Charizard",
     "Pokémon PSA",
@@ -14,5 +14,5 @@
     "Pokémon Gengar"
   ],
   "search_pages": 2,
-  "detail_photo_limit": 200
+  "detail_photo_limit": 20
 }

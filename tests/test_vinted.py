@@ -693,6 +693,57 @@ class VintedTest(unittest.TestCase):
         self.assertTrue(v.pause_active(old,1,now))
         self.assertFalse(v.pause_active(old,1,now+timedelta(days=2)))
 
+    def test_strict_same_item_canonical_redirect(self):
+        src=v.BASE+"/items/11265586115-karta-pokemon-gengar-ex-104162"
+        dst=src+"purpleheart"
+        self.assertEqual(v.canonical_item_redirect(src,dst,307),dst)
+        for bad in (src, dst+"?token=x", dst+"#fragment", v.BASE+"/login",
+                    v.BASE+"/items/123-other", dst.replace("https:", "http:"),
+                    dst.replace("www.vinted.se", "vinted.se"),
+                    dst.replace("www.vinted.se", "www.vinted.se.evil.test")):
+            self.assertIsNone(v.canonical_item_redirect(src,bad,307),bad)
+        self.assertIsNone(v.canonical_item_redirect(src,dst,302))
+        handler=v.NoRedirect()
+        import urllib.request
+        with self.assertRaises(v.CanonicalItemRedirect):
+            handler.redirect_request(urllib.request.Request(src),None,307,"",{},dst)
+        with self.assertRaises(v.PauseScrape) as ctx:
+            handler.redirect_request(urllib.request.Request(src),None,307,"",{},v.BASE+"/login")
+        self.assertNotIsInstance(ctx.exception,v.CanonicalItemRedirect)
+
+    def test_canonical_redirect_respects_delay_robots_cap_and_no_chain(self):
+        src=v.BASE+"/items/11265586115-gengar"
+        dst=src+"purpleheart"
+        robots="User-agent: *\nDisallow: /private\nCrawl-delay: 20"
+        def card():
+            return {"id":"11265586115","url":src}
+        stats={}
+        with patch.dict(os.environ,{"VINTED_SCRAPING_AUTHORIZED":"1"}), \
+                patch.object(v,"catalog_text",side_effect=[v.CanonicalItemRedirect(dst),"<html>detail</html>"]) as get, \
+                patch.object(v.time,"sleep") as sleep:
+            cards=[card()]
+            self.assertEqual(v.enrich_detail_photos(cards,10,2,robots_text=robots,stats=stats),1)
+            self.assertEqual([c.args[0] for c in get.call_args_list],[src,dst])
+            self.assertEqual([c.args[0] for c in sleep.call_args_list],[20,20])
+            self.assertEqual(stats["attempted"],2)
+            self.assertEqual(stats["canonicalRedirects"],1)
+            self.assertEqual(cards[0]["url"],dst)
+        with patch.dict(os.environ,{"VINTED_SCRAPING_AUTHORIZED":"1"}), \
+                patch.object(v,"catalog_text",side_effect=v.CanonicalItemRedirect(dst)) as get, patch.object(v.time,"sleep"):
+            self.assertEqual(v.enrich_detail_photos([card()],10,1,robots_text=robots),0)
+            self.assertEqual(get.call_count,1)
+        disallow=robots+"\nDisallow: "+dst.removeprefix(v.BASE)
+        with patch.dict(os.environ,{"VINTED_SCRAPING_AUTHORIZED":"1"}), \
+                patch.object(v,"catalog_text",side_effect=v.CanonicalItemRedirect(dst)) as get, patch.object(v.time,"sleep"):
+            with self.assertRaises(v.PauseScrape):
+                v.enrich_detail_photos([card()],10,2,robots_text=disallow)
+            self.assertEqual(get.call_count,1)
+        with patch.dict(os.environ,{"VINTED_SCRAPING_AUTHORIZED":"1"}), \
+                patch.object(v,"catalog_text",side_effect=[v.CanonicalItemRedirect(dst),v.CanonicalItemRedirect(dst+"2")]) as get, patch.object(v.time,"sleep"):
+            with self.assertRaises(v.PauseScrape):
+                v.enrich_detail_photos([card()],10,3,robots_text=robots)
+            self.assertEqual(get.call_count,2)
+
 
 class SellerFeedbackTests(unittest.TestCase):
     def test_feedback_from_user_object(self):

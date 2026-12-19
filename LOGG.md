@@ -630,3 +630,8 @@
 ## 2026-12-19 – Muse: säljarfoto-texten borttagen
 - Robin 17:10: bort med säljarfoto-texten på kortet. Overlayen "Säljarens foto · öppna ↗" nere på bilden borttagen på Tradera/Vinted/Mix (app.js + vinted.js), och bildräknaren visar nu bara "1/5" i stället för "1/5 · Säljarens foto 1 av 5" (även vid bläddring, upgrades10.js).
 - Cache-bust ?v=20261219ingensaljartext, SW v101. Testat: hela testsuiten grön (matching/Vinted/PriceCharting/card-scan/category), node --check grön.
+
+## 2026-12-19 – ChatGPT: verifierad Vinted-omdirigering och återstart
+- Isolerad åtkomstkontroll på separat diagnosbranch (Actions 50509590696), samma user-agent, robots.txt och väntetid som ordinarie hämtning; ingen redirect följdes. Första tidigare okontrollerade annonsen 11265586115 svarade HTTP 307 till exakt samma HTTPS-origin och id, med ändrad slug (suffix purpleheart). Det förklarar den falska globala pausen.
+- Tillåt endast 301/307/308 som strikt byter slug för samma numeriska annons-id på www.vinted.se, utan query/fragment. Detaljfasen får göra ett separat anrop först efter robots-kontroll, ordinarie väntetid och kontroll av anrops-/tidsbudget; upprepad redirect, annan origin/id, inloggning och alla andra åtkomstspärrar pausar. Ingen automatisk redirectföljning. Räkna extra kanoniska anrop inom detaljtaket.
+- 34 offline-regressionstester gröna inklusive faktiska Gengar-adressen, robots, väntetid, anropstak och redirectkedja; Python-syntax grön. Efter verifierad adressändring höjs resume_token 0→1 för att återstarta den tidigare obestämda pausen (429-paus kan fortfarande inte kortas). Begränsar till 20 detaljanrop/körning initialt, bibehåller katalogtak 1 200 och minst 10 s paus. Livekörning behöver verifieras i Actions.
