@@ -517,3 +517,10 @@
 - OCR förbättrad: fyra namnpass (namnremsa, trösklad namnremsa, inzoomad namnremsa, hela kortet, PSM 6) + nummerpass vid behov. Namnkandidater poängsätts (längd, före ex/GX, HP-rad, tidig rad) i stället för första ordet; BASIC-liknande brus ("Bazi") filtreras.
 - Korrigering mot Cardmarket-indexet: exakt fraktion slår upp riktiga kort (64/86 = Cobalion ex/Pawniard/Mandibuzz), fuzzy namnmatchning inom fraktionen (Coballion → Cobalion ex), och vid tvetydighet visas kandidatknappar i Matrix-vyn att trycka på i stället för fel sökning. Pikachu 6/12 behåller namnet med kandidater.
 - Cache-bust ?v=20261219matrixscan, service worker-cache v81 (card-scan.js nu i app-skalet).
+
+## 2026-12-19 – Muse: skanning namn+nummer+symboler
+- Robins Cobalion-foto gav sökningen "N": första OCR-bråket (mattbrus) vann, namnet lästes splittrat ("Cob li alion") och beskärningen antog att kortet fyller fotot.
+- Nu: alla bråkkandidater poängsätts mot kortindexet (064/086 vinner över brus), sammanslagna grannord matchas mot kortnamn, mittenbeskärning i flera zoomnivåer, aldrig sökning på enstaka bokstav.
+- Symboler läses också: 1st edition-stämpel (följer med i sökningen som variant), PROMO/promo-kod och setkod vid numret (t.ex. CRI EN = Chaos Rising) som skiljer kort med samma nummer åt; hittade symboler visas i skanningsvyn.
+- Matrix-vyn är nu blå Pokémon-tema i stället för grön: Pikachu/Charizard i kodstil (ASCII + namn i kodregnet, ⚡).
+- Testat med riktig OCR på Robins foto: Cobalion ex 64/86. SW v82.

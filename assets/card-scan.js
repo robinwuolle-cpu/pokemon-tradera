@@ -35,15 +35,45 @@
     return STOP.has(n) || (n.length >= 4 && ["basic","stage","pokemon","ability"].some(s => sim(n, s) >= .72));
   };
 
+  const SET_CODES = {SVI:"Scarlet & Violet",PAL:"Paldea Evolved",OBF:"Obsidian Flames",
+    MEW:"151",PAR:"Paradox Rift",PAF:"Paldean Fates",TEF:"Temporal Forces",
+    TWM:"Twilight Masquerade",SFA:"Shrouded Fable",SCR:"Stellar Crown",
+    SSP:"Surging Sparks",PRE:"Prismatic Evolutions",JTG:"Journey Together",
+    DRI:"Destined Rivals",BLK:"Black Bolt",WHT:"White Flare",MEG:"Mega Evolution",
+    PFL:"Phantasmal Flames",ASC:"Ascended Heroes",CRI:"Chaos Rising"};
   function parseOcr(text) {
     const raw = String(text || "");
     const lines = raw.split(/\n+/).map(cleanLine).filter(Boolean);
-    let number = null;
-    const frac = raw.match(/\b0*(\d{1,3})\s*\/\s*0*(\d{1,3})\b/);
-    if (frac) number = `${+frac[1]}/${+frac[2]}`;
+    // Alla bråkkandidater, inte första: matt-/bakgrundsbrus ger
+    // falska bråk före kortnumret (064/086). correctOcr väljer
+    // den som finns i kortindexet och matchar namnet.
+    const fractions = [];
+    lines.forEach((line, li) => {
+      for (const m of line.matchAll(/\b(0*\d{1,3})\s*\/\s*(0*\d{1,3})\b/g)) {
+        const n = +m[1], d = +m[2];
+        if (!n || !d || d < 5 || n > d * 3) continue;
+        const prev = fractions.find(f => f.n === n && f.d === d);
+        if (prev) { prev.count++; prev.padded = prev.padded || m[1].length === 3; }
+        else fractions.push({n, d, count: 1, padded: m[1].length === 3, line: li});
+      }
+    });
+    fractions.sort((a, b) => (b.padded - a.padded) || (b.count - a.count));
+    const number = fractions.length ? `${fractions[0].n}/${fractions[0].d}` : null;
     let promo = null;
     const pm = raw.match(/\b(SVP|SWSH|SM|XY|BW|DP|HGSS|MEP|POP)\s*-?\s*0*(\d{1,3})\b/i);
     if (pm) promo = `${pm[1].toUpperCase()} ${+pm[2]}`;
+    // Symboler/stämplar på kortet: 1st edition-stämpel, PROMO,
+    // setkod tryckt vid numret (t.ex. "CRI EN" på Cobalion).
+    const symbols = [];
+    let variant = null;
+    if (/\b(1st|first)\s*edition\b|\bedition\s*1\b/i.test(raw)) {
+      variant = "1st edition"; symbols.push("1st edition-stämpel");
+    }
+    if (/\bpromo\b/i.test(raw) || promo) symbols.push("promo");
+    let setCode = null;
+    const sc = raw.match(/\b([A-Z]{3})\s*(?:EN|ENG)\b/) ||
+      lines.filter(l => /\d+\s*\/\s*\d+/.test(l)).join(" ").match(/\b([A-Z]{3})\b/);
+    if (sc && SET_CODES[sc[1]]) { setCode = sc[1]; symbols.push(`set ${sc[1]} (${SET_CODES[sc[1]]})`); }
     // Namnkandidater poängsätts i stället för första ordet: på
     // Robins Cobalion-foto lästes BASIC som "Bazi" och vann förut.
     // Längre ord, ord före ex/GX, rad med HP och tidig rad vinner.
@@ -67,7 +97,8 @@
       });
     });
     const name = best ? best.name : null;
-    return {name, number, promo, query: [name, number || promo].filter(Boolean).join(" ").trim(), lines};
+    return {name, number, fractions, promo, variant, setCode, symbols,
+      query: [name, number || promo, variant].filter(Boolean).join(" ").trim(), lines};
   }
 
   // Korrigera mot riktiga kort i indexet. Exakt fraktion först:
@@ -89,40 +120,77 @@
       pool = entries.filter(e => norm(e.label.split("/")[0]).replace(/ /g, "") === p);
     }
     const ocrText = [parsed.name || "", ...(parsed.lines || [])].join(" ");
+    // Namnet läses ofta splittrat ("Cob li alion"): jämför även
+    // sammanslagna grannord mot kortnamnet.
+    const tokens = [];
+    for (const line of [parsed.name || "", ...(parsed.lines || [])]) {
+      const words = norm(line).split(" ").filter(w => /^[a-z]{2,}$/.test(w));
+      words.forEach((w, i) => {
+        tokens.push(w);
+        if (words[i + 1]) tokens.push(w + words[i + 1]);
+        if (words[i + 1] && words[i + 2]) tokens.push(w + words[i + 1] + words[i + 2]);
+      });
+    }
     const rank = list => list.map(e => {
       const base = e.name.replace(/\s+(ex|EX|GX|V|VMAX|VSTAR)$/i, "");
       let s = Math.max(sim(parsed.name || "", e.name), sim(parsed.name || "", base));
-      for (const tok of norm(ocrText).split(" "))
-        if (tok.length >= 4) s = Math.max(s, sim(tok, base) * .98);
-      if (norm(ocrText).includes(norm(base))) s = Math.max(s, .99);
+      for (const tok of tokens)
+        if (tok.length >= 4) s = Math.max(s, sim(tok, base) * .99);
+      if (norm(ocrText).replace(/ /g, "").includes(norm(base).replace(/ /g, "")))
+        s = Math.max(s, .99);
+      if (parsed.setCode && SET_CODES[parsed.setCode] &&
+          norm(e.setName).includes(norm(SET_CODES[parsed.setCode]))) s = Math.max(s, .97);
       return {...e, score: s};
     }).sort((a, b) => b.score - a.score);
+    // Välj rätt bråk bland kandidaterna: finns i indexet + namn-
+    // /setmatchning + nollutfyllt (064/086) vinner över brusbråk.
+    if (parsed.fractions && parsed.fractions.length > 1) {
+      let bestF = null;
+      for (const f of parsed.fractions) {
+        const p = entries.filter(e => {
+          const m = e.label.match(/^0*(\d+)\s*\/\s*0*(\d+)$/);
+          return m && +m[1] === f.n && +m[2] === f.d;
+        });
+        const nameScore = p.length ? rank(p)[0].score : 0;
+        const score = (p.length ? 10 : 0) + nameScore * 6 +
+          (f.padded ? 2 : 0) + Math.min(f.count, 3);
+        if (!bestF || score > bestF.score) bestF = {...f, score};
+      }
+      parsed = {...parsed, number: `${bestF.n}/${bestF.d}`};
+      pool = entries.filter(e => {
+        const m = e.label.match(/^0*(\d+)\s*\/\s*0*(\d+)$/);
+        return m && +m[1] === bestF.n && +m[2] === bestF.d;
+      });
+    }
     if (pool.length === 1) {
       const e = pool[0];
       return {...parsed, name: e.name, correctedFrom: parsed.name !== e.name ? parsed.name : null,
-        matchedCard: e, query: `${e.name} ${parsed.number || parsed.promo}`.trim()};
+        matchedCard: e, query: [e.name, parsed.number || parsed.promo, parsed.variant].filter(Boolean).join(" ")};
     }
     if (pool.length > 1) {
       const r = rank(pool);
       if (r[0].score >= .68 && r[0].score - r[1].score >= .08) {
         const e = r[0];
         return {...parsed, name: e.name, correctedFrom: parsed.name !== e.name ? parsed.name : null,
-          matchedCard: e, query: `${e.name} ${parsed.number || parsed.promo}`.trim()};
+          matchedCard: e, query: [e.name, parsed.number || parsed.promo, parsed.variant].filter(Boolean).join(" ")};
       }
       const topName = r[0].score >= .68 ? r[0].name : null;
       return {...parsed, name: topName, ambiguous: pool.length,
         candidates: r.slice(0, 6),
-        query: [topName, parsed.number || parsed.promo].filter(Boolean).join(" ")};
+        query: [topName, parsed.number || parsed.promo, parsed.variant].filter(Boolean).join(" ")};
     }
     // Inget nummer: fuzzy mot unika kortnamn, bara vid tydlig träff.
-    if (parsed.name) {
+    if (parsed.name && norm(parsed.name).replace(/ /g, "").length >= 4) {
       const uniq = [...new Map(entries.map(e => [norm(e.name), e])).values()];
       const r = rank(uniq);
-      if (r[0] && r[0].score >= .78 && r[0].score - (r[1]?.score || 0) >= .07)
+      if (r[0] && r[0].score >= .82 && r[0].score - (r[1]?.score || 0) >= .07)
         return {...parsed, name: r[0].name,
           correctedFrom: parsed.name !== r[0].name ? parsed.name : null,
-          matchedCard: r[0], query: r[0].name};
+          matchedCard: r[0], query: [r[0].name, parsed.variant].filter(Boolean).join(" ")};
     }
+    // Inget säkert: sök aldrig på enstaka bokstav/brusnamn.
+    if (parsed.name && norm(parsed.name).replace(/ /g, "").length < 4)
+      return {...parsed, name: null, query: [parsed.number || parsed.promo, parsed.variant].filter(Boolean).join(" ")};
     return parsed;
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -138,50 +206,56 @@
 
   const style = document.createElement("style");
   style.textContent = `
-  #matrixScan{position:fixed;inset:0;z-index:9999;background:#010603;color:#b6ffd0;
+  #matrixScan{position:fixed;inset:0;z-index:9999;background:#01030a;color:#b6e3ff;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
   #matrixScan[hidden]{display:none}
   #matrixRain{position:absolute;inset:0;width:100%;height:100%;opacity:.5}
   #matrixScan .ms-vignette{position:absolute;inset:0;pointer-events:none;
     background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.82) 100%),
-    repeating-linear-gradient(0deg,rgba(0,255,140,.035) 0 1px,transparent 1px 4px)}
+    repeating-linear-gradient(0deg,rgba(0,190,255,.035) 0 1px,transparent 1px 4px)}
   #matrixScan .ms-inner{position:relative;height:100%;display:flex;flex-direction:column;
     align-items:center;padding:max(18px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));
     box-sizing:border-box;overflow-y:auto}
   #matrixScan .ms-head{width:min(680px,100%);display:flex;justify-content:space-between;align-items:center;
-    letter-spacing:.22em;font-size:12px;color:#4dff91;text-shadow:0 0 12px #00ff7a}
-  #matrixScan .ms-close{background:rgba(0,40,20,.7);color:#b6ffd0;border:1px solid #00ff7a;
-    border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;box-shadow:0 0 16px rgba(0,255,122,.35)}
+    letter-spacing:.22em;font-size:12px;color:#4dc3ff;text-shadow:0 0 12px #00aaff}
+  #matrixScan .ms-close{background:rgba(0,20,55,.7);color:#b6e3ff;border:1px solid #00aaff;
+    border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;box-shadow:0 0 16px rgba(0,170,255,.35)}
   #matrixScan .ms-frame{position:relative;margin:auto;width:min(430px,92vw);max-height:62vh;
-    border:1px solid rgba(0,255,140,.65);box-shadow:0 0 0 1px rgba(0,255,140,.15),0 0 42px rgba(0,255,122,.45),
-    inset 0 0 32px rgba(0,255,122,.18);background:rgba(0,20,10,.55);overflow:hidden}
+    border:1px solid rgba(0,190,255,.65);box-shadow:0 0 0 1px rgba(0,190,255,.15),0 0 42px rgba(0,170,255,.45),
+    inset 0 0 32px rgba(0,170,255,.18);background:rgba(0,10,30,.55);overflow:hidden}
   #matrixScan .ms-frame img{display:block;width:100%;max-height:62vh;object-fit:contain;
     filter:saturate(1.08) contrast(1.05)}
-  #matrixScan .ms-corner{position:absolute;width:34px;height:34px;border-color:#7dffb2;border-style:solid;z-index:3}
+  #matrixScan .ms-corner{position:absolute;width:34px;height:34px;border-color:#7dd4ff;border-style:solid;z-index:3}
   #matrixScan .ms-c1{top:6px;left:6px;border-width:3px 0 0 3px}
   #matrixScan .ms-c2{top:6px;right:6px;border-width:3px 3px 0 0}
   #matrixScan .ms-c3{bottom:6px;left:6px;border-width:0 0 3px 3px}
   #matrixScan .ms-c4{bottom:6px;right:6px;border-width:0 3px 3px 0}
   #matrixScan .ms-line{position:absolute;left:0;right:0;height:3px;z-index:2;pointer-events:none;
-    background:#baffd4;box-shadow:0 0 18px 5px rgba(0,255,140,.85);animation:msSweep 1.7s ease-in-out infinite alternate}
+    background:#bae6ff;box-shadow:0 0 18px 5px rgba(0,190,255,.85);animation:msSweep 1.7s ease-in-out infinite alternate}
   @keyframes msSweep{from{top:2%}to{top:97%}}
   #matrixScan .ms-grid{position:absolute;inset:0;z-index:1;pointer-events:none;
-    background:linear-gradient(rgba(0,255,140,.13) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(0,255,140,.13) 1px,transparent 1px);background-size:44px 44px}
+    background:linear-gradient(rgba(0,190,255,.13) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,190,255,.13) 1px,transparent 1px);background-size:44px 44px}
   #matrixScan .ms-status{width:min(680px,100%);text-align:center;margin-top:18px}
   #matrixScan .ms-big{font-size:clamp(22px,6vw,38px);font-weight:800;letter-spacing:.08em;
-    color:#eafff1;text-shadow:0 0 18px #00ff7a}
-  #matrixScan .ms-sub{color:#7dffb2;margin-top:8px;font-size:14px;line-height:1.5}
-  #matrixScan .ms-bar{height:8px;border:1px solid #00ff7a;margin:16px auto 0;max-width:520px;
-    background:rgba(0,255,122,.08);box-shadow:0 0 14px rgba(0,255,122,.35)}
-  #matrixScan .ms-fill{height:100%;width:0;background:#00ff7a;box-shadow:0 0 16px #00ff7a;transition:width .25s}
+    color:#eaf6ff;text-shadow:0 0 18px #00aaff}
+  #matrixScan .ms-sub{color:#7dd4ff;margin-top:8px;font-size:14px;line-height:1.5}
+  #matrixScan .ms-bar{height:8px;border:1px solid #00aaff;margin:16px auto 0;max-width:520px;
+    background:rgba(0,170,255,.08);box-shadow:0 0 14px rgba(0,170,255,.35)}
+  #matrixScan .ms-fill{height:100%;width:0;background:#00aaff;box-shadow:0 0 16px #00aaff;transition:width .25s}
   #matrixScan form{display:flex;gap:8px;width:min(620px,100%);margin:18px auto 0}
-  #matrixScan input{flex:1;min-width:0;background:rgba(0,25,12,.9);color:#eafff1;
-    border:1px solid #00ff7a;border-radius:10px;padding:13px 14px;font:inherit;font-size:16px}
-  #matrixScan .ms-go{background:#00ff7a;color:#021207;border:0;border-radius:10px;
-    padding:13px 18px;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 0 22px rgba(0,255,122,.65)}
-  #matrixScan details{width:min(620px,100%);margin:14px auto 0;color:#7dffb2}
+  #matrixScan input{flex:1;min-width:0;background:rgba(0,12,35,.9);color:#eaf6ff;
+    border:1px solid #00aaff;border-radius:10px;padding:13px 14px;font:inherit;font-size:16px}
+  #matrixScan .ms-go{background:#00aaff;color:#020a18;border:0;border-radius:10px;
+    padding:13px 18px;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 0 22px rgba(0,170,255,.65)}
+  #matrixScan details{width:min(620px,100%);margin:14px auto 0;color:#7dd4ff}
   #matrixScan pre{white-space:pre-wrap;text-align:left;font-size:12px}
+  #matrixScan .ms-poke{position:absolute;bottom:8px;z-index:0;margin:0;pointer-events:none;
+    font-size:7px;line-height:1.15;letter-spacing:1px;color:rgba(0,190,255,.34);
+    text-shadow:0 0 8px rgba(0,170,255,.8);white-space:pre}
+  #matrixScan .ms-pika{left:10px}
+  #matrixScan .ms-zard{right:10px;text-align:right}
+  @media (max-width:560px){#matrixScan .ms-poke{font-size:5px;opacity:.75}}
   @media (prefers-reduced-motion:reduce){#matrixScan .ms-line{animation:none;top:50%}}`;
   document.head.appendChild(style);
 
@@ -201,6 +275,24 @@
   overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "Kortskanning");
   document.body.appendChild(overlay);
+  const PIKA = [
+    "  /\\  /\\      P I K A C H U",
+    " /  \\/  \\    ⚡ 0 2 5 ⚡",
+    "|  o  o  |   /\\___/\\",
+    " \\  __  /   ( o   o )",
+    "  \\____/     \\  w  /",
+    "   |  |   ⚡   \\___/  ⚡",
+    "  _|  |_      | | |",
+    " (___|___)   _| | |_"].join("\\n");
+  const ZARD = [
+    "C H A R I Z A R D  /\\",
+    "   0 0 6  *     /  \\___",
+    "      /\\___/\\   /  /\\   \\",
+    "     ( o   o ) /  /  \\___\\",
+    "      \\  ~  / /  /",
+    "   ___/     \\/  /  *",
+    "  /  /\\_____/  /",
+    "  \\_/  \\_____/"].join("\\n");
   let scanToken = 0, rainStop = null;
 
   function startRain() {
@@ -208,7 +300,7 @@
     if (!canvas || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const ctx = canvas.getContext("2d");
     let w, h, cols, drops, raf, last = 0;
-    const chars = "アイウエオカキクケコサシスセソ0123456789ABCDEF<>/\\|";
+    const chars = "PIKACHUCHARIZARD⚡アイウエオカキクケコ0123456789<>/\\|";
     const resize = () => {
       w = canvas.width = innerWidth; h = canvas.height = innerHeight;
       cols = Math.floor(w / 18); drops = Array.from({length: cols}, () => Math.random() * -40);
@@ -217,10 +309,10 @@
     const tick = t => {
       raf = requestAnimationFrame(tick);
       if (t - last < 55) return; last = t;
-      ctx.fillStyle = "rgba(1,6,3,.16)"; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(1,3,10,.16)"; ctx.fillRect(0, 0, w, h);
       ctx.font = "16px monospace";
       for (let i = 0; i < cols; i++) {
-        ctx.fillStyle = Math.random() > .94 ? "#d8ffe6" : "#00e86f";
+        ctx.fillStyle = Math.random() > .94 ? "#d8f0ff" : "#0099ff";
         ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 18, drops[i] * 18);
         drops[i] = drops[i] * 18 > h && Math.random() > .975 ? 0 : drops[i] + 1;
       }
@@ -235,6 +327,8 @@
   }
   function shell(url, inner) {
     overlay.innerHTML = `<canvas id="matrixRain"></canvas><div class="ms-vignette"></div>
+      <pre class="ms-poke ms-pika" aria-hidden="true">${PIKA}</pre>
+      <pre class="ms-poke ms-zard" aria-hidden="true">${ZARD}</pre>
       <div class="ms-inner">
         <div class="ms-head"><span>POKÉSCAN // MATRIX</span>
           <button type="button" class="ms-close" aria-label="Stäng skanningen">✕ STÄNG</button></div>
@@ -272,14 +366,17 @@
   }
   function prep(img, region, threshold) {
     const W = img.naturalWidth, H = img.naturalHeight;
-    const r = {
-      top: [0, 0, W, H * .18],
-      topCenter: [W * .06, H * .02, W * .88, H * .20],
-      topNarrow: [W * .10, H * .03, W * .80, H * .15],
-      center: [W * .04, H * .01, W * .92, H * .98],
-      num: [0, H * .84, W * .62, H * .16],
-      numCenter: [W * .05, H * .80, W * .60, H * .20]
-    }[region] || [0, 0, W, H];
+    // Kortet fyller sällan hela fotot (Robins Cobalion ~60 % av
+    // bredden på matta): beskär mitten i flera zoomnivåer i
+    // stället för att anta namnremsa överst i bilden.
+    const fr = {
+      center: [.04, .01, .92, .98],
+      mid: [.11, .09, .78, .82],
+      tight: [.19, .17, .62, .66],
+      nameBand: [.05, .10, .90, .38],
+      numBand: [0, .48, .85, .50]
+    }[region] || [0, 0, 1, 1];
+    const r = [W * fr[0], H * fr[1], W * fr[2], H * fr[3]];
     const scale = region ? Math.min(4, 1900 / Math.max(1, r[2])) : Math.min(2, 1600 / W);
     const c = document.createElement("canvas");
     c.width = Math.round(r[2] * scale); c.height = Math.round(r[3] * scale);
@@ -321,10 +418,10 @@
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
       const passes = [
-        ["topCenter", false, "Läser namnremsan"],
-        ["topCenter", true, "Förstärker namnremsan"],
-        ["topNarrow", true, "Zoomar på kortnamnet"],
-        ["center", false, "Analyserar hela kortet"]];
+        ["mid", false, "Analyserar kortet"],
+        ["tight", false, "Zoomar in på kortet"],
+        ["nameBand", true, "Läser namnremsan"],
+        ["center", false, "Analyserar hela bilden"]];
       const texts = [];
       for (let i = 0; i < passes.length; i++) {
         if (token !== scanToken) return;
@@ -337,8 +434,8 @@
       let parsed = parseOcr(texts.join("\n"));
       if (!parsed.number && !parsed.promo) {
         step("Läser kortnumret");
-        for (const region of ["numCenter", "num"]) {
-          const r = await T.recognize(prep(img, region, region === "numCenter"), "eng",
+        for (const region of ["numBand", "tight"]) {
+          const r = await T.recognize(prep(img, region, region === "numBand"), "eng",
             {tessedit_pageseg_mode: "6"});
           const p2 = parseOcr(r.data.text); texts.push(r.data.text);
           if (p2.number || p2.promo) {
@@ -359,7 +456,9 @@
           ? `OCR läste ”${esc(parsed.correctedFrom)}” — korrigerat via kortnumret till rätt kort.`
           : parsed.ambiguous ? `${parsed.ambiguous} kort har samma nummer — välj i söken.`
           : parsed.number || parsed.promo ? "Kort identifierat. Hämtar värde…"
-          : "Hittade inget kortnummer — rätta nedan."}</div>
+          : "Hittade inget kortnummer — rätta nedan."}
+          ${parsed.symbols && parsed.symbols.length
+            ? `<br>Symboler: ${esc(parsed.symbols.join(" · "))}` : ""}</div>
         ${parsed.candidates ? `<div class="ms-sub">Välj rätt kort:</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px">
           ${parsed.candidates.map((c, i) => `<button type="button" class="ms-close" data-cand="${i}">
@@ -383,10 +482,6 @@
       shell(url, `<div class="ms-big">SKANNING MISSLYCKADES</div>
         <div class="ms-sub">${esc(err.message || err)}<br>
         Skriv namn + nummer nedan, t.ex. Cobalion ex 64/86.</div>
-        ${parsed.candidates ? `<div class="ms-sub">Välj rätt kort:</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px">
-          ${parsed.candidates.map((c, i) => `<button type="button" class="ms-close" data-cand="${i}">
-            ${esc(c.name)} · ${esc(c.setName)}</button>`).join("")}</div>` : ""}
         <form id="scanFix"><input id="scanQuery" type="search" placeholder="Namn nummer" autocomplete="off">
         <button class="ms-go" type="submit">SÖK VÄRDE</button></form>`);
       overlay.querySelector("#scanFix").addEventListener("submit", e => {
