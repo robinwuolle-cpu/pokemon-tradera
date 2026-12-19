@@ -593,7 +593,11 @@ def build_manual_index(cm, db):
 
     Nyckel "setId|kortnummer" -> [namn, setnamn, etikett, idProduct,
     trendEur, avg30Eur, trendHoloEur, avg30HoloEur, kortbild,
-    standardtryck]. Bara kort med Cardmarket-produkt och pris tas med.
+    standardtryck]. Kort med Cardmarket-produkt och pris tas med, plus
+    individuellt verifierade produkter (CM_VERIFIED) även utan pris än
+    (30th Classic 4/17/22/25 har bara low i prisguiden 2026-12-18):
+    identiteten är exakt, priset visas ärligt som saknat tills
+    trend/avg30 dyker upp, i stället för "saknas i indexet".
     Webbläsaren kan inte hämta Cardmarkets prisguide direkt (CORS),
     så indexet byggs här vid varje hämtning.
     """
@@ -609,7 +613,8 @@ def build_manual_index(cm, db):
             g = price.get(prod["idProduct"]) or {}
             if not (g.get("avg30") or g.get("trend")
                     or g.get("avg30-holo") or g.get("trend-holo")):
-                continue
+                if (s["id"], lid_key(lid)) not in CM_VERIFIED:
+                    continue
             label = f"{lid}/{s['official']}" if s.get("official") else lid
             standard = vintage_image(s["id"], lid)
             img = standard

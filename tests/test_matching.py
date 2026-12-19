@@ -831,3 +831,29 @@ for _label, _t, _want in [
     check(f"fönster {_label} = imorgon 23:59",
           _end.date().isoformat() == _want and _end.hour == 23
           and _end > _t + timedelta(hours=20), _end)
+
+# Syskonfynd 2026-12-18: 30th Classic 4/17/22/25 (Genesect EX,
+# Solgaleo GX, Palkia, Scizor ex) har verifierade ID:n men bara low
+# i prisguiden, så de tappades ur manual_index ("saknas i indexet")
+# trots exakt identitet. Verifierade produkter tas med utan pris;
+# priset fylls i automatiskt när trend/avg30 dyker upp.
+classic_prods = [
+    {"idProduct": pid, "name": name, "idExpansion": 6604}
+    for pid, name in [(908160, "Genesect EX [x]"),
+                      (908162, "Solgaleo GX [x]"),
+                      (908152, "Palkia [x]"),
+                      (908150, "Scizor ex [x]")]]
+classic_by_name = {}
+for _p in classic_prods:
+    classic_by_name.setdefault(
+        fetch.norm(fetch.cm_base_name(_p["name"])), []).append(_p)
+classic_cm = (classic_by_name, {}, None, {6604: classic_prods})
+fetch._ALIGN_CACHE.clear()
+idx = fetch.build_manual_index(
+    classic_cm, {"sets": [DB["by_id"]["30th-c"]]})["cards"]
+check("manual_index 30th classic utan pris",
+      all(idx.get(f"30th-c|{n}", [None]*5)[4] is None
+          for n in (4, 17, 22, 25))
+      and idx["30th-c|4"][3] == 908160
+      and idx["30th-c|25"][3] == 908150,
+      sorted(idx))

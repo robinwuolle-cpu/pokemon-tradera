@@ -827,11 +827,18 @@ function bidHistoryLine(c){
 // Antagnade som visas öppet: en frakt = högsta enskilda frakten
 // (kontrollera säljarens villkor — samfrakt är inte garanterad).
 function combinedShippingPanel(list, title){
-  const exact = list.filter(c => !isVinted(c) && verifiedComparison(c) &&
-    effectivePriceSek(c) && new Date(c.endDate) > Date.now());
+  // Samfrakt även i Mix (punkt 7): Vinted-kort räknas med (total
+  // inkl. avgift, frakt okänd = EXKLUSIVE FRAKT), Tradera-kort
+  // bara pågående. Gruppen är en säljare på EN källa — samfrakt
+  // över plattformar antas aldrig.
+  const exact = list.filter(c => verifiedComparison(c) &&
+    effectivePriceSek(c) &&
+    (isVinted(c) ? c.buyerTotalPriceSek != null
+                 : new Date(c.endDate) > Date.now()));
   if (exact.length < 2) return "";
   const value = exact.reduce((s,c) => s + effectivePriceSek(c), 0);
-  const bids = exact.reduce((s,c) => s + (c.currentPriceSek || 0), 0);
+  const bids = exact.reduce((s,c) => s +
+    ((isVinted(c) ? c.buyerTotalPriceSek : c.currentPriceSek) || 0), 0);
   const ships = exact.map(c => c.shippingSek).filter(v => v != null);
   const oneShip = ships.length ? Math.max(...ships) : null;
   const totalMax = Math.floor(value / 1.35 - (oneShip || 0));
@@ -840,7 +847,7 @@ function combinedShippingPanel(list, title){
     const mb = maxBidFor(c); return s + (mb ? mb.mb : 0); }, 0);
   return `<div class="panel"><strong>📦 Samfrakt — ${esc(title)}</strong>` +
     `<div class="quick">` +
-    `<div><span>Nuvarande bud totalt</span><strong>${kr(bids)}</strong></div>` +
+    `<div><span>${exact.some(isVinted) ? "Pris totalt inkl. avgift" : "Nuvarande bud totalt"}</span><strong>${kr(bids)}</strong></div>` +
     `<div><span>Värde totalt</span><strong>${kr(value)}</strong></div>` +
     `<div><span>Maxbud totalt (35%)</span><strong>${kr(totalMax)}</strong></div>` +
     `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong></div></div>` +
@@ -859,7 +866,8 @@ function endedStatsPanel(list){
       (isVinted(c) ? null : finalPrices[String(c.id)]?.soldPriceSek ?? null);
     const mb = maxBidFor(c);
     if (final != null && mb && effectivePriceSek(c))
-      rows.push({final, mb:mb.mb, value:effectivePriceSek(c)});
+      rows.push({final, mb:mb.mb, value:effectivePriceSek(c),
+        title:c.title, url:listingUrl(c), end:c.endDate});
   }
   if (!rows.length) return `<div class="panel"><strong>📊 Träffsäkerhet</strong>` +
     `<div class="small">Inga avslutade med både slutpris och maxbud än — ` +
@@ -881,7 +889,15 @@ function endedStatsPanel(list){
     `<div><span>Snitt slutpris vs maxbud</span><strong>${avgVsMax>0?"+":""}${avgVsMax}%</strong></div>` +
     `<div><span>Median slutpris</span><strong>${kr(median)}</strong></div>` +
     `<div><span>Totalt slutpris / värde</span><strong>${kr(totalFinal)} / ${kr(totalValue)}</strong></div></div>` +
-    `<div class="small">Bara exakt matchade märkta avslutade med hämtat slutpris räknas.</div></div>`;
+    `<div class="small">Bara exakt matchade märkta avslutade med hämtat slutpris räknas.</div>` +
+    // Sålda-historik per kort (punkt 8): slutpris mot värde.
+    `<div class="small sold-history"><strong>Sålda — slutpris mot värde:</strong><ul>` +
+    [...rows].sort((a,b)=>new Date(b.end||0)-new Date(a.end||0)).slice(0,10)
+      .map(r=>{const pct=Math.round((r.final/r.value-1)*100);
+        return `<li><a href="${esc(r.url)}">${esc(r.title)}</a> — slutpris `+
+        `<strong>${kr(r.final)}</strong> mot värde ${kr(r.value)} `+
+        `(${pct>0?"+":""}${pct}%) · maxbud hade varit ${kr(r.mb)}</li>`;}).join("") +
+    `</ul></div></div>`;
 }
 function saveConditions(){
   syncStoresFromStorage();
@@ -1282,7 +1298,16 @@ function render(keepKey){
     (!quickBuy || (priceRatio(c) != null && priceRatio(c) < 0.5)) &&
     (!hideOwned || !isOwned(c)));
   const by = {
-    deal:(a,b)=>(verifiedComparison(a)?effectiveDiffPct(a)??1e9:1e9)-(verifiedComparison(b)?effectiveDiffPct(b)??1e9:1e9),
+    // Fyndsortering (standard): exakt matchade störst underpris
+    // först, lika underpris högst potentiell vinst, sedan slutar
+    // snart; osäkra/graderade utan jämförelse sist i sluttidsordning.
+    deal:(a,b)=>{
+      const da=verifiedComparison(a)?effectiveDiffPct(a):null,
+            db=verifiedComparison(b)?effectiveDiffPct(b):null;
+      if(da==null&&db==null)return endTime(a)-endTime(b);
+      if(da==null)return 1; if(db==null)return -1;
+      return da-db || (potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity)
+        || endTime(a)-endTime(b); },
     end:(a,b)=>endTime(a)-endTime(b),
     priceAsc:(a,b)=>(a.currentPriceSek??1e12)-(b.currentPriceSek??1e12),
     priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
@@ -1445,6 +1470,12 @@ function render(keepKey){
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
           ` · 35% profit före ev. försäljningsavgifter</div>`
         : `<div class="small">💡 Inget maxbud: ${noMaxReason}</div>`);
+    // Pris per skick (punkt 6): standard/snitt -> skickpris öppet,
+    // maxbud/vinst räknas på skickpriset (effectivePriceSek).
+    const condLine = cond && showPrice && basePriceSek(c) != null
+      ? `<div class="small">Skickpris: ${CONDITION_LABEL[cond]} ` +
+        `${Math.round(CONDITION_FACTOR[cond]*100)}% av ${kr(basePriceSek(c))} = ` +
+        `<strong>${kr(effPrice)}</strong> — maxbud räknat på skickpriset</div>` : "";
     const sellerUrl = isVinted(c) ? sellerCardsUrl(c) : null;
     const sellerLine = c.seller
       ? `<div class="small seller">👤 Säljare: <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
@@ -1501,10 +1532,13 @@ function render(keepKey){
         ${pcLine}
         ${sellerLine}
         ${shipLine}
+        ${condLine}
         ${condSelect}
         ${markBtns}
         ${upgradeActions(c)}
-        <div class="links"><a href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>
+        <div class="links">${mb && underMax && !isEnded
+          ? `<a class="bid-btn" href="${esc(listingUrl(c))}">${isVinted(c) ? "🛒 Köp på Vinted" : "🔨 Lägg bud"} · max ${kr(mb)} ↗</a>`
+          : `<a href="${esc(listingUrl(c))}">${SOURCE_LABEL[c.source || "tradera"]} ↗</a>`}
         <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
         <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
       </div></article>`;

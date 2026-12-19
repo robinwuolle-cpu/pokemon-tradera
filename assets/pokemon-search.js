@@ -570,7 +570,18 @@
       const trendEur = useHolo ? cand.trendHoloEur : cand.trendEur;
       const avg30Eur = useHolo ? cand.avg30HoloEur : cand.avg30Eur;
       const basis = priceBasisEur(trendEur, avg30Eur);
-      const valueSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
+      const cmSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
+      // Snitt CM+PC även i söken (Robin 2026-12-19, punkt 1): samma
+      // värde som annonskorten. Bara basprodukten — variantpåstående
+      // (reverse/non-holo/1st/shadowless/stamped) får inget snitt,
+      // och osäkert Cardmarket-pris snittas aldrig.
+      const pcP = cache.pc && cache.pc.prices ? cache.pc.prices[cand.key] : null;
+      const pcSek = pcP && pcP[0] != null && cache.pc.usdSek &&
+        (!parsed.variant || parsed.variant === "holo")
+        ? Math.round(pcP[0] * cache.pc.usdSek) : null;
+      const blendSek = cmSek != null && pcSek != null && !basis.uncertain
+        ? Math.round((cmSek + pcSek) / 2) : null;
+      const valueSek = blendSek ?? cmSek;
       const cmCard = {title: `${cand.name} ${
           candClassic && parsed.num != null && parsed.denom != null
             ? `${parsed.num}/${parsed.denom} ${
@@ -595,7 +606,9 @@
           <div><a class="poke-search-source" href="${esc(cmUrl)}">Cardmarket ↗</a>: ${basis.uncertain
             ? "⚠️ osäkert pris (trend/30d avviker >10×)"
             : valueSek != null
-              ? `värde <strong>${kr(valueSek)}</strong>${useHolo ? " (holo-pris)" : ""}`
+              ? `värde <strong>${kr(valueSek)}</strong>${blendSek != null
+                  ? ` (snitt CM+PC · Cardmarket ${kr(cmSek)} · PriceCharting ${kr(pcSek)})`
+                  : useHolo ? " (holo-pris)" : ""}`
               : "inget pris i prisguiden"}
             <span class="poke-search-meta">trend ${trendEur ?? "–"} € ·
             30d ${avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>

@@ -569,7 +569,9 @@
       (!quickBuy||(priceRatio(c)!=null&&priceRatio(c)<0.5))&&
       (!hideOwned||!isOwned(c)));
     const by={
-      deal:(a,b)=>(isMatched(a)?effDiffPct(a)??1e9:1e9)-(isMatched(b)?effDiffPct(b)??1e9:1e9),
+      deal:(a,b)=>{const da=isMatched(a)?effDiffPct(a):null,db=isMatched(b)?effDiffPct(b):null;
+        if(da==null&&db==null)return 0; if(da==null)return 1; if(db==null)return -1;
+        return da-db||(potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity);},
       priceAsc:(a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12),
       priceDesc:(a,b)=>(totalSek(b)??b.currentPriceSek??-1)-(totalSek(a)??a.currentPriceSek??-1),
       seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0))||
@@ -680,7 +682,8 @@
             <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
           </div>
           ${upgradeActions(c)}
-          <div class="links"><a href="${esc(c.url)}">Vinted ↗</a>
+          ${cond&&show&&basePriceSek(c)!=null?`<div class="small">Skickpris: ${CONDITION_LABEL[cond]} ${Math.round(CONDITION_FACTOR[cond]*100)}% av ${kr(basePriceSek(c))} = <strong>${kr(eff)}</strong> — maxpris räknat på skickpriset</div>`:""}
+          <div class="links">${mp&&underMax?`<a class="bid-btn" href="${esc(c.url)}">🛒 Köp på Vinted · max ${kr(mp)} ↗</a>`:`<a href="${esc(c.url)}">Vinted ↗</a>`}
           <a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
           <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
         </div></article>`;

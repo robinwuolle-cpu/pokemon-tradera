@@ -80,15 +80,22 @@ def seller_info(user):
     """
     if not isinstance(user, dict):
         return None, None, None
+    profile = user.get("profile") if isinstance(user.get("profile"), dict) else {}
     url = member_url(user.get("profile_url") or user.get("profileUrl")
-                     or user.get("url"))
-    uid = user.get("id")
+                     or user.get("url") or profile.get("profile_url")
+                     or profile.get("profileUrl") or profile.get("url"))
+    uid = user.get("id") or user.get("userId") or user.get("user_id") \
+        or profile.get("id")
     uid = str(uid) if isinstance(uid, (int, str)) and str(uid).isdigit() else None
     if url and not uid:
         uid = re.match(r".*/member/(\d+)", url).group(1)
     if uid and not url:
         url = f"{BASE}/member/{uid}"
-    name = user.get("login") or user.get("name") or user.get("username")
+    name = (user.get("login") or user.get("username") or user.get("userName")
+            or user.get("loginName") or user.get("nickname")
+            or user.get("displayName") or user.get("name")
+            or profile.get("login") or profile.get("username")
+            or profile.get("name"))
     name = " ".join(name.split()).lstrip("@") if isinstance(name, str) else None
     if name and (len(name) > 60 or " " in name and user.get("login")):
         name = name.split()[0]
@@ -96,6 +103,66 @@ def seller_info(user):
         m = re.fullmatch(r".*/member/\d+-(.+)", url)
         name = urllib.parse.unquote(m.group(1)) if m else None
     return (name or None), uid, url
+
+
+# UI-text i säljarlänkar som aldrig är ett användarnamn.
+_GENERIC_LINK_TEXT = {
+    "profil", "profile", "profilbild", "avatar", "säljare", "seller",
+    "se", "visa", "följ", "följer", "follow", "following", "meddelande",
+    "message", "köp", "buy", "garderob", "wardrobe", "omdömen",
+    "reviews", "medlem", "member", "bild", "image", "photo", "foto",
+}
+
+
+def dom_seller_name(text):
+    """Användarnamn ur en säljarlänks text, annars None.
+
+    Första ordet måste se ut som en Vinted-login (bokstäver/siffror/
+    _.-) och inte vara UI-text ("Se profil", "Följ" ...). Hellre
+    inget namn än ett påhittat.
+    """
+    if not isinstance(text, str):
+        return None
+    words = text.split()
+    if not words:
+        return None
+    token = words[0].lstrip("@")
+    if not re.fullmatch(r"[\w.\-]{2,60}", token, re.UNICODE):
+        return None
+    if token.lower() in _GENERIC_LINK_TEXT:
+        return None
+    return token
+
+
+def merge_seller_fields(target, source):
+    """Fyll saknade seller/sellerId/sellerUrl i target från source.
+
+    Fältvis, aldrig skriv över befintligt med tomt: en källa som bara
+    gav profil-URL + id (grid/JSON-LD) får inte blockera namnet från
+    en annan källa (flight/detaljsida) — det var felet bakom
+    sellerUrl/sellerId på alla annonser men seller-namn på ingen.
+    Source är (namn, id, url) eller ett kort med seller-fält. Olika
+    säljar-id:n blandas aldrig.
+    """
+    if isinstance(source, dict):
+        name, uid, url = (source.get("seller"), source.get("sellerId"),
+                          source.get("sellerUrl"))
+    else:
+        name, uid, url = source or (None, None, None)
+    uid = str(uid) if uid is not None else None
+    if target.get("sellerId") and uid and str(target["sellerId"]) != uid:
+        return False
+    changed = False
+    if name and not target.get("seller"):
+        target["seller"] = name
+        changed = True
+    if uid and not target.get("sellerId"):
+        target["sellerId"] = uid
+        changed = True
+    if url and not target.get("sellerUrl"):
+        target["sellerUrl"] = url
+        changed = True
+    return changed
 
 
 def flight_stream(html):
@@ -120,7 +187,7 @@ def photo_token(url):
     m = re.search(r"/t/([^/]+)/", url or "")
     return m.group(1) if m else None
 
-def flight_sellers(html):
+def flight_sellers(html, stream=None):
     """Säljare per annons-id ur Next.js flight-datan i katalogsidan.
 
     Katalogkorten bär ett user-objekt (id + login) i den inbäddade
@@ -128,7 +195,8 @@ def flight_sellers(html):
     berikning av redan extraherade annonser — inga nya annonser
     skapas härifrån.
     """
-    stream = flight_stream(html)
+    if stream is None:
+        stream = flight_stream(html)
     sellers = {}
     mark = '"items":'
     at = stream.find(mark)
@@ -147,11 +215,138 @@ def flight_sellers(html):
             item = entry.get("productItem") or entry
             if not isinstance(item, dict) or item.get("id") is None:
                 continue
-            info = seller_info(entry.get("user") or item.get("user"))
+            user = next((entry.get(k) or item.get(k) for k in
+                         ("user", "seller", "owner", "member")
+                         if isinstance(entry.get(k) or item.get(k), dict)),
+                        None)
+            info = seller_info(user)
+            if not info[1]:
+                # Bara userId på annonsen: id + profil-URL utan namn;
+                # namnet fylls då ur namnregistret/detaljsidan.
+                raw = next((entry.get(k) or item.get(k) for k in
+                            ("userId", "user_id", "sellerId", "seller_id")
+                            if entry.get(k) or item.get(k)), None)
+                info = seller_info({"id": raw})
             if info[2]:
-                sellers[str(item["id"])] = info
+                old = sellers.get(str(item["id"]))
+                if old is None:
+                    sellers[str(item["id"])] = info
+                else:
+                    merged = {"seller": old[0], "sellerId": old[1],
+                              "sellerUrl": old[2]}
+                    merge_seller_fields(merged, info)
+                    sellers[str(item["id"])] = (merged["seller"],
+                                                merged["sellerId"],
+                                                merged["sellerUrl"])
         at = stream.find(mark, at + len(mark))
     return sellers
+
+
+def _flight_user_candidates(stream):
+    """(sellerId, namn, prioritet) ur flight-strömmens user-objekt.
+
+    Katalogen kan bära login i ett user/seller-objekt utanför själva
+    items-listan (egen RSC-chunk), och ibland bara som id+login-par i
+    ett platt objekt. Båda läses här; kopplingen till annons sker
+    sedan enbart via exakt sellerId — aldrig via närhet i sidan.
+    """
+    out = []
+    for mark in ('"user":', '"seller":', '"owner":', '"member":'):
+        at = stream.find(mark)
+        while at >= 0:
+            try:
+                pos = at + len(mark)
+                while pos < len(stream) and stream[pos] in " \t\r\n":
+                    pos += 1
+                value, _ = json.JSONDecoder().raw_decode(stream, pos)
+            except ValueError:
+                value = None
+            name, uid, _url = seller_info(value)
+            if name and uid:
+                out.append((uid, name, 3))
+            at = stream.find(mark, at + len(mark))
+    # Platta id+login-par (inget nästlat objekt emellan, så paret
+    # hör till samma objekt — annons-id kan inte läcka in).
+    for pattern in (
+            r'"(?:id|userId|user_id)":\s*"?(\d+)"?[^{}]{0,200}?'
+            r'"(?:login|username)":\s*"([^"\\]{2,60})"',
+            r'"(?:login|username)":\s*"([^"\\]{2,60})"[^{}]{0,200}?'
+            r'"(?:id|userId|user_id)":\s*"?(\d+)"?'):
+        for m in re.finditer(pattern, stream):
+            first, second = m.group(1), m.group(2)
+            uid, name = (first, second) if first.isdigit() else (second, first)
+            name = dom_seller_name(name)
+            if name:
+                out.append((uid, name, 3))
+    return out
+
+
+def _resolve_seller_names(candidates):
+    """sellerId -> namn ur kandidater; högsta prioritet vinner.
+
+    Två olika namn med samma högsta prioritet för samma id = tvetydigt,
+    då lämnas namnet tomt i stället för att gissa.
+    """
+    best = {}
+    for uid, name, priority in candidates:
+        if not uid or not name:
+            continue
+        current = best.get(str(uid))
+        if current is None or priority > current[1]:
+            best[str(uid)] = (name, priority)
+        elif priority == current[1] and name != current[0]:
+            best[str(uid)] = (None, priority)
+    return {uid: name for uid, (name, _p) in best.items() if name}
+
+
+def seller_name_registry(html, doc=None, stream=None):
+    """sellerId -> säljarnamn ur redan hämtad HTML (inga extra anrop).
+
+    Källor i samma sida: flight-datans user-objekt/login-par (prio 3),
+    member-länkens URL-slug (3), JSON-LD-säljare (2) och member-
+    länkens text (1). Används för att fylla namn på annonser vars
+    sellerId är känt men vars egen källa saknade namn.
+    """
+    if stream is None:
+        stream = flight_stream(html)
+    candidates = _flight_user_candidates(stream)
+    if doc is None:
+        doc = Document()
+        doc.feed(html)
+    for node in doc.root.walk():
+        if node.tag == "a":
+            profile = member_url(node.attrs.get("href"))
+            if not profile:
+                continue
+            uid = re.match(r".*/member/(\d+)", profile).group(1)
+            slug = seller_info({"url": profile})[0]
+            if slug:
+                candidates.append((uid, slug, 3))
+            text_name = dom_seller_name(node.text())
+            if not text_name:
+                for child in node.walk():
+                    if child.tag == "img":
+                        text_name = dom_seller_name(child.attrs.get("alt"))
+                        if text_name:
+                            break
+            if text_name:
+                candidates.append((uid, text_name, 1))
+        elif node.tag == "script" and str(node.attrs.get("type")).lower() == "application/ld+json":
+            try:
+                raw = json.loads(node.text())
+            except (ValueError, RecursionError):
+                continue
+            for obj in json_nodes(raw):
+                for seller in (obj.get("seller"),):
+                    name, uid, _url = seller_info(seller)
+                    if name and uid:
+                        candidates.append((uid, name, 2))
+                typ = obj.get("@type", [])
+                if "Person" == typ or isinstance(typ, list) and "Person" in typ:
+                    name, uid, _url = seller_info(obj)
+                    if name and uid:
+                        candidates.append((uid, name, 2))
+    return _resolve_seller_names(candidates)
 
 
 def seller_image(value):
@@ -268,7 +463,7 @@ def merge_seller_images(*lists):
     return all_seller_images([u for lst in lists for u in (lst or [])])
 
 
-def flight_photos(html):
+def flight_photos(html, stream=None):
     """Alla signerade foton per annons-id ur flight-datan.
 
     Katalogkorten bär fotoobjekt med flera signerade storlekar
@@ -277,7 +472,8 @@ def flight_photos(html):
     Bara berikning av redan extraherade annonser — inga nya
     annonser skapas härifrån.
     """
-    stream = flight_stream(html)
+    if stream is None:
+        stream = flight_stream(html)
     photos = {}
     mark = '"items":'
     at = stream.find(mark)
@@ -371,6 +567,57 @@ def extract_item_photos(html, main_url=None):
     # övriga källor fyller bara på foton galleriet saknar.
     candidates.sort(key=len, reverse=True)
     return merge_seller_images(*candidates)
+
+
+def extract_item_seller(html, seller_id=None, item_id=None):
+    """Säljare (namn, id, profil-URL) ur annonsens detaljsida.
+
+    Detaljsidan hämtas redan för alla säljarfoton (samma tak/paus/
+    robots/stopp), så namnet läses ur samma HTML utan extra anrop.
+    Relaterade annonsers säljare får aldrig läcka in: namn accepteras
+    bara för exakt sellerId, eller ur JSON-LD-produkten vars URL är
+    just den här annonsen. Annars (None, None, None) — inget gissas.
+    """
+    seller_id = str(seller_id) if seller_id is not None else None
+    doc = Document()
+    doc.feed(html)
+    if item_id is not None:
+        for node in doc.root.walk():
+            if node.tag != "script" or str(node.attrs.get("type")).lower() != "application/ld+json":
+                continue
+            try:
+                raw = json.loads(node.text())
+            except (ValueError, RecursionError):
+                continue
+            for product in json_nodes(raw):
+                typ = product.get("@type", [])
+                if not ("Product" == typ or isinstance(typ, list) and "Product" in typ):
+                    continue
+                url = vinted_url(product.get("url"))
+                if not url or listing_id(url) != str(item_id):
+                    continue
+                offers = product.get("offers", [])
+                if isinstance(offers, dict):
+                    offers = [offers]
+                sellers = [product.get("seller")] + [
+                    o.get("seller") for o in offers if isinstance(o, dict)]
+                for seller in sellers:
+                    name, uid, profile = seller_info(seller)
+                    if name and (uid is None or seller_id is None
+                                 or uid == seller_id):
+                        uid = uid or seller_id
+                        return name, uid, profile or (
+                            f"{BASE}/member/{uid}" if uid else None)
+    if seller_id:
+        name = seller_name_registry(html, doc=doc).get(seller_id)
+        if name:
+            return name, seller_id, f"{BASE}/member/{seller_id}"
+        return None, None, None
+    if item_id is not None:
+        info = flight_sellers(html).get(str(item_id))
+        if info and info[0]:
+            return info
+    return None, None, None
 
 def img_src(attrs):
     """Bästa bild-URL ur en img-tagg: srcset (störst), src, data-src."""
@@ -583,9 +830,7 @@ def extract_listings(html):
                 if previous is not None:
                     item["sellerImages"] = merge_seller_images(
                         item.get("sellerImages"), previous.get("sellerImages"))
-                if previous is not None and not item.get("sellerUrl"):
-                    for k in ("seller", "sellerId", "sellerUrl"):
-                        item[k] = previous.get(k)
+                    merge_seller_fields(item, previous)
                 results[key] = item
             elif (previous["price"], previous["currency"]) == amount:
                 if not previous.get("sellerImage") and item.get("sellerImage"):
@@ -594,9 +839,7 @@ def extract_listings(html):
                     previous["sellerImageLarge"] = item["sellerImageLarge"]
                 previous["sellerImages"] = merge_seller_images(
                     previous.get("sellerImages"), item.get("sellerImages"))
-                if not previous.get("sellerUrl") and item.get("sellerUrl"):
-                    for k in ("seller", "sellerId", "sellerUrl"):
-                        previous[k] = item.get(k)
+                merge_seller_fields(previous, item)
                 if item.get("buyerTotalSource") == "conflict":
                     previous["buyerTotalSource"] = "conflict"
                 elif previous.get("buyerTotalSource") != "conflict" and item.get("catalogTotal") is not None:
@@ -675,21 +918,31 @@ def extract_listings(html):
                     continue
                 profile = member_url(n.attrs.get("href"))
                 if profile:
-                    text = " ".join(n.text().split()).lstrip("@")
-                    members[profile] = text.split()[0] if text else None
+                    members[profile] = dom_seller_name(n.text())
             seller = None
             if len(members) == 1:
                 profile, name = next(iter(members.items()))
                 seller = seller_info({"url": profile, "login": name})
             add(url, title, prices[0], total, image=image, seller=seller, images=grid_images)
-    # Flight-datan berikar annonser där DOM:en saknade säljarlänk.
-    for key, info in flight_sellers(html).items():
+    stream = flight_stream(html)
+    # Flight-datan berikar annonser fältvis: en grid/JSON-LD-källa som
+    # bara gav sellerUrl+id får inte blockera flight-namnet (det gav
+    # sellerUrl på alla annonser men seller-namn på ingen).
+    for key, info in flight_sellers(html, stream).items():
         item = results.get(key)
-        if item is not None and not item.get("sellerUrl"):
-            item["seller"], item["sellerId"], item["sellerUrl"] = info
+        if item is not None:
+            merge_seller_fields(item, info)
+    # Namnregister ur samma katalog-HTML (flight user-objekt/login-par,
+    # member-slug/länktext, JSON-LD): fyll namn där sellerId är känt.
+    registry = seller_name_registry(html, doc=doc, stream=stream)
+    for item in results.values():
+        name = registry.get(str(item.get("sellerId") or ""))
+        if name:
+            merge_seller_fields(item, (name, item.get("sellerId"),
+                                       item.get("sellerUrl")))
     # Alla signerade foton (största varianten, f800) ur flight-datan
     # till foto-popupen; gridens 310x430 blir suddig förstorad.
-    for key, imgs in flight_photos(html).items():
+    for key, imgs in flight_photos(html, stream).items():
         item = results.get(key)
         if item is None:
             continue
@@ -862,17 +1115,16 @@ def fetch_pages(pages, delay, searches=(), search_pages=1):
                     found[key] = item
                     new_ids += 1
                 elif found[key].get("titleSource") == "url" and not item.get("titleSource"):
-                    if not item.get("sellerUrl") and found[key].get("sellerUrl"):
-                        for k in ("seller", "sellerId", "sellerUrl"):
-                            item[k] = found[key].get(k)
+                    merge_seller_fields(item, found[key])
                     item["sellerImages"] = merge_seller_images(
                         item.get("sellerImages"), found[key].get("sellerImages"))
                     if not item.get("sellerImageLarge"):
                         item["sellerImageLarge"] = found[key].get("sellerImageLarge")
                     found[key] = item
-                elif not found[key].get("sellerUrl") and item.get("sellerUrl"):
-                    for k in ("seller", "sellerId", "sellerUrl"):
-                        found[key][k] = item.get(k)
+                else:
+                    # Fältvis: namn från en senare sida fylls även om
+                    # sellerUrl redan fanns från en tidigare.
+                    merge_seller_fields(found[key], item)
                 if key in found:
                     found[key]["sellerImages"] = merge_seller_images(
                         found[key].get("sellerImages"), item.get("sellerImages"))
@@ -911,19 +1163,58 @@ def merge_previous_photos(listings, old):
     return kept
 
 
-def enrich_detail_photos(cards, delay, limit):
-    """Hämta alla säljarfoton från detaljsidan för okontrollerade annonser.
+def merge_previous_sellers(listings, old):
+    """Bevara säljarnamn (och sellerChecked) från förra körningen.
 
-    Katalogen bär bara huvudfotot. Detaljsidor hämtas i visningsordning
-    (build_cards sortering, bästa fynd först) med tak per körning och
-    samma paus/robots/stopp-regler som katalogen; imagesChecked cachas
-    i datan så täckningen växer körning för körning utan omhämtning.
+    Katalogen ger sellerId/sellerUrl men inte alltid namn; ett namn
+    som en gång lästs ur flight/detaljsida ska inte försvinna nästa
+    körning. Koppling enbart via exakt sellerId (eller samma annons-
+    id för sellerChecked). Returnerar antal annonser som fick namn.
+    """
+    names, checked_ids, checked_sellers = {}, set(), set()
+    for c in old.get("cards", []):
+        if not isinstance(c, dict):
+            continue
+        if c.get("seller") and c.get("sellerId"):
+            names.setdefault(str(c["sellerId"]), c["seller"])
+        if c.get("sellerChecked"):
+            if c.get("id") is not None:
+                checked_ids.add(str(c["id"]))
+            if c.get("sellerId"):
+                checked_sellers.add(str(c["sellerId"]))
+    filled = 0
+    for item in listings:
+        uid = str(item["sellerId"]) if item.get("sellerId") else None
+        if uid and not item.get("seller") and uid in names:
+            item["seller"] = names[uid]
+            filled += 1
+        if str(item.get("id")) in checked_ids or uid in checked_sellers:
+            item["sellerChecked"] = True
+    return filled
+
+
+def enrich_detail_photos(cards, delay, limit):
+    """Hämta alla säljarfoton + säljarnamn från detaljsidan.
+
+    Katalogen bär bara huvudfotot och inte alltid säljarnamn.
+    Detaljsidor hämtas i visningsordning (build_cards sortering,
+    bästa fynd först) med samma tak per körning och samma paus/
+    robots/stopp-regler som katalogen — namnet läses ur samma HTML
+    som fotona, så inga extra anrop utöver taket görs. Annonser vars
+    foton redan kontrollerats men som saknar namn (och inte redan
+    kontrollerats för namn, sellerChecked) ingår i samma tak, så
+    namntäckningen växer körning för körning utan omhämtning och
+    bevaras sedan via merge_previous_sellers. Ett funnet namn fylls
+    på alla annonser med samma sellerId i körningen.
     Returnerar antal detaljhämtade annonser. PauseScrape bubblar upp
     så pausen även gäller framtida körningar.
     """
     if limit <= 0:
         return 0
-    todo = [c for c in cards if not c.get("imagesChecked")][:limit]
+    todo = [c for c in cards
+            if not c.get("imagesChecked")
+            or (c.get("sellerId") and not c.get("seller")
+                and not c.get("sellerChecked"))][:limit]
     if not todo:
         return 0
     if os.environ.get("VINTED_SCRAPING_AUTHORIZED") != "1":
@@ -931,6 +1222,11 @@ def enrich_detail_photos(cards, delay, limit):
     robots_text = catalog_text(BASE + "/robots.txt")
     done = 0
     for card in todo:
+        # En tidigare detaljhämtning i samma körning kan redan ha
+        # gett namnet för den här säljaren; hämta inte i onödan.
+        if card.get("imagesChecked") and (card.get("seller")
+                                          or card.get("sellerChecked")):
+            continue
         url = vinted_url(card.get("url"))
         if not url:
             continue
@@ -951,6 +1247,22 @@ def enrich_detail_photos(cards, delay, limit):
                     card.get("sellerImageLarge") or ""):
                 card["sellerImageLarge"] = same[0]
         card["imagesChecked"] = True
+        if not card.get("seller"):
+            info = extract_item_seller(html, card.get("sellerId"),
+                                       card.get("id"))
+            if info[0]:
+                for other in cards:
+                    if other is card or (info[1] and str(
+                            other.get("sellerId") or "") == str(info[1])):
+                        merge_seller_fields(other, info)
+            else:
+                # Detaljsidan gav inget verifierbart namn: markera så
+                # samma säljare inte detaljhämtas om bara för namnet.
+                card["sellerChecked"] = True
+                if card.get("sellerId"):
+                    for other in cards:
+                        if str(other.get("sellerId") or "") == str(card["sellerId"]):
+                            other["sellerChecked"] = True
         done += 1
     return done
 
@@ -1011,6 +1323,17 @@ def build_cards(listings, cm, rate, db):
                       "variantNote": fetch.variant_note(title),
                       "shippingSek": None, "buyerProtectionSek": buyer_fee,
                       "priceChartingUrl": fetch.pricecharting_url(title, db)})
+    # Samma sellerId = samma säljare: ett namn från en annons/sida
+    # fyller namnlösa annonser från samma säljare i körningen.
+    names = {}
+    for c in cards:
+        if c.get("seller") and c.get("sellerId"):
+            names.setdefault(str(c["sellerId"]), c["seller"])
+    for c in cards:
+        if not c.get("seller") and c.get("sellerId"):
+            name = names.get(str(c["sellerId"]))
+            if name:
+                c["seller"] = name
     counts = {}
     for c in cards:
         key = c.get("sellerId") or (c.get("seller") or "").strip().lower()
@@ -1039,7 +1362,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "imagesChecked", "seller", "sellerId", "sellerUrl") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "imagesChecked", "seller", "sellerId", "sellerUrl", "sellerChecked") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")
@@ -1116,6 +1439,7 @@ def main():
     rate, rate_source = fetch.eur_sek()
     if not args.html:
         merge_previous_photos(listings, old)
+        merge_previous_sellers(listings, old)
     cards = build_cards(listings, cm, rate, fetch.load_setdb())
     detail_done = 0
     pause = None
@@ -1136,6 +1460,8 @@ def main():
             "eurSek": rate, "eurSekSource": rate_source, "cardmarketAvailable": bool(cm),
             "detailPhotosFetched": detail_done,
             "detailPhotosChecked": sum(1 for c in cards if c.get("imagesChecked")),
+            "sellerNames": sum(1 for c in cards if c.get("seller")),
+            "sellerIds": sum(1 for c in cards if c.get("sellerId")),
             "count": len(cards), "cards": cards}
     if pause:
         data.update({"pauseToken": token,

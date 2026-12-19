@@ -470,6 +470,117 @@ class VintedTest(unittest.TestCase):
             with self.assertRaises(v.PauseScrape):
                 v.enrich_detail_photos([card(9, "05_aaa")], 10, 5)
 
+    def test_seller_name_not_blocked_by_url_only_source(self):
+        # Regression (live: sellerUrl/sellerId 1200/1200, seller 0):
+        # grid/JSON-LD gav bara profil-URL+id utan namn, och flight-
+        # berikningen hoppades över eftersom sellerUrl redan fanns.
+        # Namnet ska fyllas fältvis ur samma katalog-HTML.
+        stream = json.dumps({"items": {"items": [
+            {"productItem": {"id": 789, "title": "Mew 151"},
+             "user": {"id": 777, "login": "mew_seller"}}]}})
+        flight = ('<script>self.__next_f.push([1,'
+                  + json.dumps("x" + stream) + '])</script>')
+        html = flight + """
+        <div data-testid="grid-item">
+          <a href="/member/777">Se profil</a>
+          <a href="/items/789-mew" title="Mew 151"></a>
+          <p data-testid="item--price-text">80 kr</p>
+        </div>"""
+        item = v.extract_listings(html)[0]
+        self.assertEqual(item["seller"], "mew_seller")
+        self.assertEqual(item["sellerId"], "777")
+        # Login i egen flight-chunk utanför items + JSON-LD-säljare
+        # med bara URL: namnregistret kopplar via exakt sellerId.
+        stream2 = ('{"id":790,"title":"Mew",'
+                   '"user":{"id":888,"login":"flat_seller"}}'
+                   '{"user":{"id":999,"login":"annan_saljare"}}')
+        flight2 = ('<script>self.__next_f.push([1,'
+                   + json.dumps(stream2) + '])</script>')
+        ld = {"@type": "Product", "name": "Mew 151",
+              "url": "/items/790-mew",
+              "offers": {"price": 80, "priceCurrency": "SEK",
+                         "seller": {"url": "/member/888"}}}
+        html2 = (flight2 + '<script type="application/ld+json">'
+                 + json.dumps(ld) + '</script>')
+        item2 = v.extract_listings(html2)[0]
+        self.assertEqual(item2["seller"], "flat_seller")  # inte 999:s
+        # Tvetydigt: två olika login för samma id -> inget namn.
+        stream3 = ('{"user":{"id":777,"login":"forsta"}}'
+                   '{"user":{"id":777,"login":"andra"}}')
+        flight3 = ('<script>self.__next_f.push([1,'
+                   + json.dumps(stream3) + '])</script>')
+        self.assertNotIn("777", v.seller_name_registry(flight3))
+        self.assertIsNone(v.dom_seller_name("Se profil"))
+        self.assertIsNone(v.dom_seller_name("Följ"))
+        self.assertEqual(v.dom_seller_name("@poke_robin 12 omdömen"),
+                         "poke_robin")
+        # build_cards: namn propagerar till samma sellerId.
+        cards = v.build_cards([
+            {"id": "1", "title": "Mew", "url": "https://www.vinted.se/items/1",
+             "price": 10.0, "currency": "SEK", "seller": "mew_seller",
+             "sellerId": "777", "sellerUrl": "https://www.vinted.se/member/777"},
+            {"id": "2", "title": "Eevee", "url": "https://www.vinted.se/items/2",
+             "price": 10.0, "currency": "SEK", "seller": None,
+             "sellerId": "777", "sellerUrl": "https://www.vinted.se/member/777"},
+            {"id": "3", "title": "Pikachu", "url": "https://www.vinted.se/items/3",
+             "price": 10.0, "currency": "SEK", "seller": None,
+             "sellerId": "888", "sellerUrl": "https://www.vinted.se/member/888"}],
+            None, 11, fetch.load_setdb())
+        self.assertEqual({c["id"]: c["seller"] for c in cards},
+                         {"1": "mew_seller", "2": "mew_seller", "3": None})
+
+    def test_detail_seller_name_same_fetch_and_cache(self):
+        # Detaljsidan hämtas redan för foton (tak 200, 10 s paus,
+        # robots/stopp): namnet läses ur samma HTML, bara för exakt
+        # sellerId / den egna annonsens JSON-LD — aldrig relaterades.
+        detail = ('<a href="/member/999-relaterad">relaterad</a>'
+                  '<a href="/member/777-mew_seller">mew_seller</a>')
+        self.assertEqual(v.extract_item_seller(detail, "777", "1"),
+                         ("mew_seller", "777",
+                          "https://www.vinted.se/member/777"))
+        self.assertEqual(v.extract_item_seller(detail, "888", "3"),
+                         (None, None, None))
+        ld = {"@type": "Product", "name": "Mew",
+              "url": "/items/1-mew",
+              "offers": {"price": 80, "priceCurrency": "SEK",
+                         "seller": {"name": "jsonld_seller"}}}
+        html_ld = ('<script type="application/ld+json">'
+                   + json.dumps(ld) + '</script>')
+        self.assertEqual(v.extract_item_seller(html_ld, "777", "1")[0],
+                         "jsonld_seller")
+        # Annan annons JSON-LD (relaterad) ger inget namn.
+        self.assertEqual(v.extract_item_seller(html_ld, "777", "2"),
+                         (None, None, None))
+        def card(i, uid):
+            return {"id": str(i), "url": f"https://www.vinted.se/items/{i}-mew",
+                    "seller": None, "sellerId": uid,
+                    "sellerUrl": f"https://www.vinted.se/member/{uid}",
+                    "sellerImage": None, "sellerImages": [],
+                    "imagesChecked": True}
+        cards = [card(1, "777"), card(2, "777"), card(3, "888")]
+        def fake_get(url):
+            if url.endswith("/robots.txt"):
+                return "User-agent: *\nDisallow: /private"
+            return detail if "/items/1-" in url else "<html>ingen saljare</html>"
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED": "1"}), \
+                patch.object(v, "catalog_text", side_effect=fake_get) as get, \
+                patch.object(v.time, "sleep") as sleep:
+            # Fotona redan kontrollerade: namnlösa ingår i samma tak.
+            # Kort 2 får namnet via samma sellerId och hämtas inte.
+            self.assertEqual(v.enrich_detail_photos(cards, 10, 10), 2)
+        self.assertEqual(get.call_count, 3)  # robots + 2 detaljsidor
+        self.assertTrue(all(c.args[0] == 10 for c in sleep.call_args_list))
+        self.assertEqual([c["seller"] for c in cards],
+                         ["mew_seller", "mew_seller", None])
+        self.assertTrue(cards[2]["sellerChecked"])
+        # Nästa körning: namn + sellerChecked bevaras utan anrop.
+        listings = [card(1, "777"), card(3, "888"), card(4, "555")]
+        old = {"cards": cards}
+        self.assertEqual(v.merge_previous_sellers(listings, old), 1)
+        self.assertEqual(listings[0]["seller"], "mew_seller")
+        self.assertTrue(listings[1]["sellerChecked"])
+        self.assertNotIn("sellerChecked", listings[2])
+
     def test_failure_retains_previous_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"data.json"

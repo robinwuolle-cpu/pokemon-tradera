@@ -459,6 +459,44 @@
     } catch {}
   }
 
+  // --- Svepmärkning (Robin 2026-12-19, punkt 9) -----------------------
+  // Svep höger på kortet = ⭐ intressant, vänster = 🚫 ointressant.
+  // Bara på kortytan (inte bildgalleriet, knappar, länkar, select),
+  // tydligt horisontellt svep så scroll aldrig triggar märkning.
+  let swipe = null;
+  document.addEventListener("touchstart", e => {
+    const card = e.target.closest?.("article.card[data-key]");
+    if (!card || e.touches.length !== 1 ||
+        e.target.closest(".imgwrap,button,a,select,input,textarea"))
+      { swipe = null; return; }
+    const t = e.touches[0];
+    swipe = {card, x: t.clientX, y: t.clientY};
+  }, {passive: true});
+  document.addEventListener("touchmove", e => {
+    if (!swipe || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - swipe.x,
+          dy = t.clientY - swipe.y;
+    if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      swipe.card.style.transform = `translateX(${Math.max(-90, Math.min(90, dx))}px)`;
+      swipe.card.classList.toggle("swipe-right", dx > 0);
+      swipe.card.classList.toggle("swipe-left", dx < 0);
+      swipe.dx = dx;
+    }
+  }, {passive: true});
+  const endSwipe = () => {
+    if (!swipe) return;
+    const {card, dx} = swipe; swipe = null;
+    card.style.transform = "";
+    card.classList.remove("swipe-right", "swipe-left");
+    if (dx != null && Math.abs(dx) >= 70) {
+      const btn = card.querySelector(
+        `[data-mark="${dx > 0 ? "interested" : "uninterested"}"]`);
+      if (btn && !btn.classList.contains("active")) btn.click();
+    }
+  };
+  document.addEventListener("touchend", endSwipe, {passive: true});
+  document.addEventListener("touchcancel", endSwipe, {passive: true});
+
   // --- 1: prislarm-tillstånd -----------------------------------------
   const alarmBtn = document.getElementById("alarmBtn");
   if (alarmBtn) {
