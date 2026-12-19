@@ -387,6 +387,37 @@ check("sold archive flags final under last bid",
       wrong[0].get("finalVerified") is None
       and "under sista" in (wrong[0].get("finalFlag") or ""), wrong)
 
+# 18d. Berikning av äldre minimala sålda-poster från Tradera-detalj.
+class _HttpErr(Exception):
+    def __init__(self, code): self.code = code
+def fake_item(rec):
+    if rec["id"] == 31:
+        raise _HttpErr(404)
+    return {"id": rec["id"], "shortDescription": "Pikachu 6/12",
+            "thumbnailLink": "https://img.tradera.net/thumbs/1/p.jpg",
+            "imageLinks": ["https://img.tradera.net/images/1/p.jpg"],
+            "seller": {"id": 7, "alias": "saljare"},
+            "shippingOptions": [{"cost": 49, "shippingProviderId": 1}],
+            "endDate": rec["endDate"]}
+minimal = [
+    {"id": 30, "url": "https://www.tradera.com/item/30",
+     "endDate": now.isoformat(), "finalPriceOnly": True,
+     "finalPriceSek": 89, "finalBidCount": 1},
+    {"id": 31, "url": "https://www.tradera.com/item/31",
+     "endDate": now.isoformat(), "finalPriceOnly": True,
+     "finalPriceSek": 50, "finalBidCount": 2}]
+done, failed = fetch.enrich_sold_records(minimal, "id", "key",
+                                         fetch_item=fake_item)
+check("sold enrich fills title/image/seller", done == 1 and failed == 1
+      and minimal[0]["title"] == "Pikachu 6/12"
+      and minimal[0]["thumbnail"].endswith("/images/1/p.jpg")
+      and minimal[0]["seller"] == "saljare"
+      and minimal[0]["finalPriceSek"] == 89
+      and not minimal[0].get("finalPriceOnly"), minimal)
+cleaned = fetch.merge_sold_archive(minimal, [], {}, now)
+check("sold enrich failed minimal pruned",
+      [r["id"] for r in cleaned] == [30], cleaned)
+
 # 19. Manuellt matchningsindex: setdb-kort -> Cardmarket-produkt/pris.
 idx = fetch.build_manual_index(fake_cm(), DB)
 check("manual index charizard", "base1|4" in idx["cards"]

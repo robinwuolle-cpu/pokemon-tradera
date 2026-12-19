@@ -988,7 +988,7 @@ function updateMarkCounts(){
   }
   $("nInterested").textContent = ni;
   $("nUninterested").textContent = nu;
-  $("nEnded").textContent = soldIndex ? soldIndex.total : ne;
+  $("nEnded").textContent = soldIndex ? (soldIndex.visible ?? soldIndex.total) : ne;
   $("nMismatched").textContent = nm;
   $("nFavorites").textContent = favorites.length;
 }
@@ -1402,7 +1402,8 @@ function render(keepKey){
     if (soldIndex) {
       const older = (soldIndex.months || []).some(m => !soldLoadedMonths.has(m.month));
       panels += `<div class="panel"><strong>🏁 Sålda-arkiv</strong>` +
-        `<div class="small">${soldIndex.total} sålda med bud sparade · ` +
+        `<div class="small">${soldIndex.visible ?? soldIndex.total} sålda med bud visas · ` +
+        (soldIndex.minimal ? `${soldIndex.minimal} äldre utan titel/bild berikas från Tradera och visas när de är klara · ` : "") +
         `${soldIndex.withFinalPrice} med faktiskt slutpris` +
         (soldIndex.pending ? ` · ${soldIndex.pending} väntar på slutpris` : "") +
         ` · visar ${soldArchive.length} laddade (senaste månaden först). ` +

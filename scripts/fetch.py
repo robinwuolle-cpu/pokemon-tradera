@@ -1898,7 +1898,8 @@ _SOLD_FIELDS = ("id", "title", "url", "thumbnail", "seller", "sellerId",
                 "pickupOnly", "buyItNowSek", "currentPriceSek", "bidCount",
                 "normalPriceSek", "maxBidSek", "maxBidExclShipping",
                 "diffPct", "suspect", "finalPriceSek", "finalBidCount",
-                "finalPriceOnly", "finalVerified", "finalFlag")
+                "finalPriceOnly", "finalVerified", "finalFlag", "sellerImages",
+                "enrichChecked", "enrichFailed")
 _SOLD_CM_FIELDS = ("name", "setName", "setId", "cardNumber", "idProduct",
                    "confidence", "method", "trendEur", "avg30Eur",
                    "candidates", "productMatch", "finish")
@@ -2001,6 +2002,8 @@ def merge_sold_archive(prev_records, ended_cards, final_prices, now=None):
     for rec in by_id.values():
         if not (rec.get("finalBidCount") or rec.get("bidCount")):
             continue  # bara sålda med bud — rensa även gamla poster
+        if rec.get("finalPriceOnly") and rec.get("enrichFailed"):
+            continue  # gick ej att berika (annonsen borta) — rensa minimal
         if rec.get("finalPriceSek") is None:
             end = parse_dt(rec.get("endDate"))
             if end is not None and end < cutoff:
@@ -2008,6 +2011,98 @@ def merge_sold_archive(prev_records, ended_cards, final_prices, now=None):
         out.append(_drop_empty(rec))
     out.sort(key=lambda r: r.get("endDate") or "", reverse=True)
     return out
+
+
+def enrich_sold_records(records, app_id, app_key, cm=None, rate=11.0,
+                        db=None, cap=None, fetch_item=None):
+    """Berika äldre minimala sålda-poster (bara slutpris, ingen
+    titel/bild — Robin 2026-12-19) från Traderas detalj-API:
+    GET /v4/items/{id} ger titel/bilder/säljare/frakt även för
+    avslutade annonser. Nyast först, tak per körning
+    (SOLD_ENRICH_MAX_PER_RUN, std 800) så 3 348 minimala fylls på
+    några körningar inom API-gränsen 10 000/dygn. Annons borta
+    (404/410) markeras enrichFailed och rensas i merge; 429 avbryter
+    direkt; andra fel provas nästa körning. Slutpriset rörs aldrig."""
+    if cap is None:
+        try:
+            cap = int(os.environ.get("SOLD_ENRICH_MAX_PER_RUN") or 800)
+        except ValueError:
+            cap = 800
+    todo = [r for r in records
+            if (r.get("finalPriceOnly") or not r.get("title"))
+            and not r.get("enrichChecked")]
+    todo.sort(key=lambda r: r.get("endDate") or "", reverse=True)
+    todo = todo[:max(cap, 0)]
+    if not todo:
+        return 0, 0
+    headers = {"X-App-Id": str(app_id).strip(),
+               "X-App-Key": str(app_key).strip(),
+               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "Accept": "application/json"}
+    def default_fetch(rec):
+        req = urllib.request.Request(f"{TRADERA}/items/{rec['id']}",
+                                     headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    fetch_item = fetch_item or default_fetch
+    done = failed = 0
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
+    try:
+        futs = {pool.submit(fetch_item, r): r for r in todo}
+        for fut in concurrent.futures.as_completed(futs):
+            rec = futs[fut]
+            try:
+                obj = fut.result()
+            except Exception as e:
+                code = getattr(e, "code", None)
+                if code in (404, 410):
+                    rec["enrichChecked"] = True
+                    rec["enrichFailed"] = True
+                    failed += 1
+                elif code == 429:
+                    print("Tradera 429: avbryter sålda-berikningen, "
+                          "resten nästa körning.", file=sys.stderr)
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
+                continue
+            if not isinstance(obj, dict):
+                continue
+            item = dict(obj)
+            item.setdefault("id", rec.get("id"))
+            if not (item.get("shortDescription") or item.get("title")):
+                item["title"] = item.get("description") or ""
+            if item.get("maxBid") is None:
+                item["maxBid"] = rec.get("finalPriceSek")
+            if item.get("bidCount") is None:
+                item["bidCount"] = rec.get("finalBidCount")
+            if not item.get("endDate"):
+                item["endDate"] = rec.get("endDate")
+            cards = build([item], cm, rate, db)
+            if not cards or not cards[0].get("title"):
+                rec["enrichChecked"] = True
+                rec["enrichFailed"] = True
+                failed += 1
+                continue
+            card = cards[0]
+            keep = {k: rec.get(k) for k in
+                    ("finalPriceSek", "finalBidCount", "endDate", "url")}
+            rec.update(sold_record(card))
+            for k, v in keep.items():
+                if v is not None:
+                    rec[k] = v
+            if rec.get("sellerImages"):
+                # Skarpaste säljarbilden, aldrig suddig thumbnail.
+                rec["thumbnail"] = rec["sellerImages"][0]
+            rec.pop("finalPriceOnly", None)
+            rec["enrichChecked"] = True
+            rec.pop("enrichFailed", None)
+            verified, flag = verify_final_price(rec)
+            rec["finalVerified"] = verified or None
+            rec["finalFlag"] = flag
+            done += 1
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return done, failed
 
 
 def previous_sold_records(root=ROOT):
@@ -2055,8 +2150,11 @@ def write_sold_archive(records, now=None, root=ROOT):
         if path.name[5:-5] not in months:
             path.unlink()
     total_final = sum(m["withFinalPrice"] for m in index_months)
+    minimal = sum(1 for r in records
+                  if r.get("finalPriceOnly") or not r.get("title"))
     index = {"generatedAt": now.isoformat(timespec="seconds"),
-             "total": len(records), "withFinalPrice": total_final,
+             "total": len(records), "visible": len(records) - minimal,
+             "minimal": minimal, "withFinalPrice": total_final,
              "pending": len(records) - total_final, "months": index_months}
     (data_dir / "sold.json").write_text(
         json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -2276,6 +2374,13 @@ def main():
                  if (parse_dt(c.get("endDate")) or now) <= now]
         records = merge_sold_archive(previous_sold_records(), ended,
                                      final_prices, now)
+        if app_id and app_key and os.environ.get("SKIP_SOLD_ENRICH") != "1":
+            done, failed = enrich_sold_records(records, app_id, app_key,
+                                               cm, rate, db)
+            if done or failed:
+                records = merge_sold_archive(records, [], {}, now)
+                print(f"Sålda-berikning: {done} äldre poster fick "
+                      f"titel/bild, {failed} gick ej att berika.")
         index = write_sold_archive(records, now)
         print(f"Sålda-arkiv: {index['total']} poster, "
               f"{index['withFinalPrice']} med slutpris, "

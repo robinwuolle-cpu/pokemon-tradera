@@ -31,6 +31,9 @@
     for (const r of d.cards || []) {
       if (!r || r.id == null) continue;
       if (!((r.finalBidCount || r.bidCount) > 0)) continue; // bara med bud
+      // Äldre minimala (bara slutpris, ingen titel/bild) döljs tills
+      // berikningen från Tradera gett dem titel/bild (Robin 2026-12-19).
+      if (r.finalPriceOnly || !r.title) continue;
       byId.set(String(r.id), {...r, source:"tradera",
         title: r.title || `Såld annons ${r.id}`,
         kind: r.kind || "uncertain"});
