@@ -778,15 +778,14 @@ function upgradeActions(c){ const cm=c.cardmarket, own=isOwned(c);
   return `<div class="marks upgrade-actions">`+
     `<button type="button" data-owned-key="${esc(ownedKey(c))}" data-owned-name="${esc(cm?.name||c.title)}" data-owned-set="${esc(cm?.setName||"")}" data-owned-label="${esc(cm?.cardNumber||"")}" data-owned-product="${cm?.idProduct||""}" class="${own?"active":""}" aria-pressed="${own}">${own?"📚 Äger ✓":"📚 Äger"}</button></div>`; }
 // Pilar höger/vänster direkt vid annonsbilden (Robin 2026-12-19):
-// bläddra alla säljarbilder + kortbilden sist utan popup. Räknare visar
-// var man är; tryck på bilden öppnar popupen (zoom) på samma bild.
+// bläddra bara säljarbilderna, ingen kortbild (Robin 2026-12-19:
+// "Ta bort kortbild"). Räknare visar var man är; tryck på bilden
+// öppnar popupen (zoom) på samma bild.
 function gallerySlides(c, img){
-  // Faktisk annonsbild först, kortbilden sist (Robin 2026-12-19).
   const photos=sellerPhotos(c).filter(u=>u!==c.cardImage);
-  const slides=[...photos.map((u,i)=>({src:u,seller:true,
-         label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"})),
-    ...(c.cardImage?[{src:c.cardImage,label:"Kortbild",seller:false}]:[])];
-  return slides.length?slides:(img?[{src:img,label:"Bild",seller:true}]:[]);
+  const slides=photos.map((u,i)=>({src:u,seller:true,
+         label:photos.length>1?`Säljarens foto ${i+1} av ${photos.length}`:"Säljarens foto"}));
+  return slides.length?slides:(img&&img!==c.cardImage?[{src:img,label:"Säljarens foto",seller:true}]:[]);
 }
 function galleryAttrs(c, img){
   const slides=gallerySlides(c,img);
@@ -942,34 +941,12 @@ function timeLeft(end){
   return `${s} s kvar`;
 }
 function esc(s){const d=document.createElement("div");d.textContent=s??"";return d.innerHTML.replace(/"/g,"&quot;")}
-// Kortbild först (TCGdex), sedan samma kort hos pokemontcg.io om TCGdex
-// bildserver ligger nere (503 vid kontroll 2026-12-16), sist Tradera-
-// thumbnail. Säljarens foto finns alltid via Tradera-länken.
-function altCardImage(src){
-  const m = /^https:\/\/assets\.tcgdex\.net\/en\/[^/]+\/([^/]+)\/([^/]+)\/high\.webp$/.exec(src || "");
-  if (!m) return null;
-  let set = decodeURIComponent(m[1]), num = decodeURIComponent(m[2]);
-  // Set där TCGdex-id inte motsvarar pokemontcg.io-id: gissa inte,
-  // då är Traderas thumbnail ärligare än ett möjligt felkort.
-  if (/^(20|30|tk-|jumbo|fut|mee$|mfb$|sp$|wp$|xya$|cel25cc$|rc$|sv10\.5)/.test(set)) return null;
-  const special = {"swsh10.5":"pgo", "swsh4.5sv":"swsh45sv"};
-  set = special[set] || set.replace(/\.5/g, "pt5").replace(/^(sv|me)0(\d)/, "$1$2");
-  if (/^\d+$/.test(num)) num = String(parseInt(num, 10));
-  return `https://images.pokemontcg.io/${set}/${num}_hires.png`;
-}
+// Bara säljarbilder visas (ingen kortbild, Robin 2026-12-19).
+// Faller den stora säljarbilden: Traderas thumbnail som reserv,
+// annars platshållare — aldrig en kortbild.
 function imgFallback(img){
-  // Vintage-standardbild (CardCorpus AVIF) -> TCGdex-reserv. Aldrig
-  // pokemontcg.io för dessa set: deras skanningar är 1st edition.
-  if (img.dataset.fallback && !img.dataset.triedFallback) {
-    img.dataset.triedFallback = "1"; img.src = img.dataset.fallback; return;
-  }
-  if (!img.dataset.triedAlt && !img.dataset.standard) {
-    img.dataset.triedAlt = "1";
-    const alt = altCardImage(img.dataset.card || img.src);
-    if (alt) { img.src = alt; return; }
-  }
   const thumb = img.dataset.thumb;
-  if (thumb && !img.dataset.triedThumb) {
+  if (thumb && img.src !== thumb && !img.dataset.triedThumb) {
     img.dataset.triedThumb = "1"; img.src = thumb;
     img.classList.remove("cardimg"); img.classList.add("thumb"); return;
   }
@@ -1479,7 +1456,7 @@ function render(keepKey){
         ? `<div class="small seller">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`
         : "";
     const slides0 = gallerySlides(c, c.thumbnail || c.sellerImage);
-    const img = slides0[0]?.src || c.cardImage || c.thumbnail || c.sellerImage;
+    const img = slides0[0]?.src || null;
     const sellerFirst = !!slides0[0]?.seller;
     const mark = markOf(c);
     // I Intresserade-listan blinkar kort med ≤5 min kvar (ram + badge).
@@ -1508,11 +1485,9 @@ function render(keepKey){
       ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
     const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}>
-      <div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-card="${esc(c.cardImage||"")}" data-fallback="${esc(sellerFirst&&c.cardImage?c.cardImage:(c.cardImageFallback||""))}" data-standard="${c.cardImageStandard?"1":""}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
-      ${sellerFirst?`<div class="small imgcredit">Säljarens foto först${c.cardImage?(c.cardImageStandard?" · kortbild sist (standardtryck unlimited)":" · kortbild sist"):""} · <a href="${esc(listingUrl(c))}">öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]} ↗</a></div>`
-        : c.cardImage?`<div class="small imgcredit">${c.cardImageStandard?"Kortbild: standardtryck (unlimited)":"Kortbild"} · <a href="${esc(listingUrl(c))}">säljarens foto på ${SOURCE_LABEL[c.source || "tradera"]} ↗</a></div>`
-        : isVinted(c) && c.sellerImage ? `<div class="small imgcredit">Säljarens foto på Vinted · <a href="${esc(listingUrl(c))}">öppna annonsen ↗</a></div>` : ""}
-      ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong> — bilden visar standardtrycket</div>`:""}
+      <div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(c.thumbnail||"")}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
+      ${sellerFirst?`<div class="small imgcredit">Säljarens foto · <a href="${esc(listingUrl(c))}">öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]} ↗</a></div>`:""}
+      ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
         <div>${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge ${c.kind}">${KIND[c.kind]||c.kind}${c.grade?" · "+esc(c.grade):""}</span>
         ${isVinted(c) ? `<span class="badge">Fast pris</span>`

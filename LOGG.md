@@ -447,3 +447,7 @@
 - Fix: Tradera-taket 180 → 1 200 detalj-anrop/körning i visningsordning (exakt matchade, störst underpris först) med cache som förut, så gallerierna fylls på några körningar. API-gränsen 10 000/dygn/metod skyddas av direkt avbrott vid 429 (köade anrop avbryts, resten nästa körning) i stället för att hamra vidare. Vinted `detail_photo_limit` 120 → 200 (max), samma 10 s paus/robots/stopp-regler; configändringen triggar full hämtning.
 - Ärligt: annonser vars detaljhämtning ännu inte nåtts visar fortfarande bara huvudfoto + kortbild tills deras tur kommer vid en senare körning — täckningen växer nu ~7× snabbare på Tradera.
 - Testat: regressionstest 429-avbrott (50 kort, ≤10 anrop), hela testsuiten grön.
+
+## 2026-12-19 – Muse: kortbilden borttagen ur bläddringen
+- Robin 11:42: "Ta bort kortbild" — bildbläddringen (pilar vid annonsbilden + popup med zoom) visar nu bara säljarbilder på Tradera+Vinted+Mix. Kortbilden (TCGdex/standardtryck) är helt borttagen ur galleriet, bildtexten och fel-fallbacken; saknas säljarfoto visas platshållare i stället för kortbild. Kortsökens kortbild är kvar (söken visar vad kortet är värt).
+- Cache-bust ?v=20261219nocard, service worker-cache v71.

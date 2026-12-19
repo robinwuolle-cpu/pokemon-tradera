@@ -58,39 +58,35 @@
       /\/images\/|large-fit|\/f(800|1024|1600)\//.test(src) ? 3
       : /preview|thumbs|multithumb|minithumb|250-square|310x430/.test(src) ? 0 : 1;
     const byPhoto = new Map();
-    for (const sl of slides.filter(x => x && x.src)) {
+    // Bara säljarbilder i bläddringen/popupen, ingen kortbild
+    // (Robin 2026-12-19) — filtrera även bort gamla slides.
+    for (const sl of slides.filter(x => x && x.src && x.seller)) {
       const big = {...sl, src: largePhoto(sl.src)}, k = photoKey(big.src);
       if (!byPhoto.has(k) ||
           sizeScore(big.src) > sizeScore(byPhoto.get(k).src))
         byPhoto.set(k, big);
     }
     return [...byPhoto.values()].map(sl => ({
-      src: sl.src, seller: !!sl.seller,
-      label: sl.label || (sl.seller ? "Säljarens foto" : "Kortbild"),
-      hint: sl.seller ? "Kolla skick, kanter och yta"
-                      : "Så ska kortet se ut"}));
+      src: sl.src, seller: true,
+      label: sl.label || "Säljarens foto",
+      hint: "Kolla skick, kanter och yta"}));
   }
   function openGallery(cmp) {
     closeGallery();
     const slides = gallerySlidesOf(cmp);
     if (!slides.length) return;
-    const photos = slides.filter(sl => sl.seller);
-    const hasCard = slides.some(sl => !sl.seller);
+    const photos = slides;
     let index = Math.min(slides.length - 1,
       Math.max(0, Number(cmp.dataset.galleryIndex) || 0));
     const overlay = document.createElement("div");
     overlay.className = "photo-gallery";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
-    overlay.setAttribute("aria-label", "Jämför skickfoto");
-    const tabsHtml =
-      (photos.length
-        ? `<button type="button" role="tab" data-gallery-tab="seller">` +
-          `Säljarens foto${photos.length > 1 ? ` (${photos.length})` : ""}</button>`
-        : "") +
-      (hasCard
-        ? `<button type="button" role="tab" data-gallery-tab="card">Kortbild</button>`
-        : "");
+    overlay.setAttribute("aria-label", "Säljarens bilder");
+    const tabsHtml = photos.length
+      ? `<button type="button" role="tab" data-gallery-tab="seller">` +
+        `Säljarens foto${photos.length > 1 ? ` (${photos.length})` : ""}</button>`
+      : "";
     overlay.innerHTML =
       `<div class="photo-gallery-box">
         <div class="photo-gallery-top">
@@ -182,17 +178,14 @@
       count.textContent = `${index + 1} / ${slides.length} · ` +
         `svep eller använd pilarna · nyp/dubbeltryck för zoom`;
       tabs.forEach(t => {
-        const active = t.dataset.galleryTab === "card"
-          ? !slides[index].seller : !!slides[index].seller;
-        t.classList.toggle("active", active);
-        t.setAttribute("aria-selected", String(active));
+        t.classList.toggle("active", true);
+        t.setAttribute("aria-selected", "true");
       });
       dots.forEach((d, j) => d.classList.toggle("active", j === index));
     };
     overlay.querySelector(".prev").addEventListener("click", () => show(index - 1));
     overlay.querySelector(".next").addEventListener("click", () => show(index + 1));
-    tabs.forEach(t => t.addEventListener("click", () =>
-      show(t.dataset.galleryTab === "card" ? slides.findIndex(sl => !sl.seller) : slides.findIndex(sl => sl.seller))));
+    tabs.forEach(t => t.addEventListener("click", () => show(0)));
     overlay.querySelector(".photo-gallery-close")
       .addEventListener("click", closeGallery);
     overlay.addEventListener("click", e => {
@@ -273,7 +266,7 @@
       gallery.overlay.querySelector(".next").click();
   });
   // Pilar direkt vid annonsbilden (Robin 2026-12-19): bläddra
-  // kortbild + säljarbilder på plats, bara stora bilder och
+  // bara säljarbilderna på plats, bara stora bilder och
   // bilden byts först när nästa är helt laddad (aldrig suddig
   // thumbnail/halvladdad). Tryck på bilden öppnar popupen med
   // zoom på samma bild. Jämför skickfoto-knappen är borttagen.
@@ -289,7 +282,7 @@
       const next = ((index % slides.length) + slides.length) % slides.length;
       const slide = slides[next];
       let img = wrap.querySelector("img");
-      if (!img) { // kortbilden föll bort (fallback) — återskapa
+      if (!img) { // bilden föll bort (fallback) — återskapa
         img = document.createElement("img");
         img.className = "cardimg"; img.alt = slide.label;
         const noimg = wrap.querySelector(".noimg");
