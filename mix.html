@@ -40,10 +40,57 @@ html.auth-pending body{overflow:hidden}
 #authGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#14161c;color:#eef0f6;padding:20px;font:16px/1.45 system-ui,sans-serif}
 #authGate[hidden]{display:none}
 html:not(.auth-pending) #authGate{display:none}
+
+/* Laddskärm: snurrande pokeboll tills datan renderats (Robin
+   2026-12-19). Kritisk CSS inline så bollen syns redan vid första
+   målningen, innan style.css/JS hunnit laddas. Döljs av
+   poke-data-ready-eventet från app.js/vinted.js när första
+   datan renderats (eller felmeddelande visats); säkerhetsnät
+   nedan döljer den ändå efter 12 s så sidan aldrig låses.
+   Vid auth-pending (ej inloggad) döljs den av login-regeln
+   ovan — login-sidan visas i stället. */
+#loadingScreen{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#14161c;color:#eef0f6;font:16px/1.45 system-ui,sans-serif;transition:opacity .3s ease}
+#loadingScreen.done{opacity:0;pointer-events:none}
+.loading-inner{text-align:center;padding:20px}
+.loading-ball{width:96px;height:96px;margin:0 auto 18px;border-radius:50%;border:4px solid #0b0c10;background:linear-gradient(#e3350d 0 46%,#14161c 46% 54%,#fff 54% 100%);position:relative;box-shadow:0 10px 34px rgba(227,53,13,.35);animation:loading-spin 1.1s linear infinite}
+.loading-ball::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:5px solid #14161c}
+@keyframes loading-spin{to{transform:rotate(360deg)}}
+.loading-text{font-weight:700;letter-spacing:.02em}
+.loading-sub{color:#9aa3b8;font-size:14px;margin-top:4px}
+@media (prefers-reduced-motion:reduce){.loading-ball{animation:loading-pulse 1.6s ease-in-out infinite}@keyframes loading-pulse{50%{transform:scale(1.07)}}}
 </style>
 <link rel="stylesheet" href="assets/style.css?v=20261219designstadning">
 </head>
 <body data-source="mix">
+<div id="loadingScreen" role="status" aria-label="Laddar PokéTradera">
+  <div class="loading-inner">
+    <div class="loading-ball" aria-hidden="true"></div>
+    <div class="loading-text">Laddar PokéTradera…</div>
+    <div class="loading-sub">Hämtar annonser och priser</div>
+  </div>
+</div>
+<script>
+/* Dölj laddskärmen när första datan renderats (poke-data-ready
+   från app.js/vinted.js), men visa den minst 600 ms så bollen
+   hinner snurra i stället för att blinka till. Säkerhetsnät:
+   dölj ändå efter 12 s om något gått fel, så sidan aldrig låses
+   bakom laddskärmen. */
+(function () {
+  var start = Date.now(), done = false;
+  function hide() {
+    if (done) return; done = true;
+    var wait = Math.max(0, 600 - (Date.now() - start));
+    setTimeout(function () {
+      var el = document.getElementById("loadingScreen");
+      if (!el) return;
+      el.classList.add("done");
+      setTimeout(function () { el.remove(); }, 350);
+    }, wait);
+  }
+  window.addEventListener("poke-data-ready", hide);
+  setTimeout(hide, 12000);
+})();
+</script>
 <div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéTradera">
   <div class="auth-card">
     <div class="auth-ball" aria-hidden="true"></div>
@@ -117,13 +164,13 @@ html:not(.auth-pending) #authGate{display:none}
 <script src="assets/sold.js?v=20261219soldsnittvarde"></script>
 <script src="assets/pokemon-search.js?v=20261219japanskpromo"></script>
 <script src="assets/card-scan.js?v=20261219japanskpromo"></script>
-<script src="assets/app.js?v=20261219realtid2"></script>
+<script src="assets/app.js?v=20261219laddskarm"></script>
 <script src="assets/upgrades10.js?v=20261219soldsnittvarde"></script>
 <script src="assets/scroll-arrows.js?v=20261218scrollarrow"></script>
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261219realtid2").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261219laddskarm").catch(() => {});
 </script>
 <script src="assets/menu-panel.js?v=20261218searchnav"></script>
 <script src="assets/stale-refresh.js?v=20261219rolling"></script>

@@ -772,10 +772,11 @@
     if(d.status==="partial"&&d.generatedAt&&Date.now()-new Date(d.generatedAt).getTime()>2*60*60*1000)
       $("status").textContent+=" Annonserna är äldre än två timmar.";
     render();
+    window.dispatchEvent(new Event("poke-data-ready"));
   }).catch(()=>{
     // Misslyckad uppdatering behåller listan/scrollen, varnar diskret.
-    if(cards.length){$("status").textContent="⚠️ Kunde inte hämta ny Vinted-data — visar tidigare hämtade annonser.";return;}
-    $("status").textContent="Vinted-data kunde inte laddas. Försök ladda om sidan eller öppna Vinted direkt.";render();});
+    if(cards.length){$("status").textContent="⚠️ Kunde inte hämta ny Vinted-data — visar tidigare hämtade annonser.";window.dispatchEvent(new Event("poke-data-ready"));return;}
+    $("status").textContent="Vinted-data kunde inte laddas. Försök ladda om sidan eller öppna Vinted direkt.";render();window.dispatchEvent(new Event("poke-data-ready"));});
   }
   loadVinted();
   // Färsk data var 5:e minut medan sidan är öppen (som Tradera):

@@ -1907,9 +1907,11 @@ async function loadData(){
     // Misslyckad 5-minutersuppdatering får inte radera listan/scrollen.
     if (cards.length) {
       $("status").textContent = "⚠️ Kunde inte hämta ny data — visar tidigare hämtade annonser.";
+      window.dispatchEvent(new Event("poke-data-ready"));
       return;
     }
     $("grid").innerHTML = `<div class="empty">Kunde inte ladda data — ladda om sidan.</div>`;
+    window.dispatchEvent(new Event("poke-data-ready"));
     return;
   }
   // PC-priser + sålda-arkivet laddas före render så snittvärdet
@@ -1997,6 +1999,8 @@ async function loadData(){
   }
   fillSellers();
   render();
+  // Första datan renderad: dölj laddskärmen (pokebollen).
+  window.dispatchEvent(new Event("poke-data-ready"));
   loadSoldIndex();
   if (view === "ended") ensureSoldArchive();
   if (tickerStarted) return;
