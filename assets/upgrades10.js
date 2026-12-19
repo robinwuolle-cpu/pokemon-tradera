@@ -291,7 +291,7 @@
       const count = wrap.querySelector("[data-gallery-count]");
       wrap.dataset.galleryIndex = String(next);
       if (count) count.textContent =
-        `${next + 1}/${slides.length}`;
+        `${next + 1}/${slides.length} · ${slide.label}`;
       if (img) {
         const probe = new Image();
         probe.onload = () => (probe.decode ? probe.decode()

@@ -358,7 +358,7 @@
     return slides.length?` data-gallery-slides="${esc(encodeURIComponent(JSON.stringify(slides)))}" data-gallery-index="0"`:""; };
   const galleryArrows=(c,img)=>{
     const slides=gallerySlides(c,img);
-    return slides.length<2?"":`<button type="button" class="gallery-arrow prev" data-gallery-prev aria-label="Föregående bild">‹</button><button type="button" class="gallery-arrow next" data-gallery-next aria-label="Nästa bild">›</button><span class="gallery-count" data-gallery-count>1/${slides.length}</span>`; };
+    return slides.length<2?"":`<button type="button" class="gallery-arrow prev" data-gallery-prev aria-label="Föregående bild">‹</button><button type="button" class="gallery-arrow next" data-gallery-next aria-label="Nästa bild">›</button><span class="gallery-count" data-gallery-count>1/${slides.length} · ${esc(slides[0].label)}</span>`; };
   const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
     c.seller?"name:"+c.seller.trim().toLowerCase():"";
   function fillSellers(){
@@ -666,7 +666,7 @@
         slides0=gallerySlides(c,sellerImg), img=slides0[0]?.src||null,
         sellerFirst=!!slides0[0]?.seller;
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
-        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}${markStar}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
+        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div class="badge-row-primary"><span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge time-badge">Fast pris</span>${markStar}</div>
