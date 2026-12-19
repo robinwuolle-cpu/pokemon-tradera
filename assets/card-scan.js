@@ -194,8 +194,92 @@
       return {...parsed, name: null, query: [parsed.number || parsed.promo, parsed.variant].filter(Boolean).join(" ")};
     return parsed;
   }
+
+  // Detektera kortets position i fotot (Robin 2026-12-19: animationen
+  // ska träffa rätt på bilden). Bakgrundsfärgen tas från hörnen,
+  // pixlar som avviker från den (eller är starkt mättade) är "kort",
+  // och rad-/kolumnprojektioner med gap-överbryggning ger rektangeln.
+  // Iterativt: projektionerna räknas om inom hittad rektangel.
+  // Returnerar {x,y,w,h} i andelar av bilden, eller null om osäkert.
+  function detectCardRect(data, w, h) {
+    if (!data || w < 20 || h < 20) return null;
+    const px = (x, y) => { const i = (y * w + x) * 4;
+      return [data[i] / 255, data[i+1] / 255, data[i+2] / 255]; };
+    const patch = Math.max(4, Math.floor(w / 12));
+    const corners = [];
+    for (const [cx, cy] of [[0,0],[w-patch,0],[0,h-patch],[w-patch,h-patch]])
+      for (let y = cy; y < cy + patch; y += 2)
+        for (let x = cx; x < cx + patch; x += 2) corners.push(px(x, y));
+    const bg = [0,1,2].map(c => corners.map(v => v[c]).sort((a,b) => a-b)[corners.length >> 1]);
+    let m = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const [r, g, b] = px(x, y);
+      const dist = Math.hypot(r-bg[0], g-bg[1], b-bg[2]) / Math.sqrt(3);
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      const sat = mx > 0 ? (mx - mn) / mx : 0;
+      m[y*w+x] = (dist > .16 || (sat > .35 && dist > .08)) ? 1 : 0;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const q = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = Math.min(w-1, Math.max(0, x+dx)), yy = Math.min(h-1, Math.max(0, y+dy));
+          sum += m[yy*w+xx];
+        }
+        q[y*w+x] = sum / 9;
+      }
+      m = q;
+    }
+    const span = score => {
+      let peak = 0, at = 0;
+      score.forEach((v, i) => { if (v > peak) { peak = v; at = i; } });
+      const thr = Math.max(.14, peak * .30), gap = Math.max(2, Math.round(score.length * .035));
+      let lo = at, g = 0;
+      while (lo > 0) { if (score[lo-1] > thr) { lo--; g = 0; }
+        else if (g < gap) { lo--; g++; } else break; }
+      lo += g;
+      let hi = at; g = 0;
+      while (hi < score.length - 1) { if (score[hi+1] > thr) { hi++; g = 0; }
+        else if (g < gap) { hi++; g++; } else break; }
+      hi -= g;
+      return [lo, hi, peak];
+    };
+    const colScore = (y0, y1) => { const s = new Float32Array(w);
+      for (let x = 0; x < w; x++) { let t = 0;
+        for (let y = y0; y <= y1; y++) t += m[y*w+x];
+        s[x] = t / (y1 - y0 + 1); } return s; };
+    const rowScore = (x0, x1) => { const s = new Float32Array(h);
+      for (let y = 0; y < h; y++) { let t = 0;
+        for (let x = x0; x <= x1; x++) t += m[y*w+x];
+        s[y] = t / (x1 - x0 + 1); } return s; };
+    let [x0, x1, cp] = span(colScore(0, h - 1));
+    let [y0, y1, rp] = span(rowScore(0, w - 1));
+    for (let i = 0; i < 4; i++) {
+      [x0, x1, cp] = span(colScore(y0, y1));
+      [y0, y1, rp] = span(rowScore(x0, x1));
+    }
+    // Kort är 63x88 mm: rätta dimensionen som sannolikt missats
+    // (silvriga namnbandsraden försvinner mot ljus bakgrund).
+    let cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+    if (cw / ch > .78) {
+      let need = Math.round(cw / .716) - ch;
+      const up = Math.min(need, y0); y0 -= up; need -= up;
+      y1 = Math.min(h - 1, y1 + need);
+    } else if (cw / ch < .65) {
+      let need = Math.round(ch * .716) - cw;
+      const left = Math.min(need >> 1, x0); x0 -= left; need -= left;
+      x1 = Math.min(w - 1, x1 + need);
+    }
+    cw = x1 - x0 + 1; ch = y1 - y0 + 1;
+    const rect = {x: x0 / w, y: y0 / h, w: cw / w, h: ch / h};
+    const ratio = cw / ch;
+    if (cp < .25 || rp < .25 || rect.w < .22 || rect.h < .22 ||
+        ratio < .48 || ratio > .98) return null;
+    return rect;
+  }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {parseOcr, correctOcr};
+    module.exports = {parseOcr, correctOcr, detectCardRect};
     return;
   }
 
@@ -222,7 +306,7 @@
   #matrixScan .ms-frame{position:relative;z-index:2;margin:auto;width:min(380px,80vw);max-height:54vh;
     border:1px solid rgba(0,190,255,.65);box-shadow:0 0 0 1px rgba(0,190,255,.15),0 0 42px rgba(0,170,255,.45),
     inset 0 0 32px rgba(0,170,255,.18);background:rgba(0,10,30,.55);overflow:hidden}
-  #matrixScan .ms-frame img{display:block;width:100%;max-height:54vh;object-fit:contain;
+  #matrixScan .ms-frame img{display:block;width:100%;height:100%;object-fit:cover;
     filter:saturate(1.08) contrast(1.05)}
   #matrixScan .ms-corner{position:absolute;width:34px;height:34px;border-color:#7dd4ff;border-style:solid;z-index:3}
   #matrixScan .ms-c1{top:6px;left:6px;border-width:3px 0 0 3px}
@@ -235,7 +319,8 @@
   /* Skanningsanimation (Robin 2026-12-19): flera linjer upp/ner +
      höger/vänster bara över kortrutan, sedan laser mot namn,
      kortnummer och symboler, avslut med blå silhuett runt allt. */
-  #matrixScan .ms-cardbox{position:absolute;left:13%;top:9%;width:64%;height:82%;z-index:2;pointer-events:none}
+  #matrixScan .ms-cardbox{position:absolute;left:0;top:0;width:100%;height:100%;z-index:2;pointer-events:none;
+    transition:left .45s ease,top .45s ease,width .45s ease,height .45s ease}
   #matrixScan .ms-hline,#matrixScan .ms-vline{position:absolute;pointer-events:none;opacity:0;
     background:#bae6ff;box-shadow:0 0 16px 4px rgba(0,190,255,.8)}
   #matrixScan .ms-hline{left:0;right:0;height:2px}
@@ -252,9 +337,9 @@
     background:#eaf6ff;box-shadow:0 0 14px 4px rgba(0,190,255,.95)}
   #matrixScan .ms-target .ms-tag{position:absolute;top:-1px;left:4px;font-size:8px;letter-spacing:.18em;
     color:#b6e3ff;text-shadow:0 0 8px #00aaff}
-  #matrixScan .ms-t-name{left:4%;top:2%;width:92%;height:11%}
-  #matrixScan .ms-t-number{left:2%;bottom:1%;width:42%;height:9%}
-  #matrixScan .ms-t-symbol{right:2%;bottom:1%;width:52%;height:9%}
+  #matrixScan .ms-t-name{left:3%;top:2.5%;width:94%;height:8.5%}
+  #matrixScan .ms-t-number{left:13%;bottom:1.2%;width:32%;height:6.8%}
+  #matrixScan .ms-t-symbol{left:1.5%;bottom:.6%;width:97%;height:8%}
   #matrixScan .ms-frame[data-phase="name"] .ms-t-name,
   #matrixScan .ms-frame[data-phase="number"] .ms-t-number,
   #matrixScan .ms-frame[data-phase="symbol"] .ms-t-symbol{opacity:1;border-color:#7dd4ff;
@@ -270,9 +355,9 @@
   #matrixScan .ms-outline{position:absolute;z-index:3;pointer-events:none;opacity:0;border-radius:8px;
     border:2.5px solid #4dc3ff;box-shadow:0 0 22px rgba(0,190,255,.9),inset 0 0 22px rgba(0,190,255,.35)}
   #matrixScan .ms-o-card{inset:-1.5%}
-  #matrixScan .ms-o-name{left:4%;top:2%;width:92%;height:11%;border-radius:4px}
-  #matrixScan .ms-o-number{left:2%;bottom:1%;width:42%;height:9%;border-radius:4px}
-  #matrixScan .ms-o-symbol{right:2%;bottom:1%;width:52%;height:9%;border-radius:4px}
+  #matrixScan .ms-o-name{left:3%;top:2.5%;width:94%;height:8.5%;border-radius:4px}
+  #matrixScan .ms-o-number{left:13%;bottom:1.2%;width:32%;height:6.8%;border-radius:4px}
+  #matrixScan .ms-o-symbol{left:1.5%;bottom:.6%;width:97%;height:8%;border-radius:4px}
   #matrixScan .ms-frame[data-phase="finale"] .ms-outline{animation:msTrace 1.1s ease-out forwards}
   #matrixScan .ms-frame[data-phase="finale"] .ms-o-name{animation-delay:.25s}
   #matrixScan .ms-frame[data-phase="finale"] .ms-o-number{animation-delay:.5s}
@@ -318,7 +403,15 @@
   overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "Kortskanning");
   document.body.appendChild(overlay);
-  let scanToken = 0;
+  let scanToken = 0, cardRect = null;
+  function placeCardbox() {
+    const box = overlay.querySelector(".ms-cardbox");
+    if (!box || !cardRect) return;
+    box.style.left = (cardRect.x * 100) + "%";
+    box.style.top = (cardRect.y * 100) + "%";
+    box.style.width = (cardRect.w * 100) + "%";
+    box.style.height = (cardRect.h * 100) + "%";
+  }
 
   function closeScan() {
     scanToken++;
@@ -352,6 +445,16 @@
       </div>`;
     overlay.hidden = false; document.body.style.overflow = "hidden";
     overlay.querySelector(".ms-close").addEventListener("click", closeScan);
+    const frame = overlay.querySelector(".ms-frame"), im = frame.querySelector("img");
+    const fit = () => {
+      if (!im.naturalWidth) return;
+      const ar = im.naturalWidth / im.naturalHeight;
+      frame.style.aspectRatio = String(ar);
+      frame.style.width = `min(380px,80vw,${(54 * ar).toFixed(1)}vh)`;
+      if (cardRect) placeCardbox();
+    };
+    if (im.complete) fit(); else im.addEventListener("load", fit);
+    if (cardRect) placeCardbox();
   }
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !overlay.hidden) closeScan(); });
 
@@ -380,13 +483,17 @@
     // Kortet fyller sällan hela fotot (Robins Cobalion ~60 % av
     // bredden på matta): beskär mitten i flera zoomnivåer i
     // stället för att anta namnremsa överst i bilden.
+    const R = cardRect || {x: .13, y: .09, w: .64, h: .82};
+    const rel = (fx, fy, fw, fh) => [R.x + fx * R.w, R.y + fy * R.h, fw * R.w, fh * R.h];
     const fr = {
-      center: [.04, .01, .92, .98],
-      mid: [.11, .09, .78, .82],
-      tight: [.19, .17, .62, .66],
-      nameBand: [.05, .10, .90, .38],
-      numBand: [0, .48, .85, .50]
+      center: rel(-.06, -.03, 1.12, 1.06),
+      mid: rel(-.02, -.01, 1.04, 1.02),
+      tight: rel(.02, .01, .96, .98),
+      nameBand: rel(-.04, -.04, 1.08, .30),
+      numBand: rel(-.04, .62, 1.0, .42)
     }[region] || [0, 0, 1, 1];
+    fr[0] = Math.max(0, fr[0]); fr[1] = Math.max(0, fr[1]);
+    fr[2] = Math.min(1 - fr[0], fr[2]); fr[3] = Math.min(1 - fr[1], fr[3]);
     const r = [W * fr[0], H * fr[1], W * fr[2], H * fr[3]];
     const scale = region ? Math.min(4, 1900 / Math.max(1, r[2])) : Math.min(2, 1600 / W);
     const c = document.createElement("canvas");
@@ -411,7 +518,7 @@
   }
 
   async function scan(blob) {
-    const token = ++scanToken;
+    const token = ++scanToken; cardRect = null;
     const url = URL.createObjectURL(blob);
     shell(url, `<div class="ms-big">SKANNAR KORT…</div>
       <div class="ms-sub" id="scanStep">Initierar optisk igenkänning</div>
@@ -428,6 +535,15 @@
       if (token !== scanToken) return;
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+      cardRect = null;
+      try {
+        const dw = 192, dh = Math.max(1, Math.round(img.naturalHeight * dw / img.naturalWidth));
+        const dc = document.createElement("canvas"); dc.width = dw; dc.height = dh;
+        const dctx = dc.getContext("2d", {willReadFrequently: true});
+        dctx.drawImage(img, 0, 0, dw, dh);
+        cardRect = detectCardRect(dctx.getImageData(0, 0, dw, dh).data, dw, dh);
+      } catch (e) { cardRect = null; }
+      if (cardRect) { placeCardbox(); step("Kort hittat — låser laser på kortet"); }
       const passes = [
         ["mid", false, "Skannar kortrutan", "sweep"],
         ["tight", false, "Zoomar in på kortet", "sweep"],
