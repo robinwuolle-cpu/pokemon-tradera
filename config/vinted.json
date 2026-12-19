@@ -13,5 +13,6 @@
     "Pokémon Umbreon",
     "Pokémon Gengar"
   ],
-  "search_pages": 2
+  "search_pages": 2,
+  "detail_photo_limit": 120
 }

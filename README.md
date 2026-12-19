@@ -148,7 +148,10 @@ Katalogens två prisbelopp måste stämma med det separat lästa annonspriset;
 ingen avgift uppskattas. Vid okänd avgift visas säljarpriset utan rabattprocent.
 Frakt är okänd. Maxpris för 35 % avkastning inkluderar köparskydd men är före frakt.
 Graderade, förseglade, varianter och osäkert matchade kort får inget exakt
-jämförelsepris. Den hämtar inte användarnamn eller säljarfoton.
+jämförelsepris. Katalogen bär bara annonsens huvudfoto, så alla säljarfoton
+hämtas från annonsens detaljsida för okontrollerade annonser i visningsordning
+(`detail_photo_limit` per körning, cachat med `imagesChecked` i datan så
+täckningen växer körning för körning utan omhämtning).
 
 **Automatisk hämtning kräver Vinteds tillstånd.** Vinteds användarvillkor
 förbjuder scraping utan tillstånd. Skriptet använder inte privata API:er,
@@ -171,7 +174,8 @@ behålls tidigare data med tydlig pausstatus.
    exakt antal annonser beror på Vinteds svar.
 
 Styr sidgräns via `max_pages` (1–20), riktade sökord via `searches`
-(högst 8) + `search_pages` (1–3) och paus via `delay_seconds`
+(högst 8) + `search_pages` (1–3), detaljfoto-tak via `detail_photo_limit`
+(0–200, samma paus/robots/stopp-regler som katalogen) och paus via `delay_seconds`
 (minst 10) i `config/vinted.json`. Vid HTTP 429 väntar även framtida
 körningar minst 24 timmar eller längre enligt Retry-After. Vid HTTP
 401/403/451, nekad robots.txt eller verifieringshinder förblir hämtningen

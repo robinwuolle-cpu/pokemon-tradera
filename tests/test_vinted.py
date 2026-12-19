@@ -401,6 +401,75 @@ class VintedTest(unittest.TestCase):
         manual=fetch.build_manual_index(cm,{"sets":[set30]})["cards"]
         self.assertEqual(manual["30th|54"][3],907661)
 
+    def test_detail_photos_all_gallery_not_related(self):
+        # Robin 2026-12-19: bläddringen visade inte alla bilder på
+        # Vinted. Katalogen bär bara huvudfotot; detaljsidans galleri
+        # (photos med huvudfotots token) ger alla, relaterade
+        # annonsers photos-listor får aldrig läcka in.
+        def u(tok, size, sig):
+            return f"https://images1.vinted.net/t/{tok}/{size}/x.webp?s={sig}"
+        main = u("05_aaa", "310x430", 1)
+        stream = json.dumps({"item": {"id": 790, "photos": [
+            {"url": main, "thumbnails": [{"url": main},
+                                         {"url": u("05_aaa", "f800", 2)}]},
+            {"url": u("05_bbb", "310x430", 3), "thumbnails": [
+                {"url": u("05_bbb", "f800", 4)}]},
+            {"url": u("05_ccc", "f800", 5)}]},
+            "related": [{"id": 791, "photos": [
+                {"url": u("05_zzz", "f800", 6)},
+                {"url": u("05_yyy", "f800", 7)}]}]})
+        html = ('<script>self.__next_f.push([1,'
+                + json.dumps("x" + stream) + '])</script>')
+        self.assertEqual(v.extract_item_photos(html, main), [
+            u("05_aaa", "f800", 2), u("05_bbb", "f800", 4),
+            u("05_ccc", "f800", 5)])
+        # JSON-LD-bildlista som reserv, samma huvudfoto-krav.
+        ld = {"@type": "Product", "name": "Mew",
+              "image": [main, u("05_bbb", "f800", 4)]}
+        html_ld = ('<script type="application/ld+json">'
+                   + json.dumps(ld) + '</script>')
+        self.assertEqual(v.extract_item_photos(html_ld, main),
+                         [main, u("05_bbb", "f800", 4)])
+        self.assertEqual(v.extract_item_photos(html_ld, u("05_qqq", "f800", 9)), [])
+
+    def test_detail_enrichment_cap_cache_and_robots(self):
+        def u(tok, size, sig):
+            return f"https://images1.vinted.net/t/{tok}/{size}/x.webp?s={sig}"
+        def card(i, tok):
+            return {"id": str(i), "url": f"https://www.vinted.se/items/{i}-mew",
+                    "sellerImage": u(tok, "310x430", 1),
+                    "sellerImageLarge": u(tok, "f800", 2),
+                    "sellerImages": [u(tok, "f800", 2)]}
+        cards = [card(1, "05_aaa"), card(2, "05_bbb"), card(3, "05_ccc")]
+        detail = ('<script type="application/ld+json">' + json.dumps(
+            {"@type": "Product", "name": "Mew",
+             "image": [u("05_aaa", "f800", 2), u("05_bak", "f800", 3)]})
+            + '</script>')
+        def fake_get(url):
+            return "User-agent: *\nDisallow: /private" if url.endswith("/robots.txt") else detail
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED": "1"}), \
+                patch.object(v, "catalog_text", side_effect=fake_get), \
+                patch.object(v.time, "sleep") as sleep:
+            self.assertEqual(v.enrich_detail_photos(cards, 10, 1), 1)
+        sleep.assert_called_once_with(10)
+        self.assertTrue(cards[0]["imagesChecked"])
+        self.assertEqual(cards[0]["sellerImages"],
+                         [u("05_aaa", "f800", 2), u("05_bak", "f800", 3)])
+        self.assertNotIn("imagesChecked", cards[1])
+        # Cache från förra körningen bevaras bara vid samma huvudfoto.
+        listings = [card(1, "05_aaa"), card(2, "05_ny")]
+        old = {"cards": [{**cards[0]}, {**card(2, "05_bbb"),
+                                        "imagesChecked": True}]}
+        self.assertEqual(v.merge_previous_photos(listings, old), 1)
+        self.assertTrue(listings[0]["imagesChecked"])
+        self.assertNotIn("imagesChecked", listings[1])
+        # robots.txt som spärrar detaljsidan stoppar allt (paus).
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED": "1"}), \
+                patch.object(v, "catalog_text",
+                             return_value="User-agent: *\nDisallow: /items/"):
+            with self.assertRaises(v.PauseScrape):
+                v.enrich_detail_photos([card(9, "05_aaa")], 10, 5)
+
     def test_failure_retains_previous_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"data.json"

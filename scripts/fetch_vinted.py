@@ -34,6 +34,7 @@ LIMIT = 60  # maximalt antal verifierade annonser per katalogsida
 MAX_PAGES = 20  # huvudflödet: 20 sidor à 60 = upp till 1 200 annonser
 MAX_LISTINGS = 1200  # tak för unika annonser per körning (riktade sökningar räknas in)
 MAX_SEARCHES = 8  # riktade sökord (Charizard/PSA/sealed ...) utöver huvudflödet
+MAX_DETAIL_PHOTOS = 200  # annonsdetaljsidor per körning för alla säljarfoton
 MIN_DELAY = 10  # sekunder mellan katalogförfrågningar
 CONFIG = fetch.ROOT / "config/vinted.json"
 OUT = fetch.ROOT / "data/vinted.json"
@@ -97,6 +98,28 @@ def seller_info(user):
     return (name or None), uid, url
 
 
+def flight_stream(html):
+    """Next.js flight-datan som en sammanhängande JSON-ström."""
+    parts, start = [], 'self.__next_f.push([1,"'
+    i = html.find(start)
+    while i >= 0:
+        j = html.find('"]) </script>', i)
+        if j < 0:
+            j = html.find('"])</script>', i)
+        if j < 0:
+            break
+        try:
+            parts.append(json.loads('"' + html[i + len(start):j] + '"'))
+        except ValueError:
+            pass
+        i = html.find(start, j)
+    return "".join(parts)
+
+
+def photo_token(url):
+    m = re.search(r"/t/([^/]+)/", url or "")
+    return m.group(1) if m else None
+
 def flight_sellers(html):
     """Säljare per annons-id ur Next.js flight-datan i katalogsidan.
 
@@ -105,18 +128,7 @@ def flight_sellers(html):
     berikning av redan extraherade annonser — inga nya annonser
     skapas härifrån.
     """
-    parts, start = [], 'self.__next_f.push([1,"'
-    i = html.find(start)
-    while i >= 0:
-        j = html.find('"])</script>', i)
-        if j < 0:
-            break
-        try:
-            parts.append(json.loads('"' + html[i + len(start):j] + '"'))
-        except ValueError:
-            pass
-        i = html.find(start, j)
-    stream = "".join(parts)
+    stream = flight_stream(html)
     sellers = {}
     mark = '"items":'
     at = stream.find(mark)
@@ -265,20 +277,7 @@ def flight_photos(html):
     Bara berikning av redan extraherade annonser — inga nya
     annonser skapas härifrån.
     """
-    parts, start = [], 'self.__next_f.push([1,"'
-    i = html.find(start)
-    while i >= 0:
-        j = html.find('"]) </script>', i)
-        if j < 0:
-            j = html.find('"])</script>', i)
-        if j < 0:
-            break
-        try:
-            parts.append(json.loads('"' + html[i + len(start):j] + '"'))
-        except ValueError:
-            pass
-        i = html.find(start, j)
-    stream = "".join(parts)
+    stream = flight_stream(html)
     photos = {}
     mark = '"items":'
     at = stream.find(mark)
@@ -305,6 +304,73 @@ def flight_photos(html):
         at = stream.find(mark, at + len(mark))
     return photos
 
+
+def extract_item_photos(html, main_url=None):
+    """Alla säljarfoton ur annonsens detaljsida, största varianten per foto.
+
+    Katalogen bär bara huvudfotot (verifierat i live-data 2026-12-19:
+    sellerImages hade 1 bild per annons), så bläddringen visade aldrig
+    annonsens övriga bilder. Detaljsidans flight-data bär galleriet som
+    en photos-lista — men även relaterade annonsers foton. Därför väljs
+    bara den photos-lista som innehåller katalogens huvudfoto (samma
+    t/<token>/), aldrig en främmande annons bilder. JSON-LD-produktens
+    bildlista och galleriets img-taggar är reservkällor med samma krav.
+    """
+    main = photo_token(main_url)
+    candidates = []
+    stream = flight_stream(html)
+    for mark in ('"photos":', '"images":'):
+        at = stream.find(mark)
+        while at >= 0:
+            try:
+                pos = at + len(mark)
+                while pos < len(stream) and stream[pos] in " \t\r\n":
+                    pos += 1
+                value, _ = json.JSONDecoder().raw_decode(stream, pos)
+            except ValueError:
+                value = None
+            if isinstance(value, list):
+                imgs = all_seller_images(value)
+                if imgs:
+                    candidates.append(imgs)
+            at = stream.find(mark, at + len(mark))
+    doc = Document()
+    doc.feed(html)
+    for node in doc.root.walk():
+        if node.tag == "script" and str(node.attrs.get("type")).lower() == "application/ld+json":
+            try:
+                raw = json.loads(node.text())
+            except (ValueError, RecursionError):
+                continue
+            for product in json_nodes(raw):
+                typ = product.get("@type", [])
+                if "Product" == typ or isinstance(typ, list) and "Product" in typ:
+                    imgs = all_seller_images(product.get("image"))
+                    if imgs:
+                        candidates.append(imgs)
+    gallery = []
+    for node in doc.root.walk():
+        if node.tag != "img":
+            continue
+        marker = " ".join(str(node.attrs.get(k) or "") for k in
+                          ("data-testid", "class", "id")).lower()
+        if re.search(r"avatar|profile|user|seller", marker):
+            continue
+        if re.search(r"photo|gallery|item-image|main-image", marker):
+            img = img_src(node.attrs)
+            if img:
+                gallery.append(img)
+    if gallery:
+        candidates.append(all_seller_images(gallery))
+    if main:
+        candidates = [c for c in candidates
+                      if any(photo_token(u) == main for u in c)]
+    if not candidates:
+        return []
+    # Galleriet är den längsta listan som innehåller huvudfotot;
+    # övriga källor fyller bara på foton galleriet saknar.
+    candidates.sort(key=len, reverse=True)
+    return merge_seller_images(*candidates)
 
 def img_src(attrs):
     """Bästa bild-URL ur en img-tagg: srcset (störst), src, data-src."""
@@ -701,6 +767,9 @@ def load_config(path=CONFIG):
     search_pages = config.get("search_pages", 1)
     if type(search_pages) is not int or not 1 <= search_pages <= 3:
         raise ValueError("search_pages måste vara ett heltal mellan 1 och 3.")
+    detail_limit = config.get("detail_photo_limit", 0)
+    if type(detail_limit) is not int or not 0 <= detail_limit <= MAX_DETAIL_PHOTOS:
+        raise ValueError(f"detail_photo_limit måste vara ett heltal mellan 0 och {MAX_DETAIL_PHOTOS}.")
     return config, pages, delay, token
 
 
@@ -815,6 +884,76 @@ def fetch_pages(pages, delay, searches=(), search_pages=1):
     return list(found.values())[:MAX_LISTINGS], fetched, (" ".join(notes) or None)
 
 
+def merge_previous_photos(listings, old):
+    """Bevara detaljhämtade foton/cache från förra körningen per annons-id.
+
+    Bara när katalogens huvudfoto är samma foto som förut — har säljaren
+    bytt bilder ska annonsen kontrolleras om i stället för att visa
+    gamla foton. Returnerar antal annonser med bevarad cache.
+    """
+    previous = {str(c.get("id")): c for c in old.get("cards", [])
+                if isinstance(c, dict) and c.get("id") is not None}
+    kept = 0
+    for item in listings:
+        prev = previous.get(str(item.get("id")))
+        if not prev or not prev.get("imagesChecked"):
+            continue
+        main = photo_token(item.get("sellerImage"))
+        prev_main = photo_token(prev.get("sellerImage"))
+        if main and prev_main and main != prev_main:
+            continue
+        item["sellerImages"] = merge_seller_images(
+            prev.get("sellerImages"), item.get("sellerImages"))
+        if not item.get("sellerImageLarge"):
+            item["sellerImageLarge"] = prev.get("sellerImageLarge")
+        item["imagesChecked"] = True
+        kept += 1
+    return kept
+
+
+def enrich_detail_photos(cards, delay, limit):
+    """Hämta alla säljarfoton från detaljsidan för okontrollerade annonser.
+
+    Katalogen bär bara huvudfotot. Detaljsidor hämtas i visningsordning
+    (build_cards sortering, bästa fynd först) med tak per körning och
+    samma paus/robots/stopp-regler som katalogen; imagesChecked cachas
+    i datan så täckningen växer körning för körning utan omhämtning.
+    Returnerar antal detaljhämtade annonser. PauseScrape bubblar upp
+    så pausen även gäller framtida körningar.
+    """
+    if limit <= 0:
+        return 0
+    todo = [c for c in cards if not c.get("imagesChecked")][:limit]
+    if not todo:
+        return 0
+    if os.environ.get("VINTED_SCRAPING_AUTHORIZED") != "1":
+        raise RuntimeError("Automatisk hämtning är inte aktiverad. Vinted-tillstånd krävs.")
+    robots_text = catalog_text(BASE + "/robots.txt")
+    done = 0
+    for card in todo:
+        url = vinted_url(card.get("url"))
+        if not url:
+            continue
+        if not allowed_by_robots(robots_text, url):
+            raise PauseScrape("robots.txt tillåter inte hämtning av annonsdetaljsidan.")
+        time.sleep(delay)
+        html = catalog_text(url)
+        if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
+            raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
+        imgs = extract_item_photos(html, card.get("sellerImage"))
+        if imgs:
+            card["sellerImages"] = merge_seller_images(
+                imgs, card.get("sellerImages"))
+            main = photo_token(card.get("sellerImage"))
+            same = [u for u in card["sellerImages"]
+                    if photo_token(u) == main]
+            if same and image_size_score(same[0]) > image_size_score(
+                    card.get("sellerImageLarge") or ""):
+                card["sellerImageLarge"] = same[0]
+        card["imagesChecked"] = True
+        done += 1
+    return done
+
 def pause_active(old, token, now):
     if old.get("status") != "paused" or old.get("pauseToken") != token:
         return False
@@ -900,7 +1039,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "seller", "sellerId", "sellerUrl") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "imagesChecked", "seller", "sellerId", "sellerUrl") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")
@@ -938,6 +1077,8 @@ def main():
     page_limit = 1
     note = None
     searches = []
+    delay = MIN_DELAY
+    detail_limit = 0
     try:
         if args.html:
             listings = extract_listings(args.html.read_text(encoding="utf-8"))
@@ -952,6 +1093,7 @@ def main():
                 print("Vinted-hämtning pausad. Gör inga nätverksanrop.")
                 return 0
             searches = config.get("searches", [])
+            detail_limit = config.get("detail_photo_limit", 0)
             listings, fetched, note = fetch_pages(
                 page_limit, delay, searches=searches,
                 search_pages=config.get("search_pages", 1))
@@ -972,15 +1114,37 @@ def main():
     except Exception as e:
         print(f"VARNING: Cardmarket: {e}", file=sys.stderr)
     rate, rate_source = fetch.eur_sek()
+    if not args.html:
+        merge_previous_photos(listings, old)
     cards = build_cards(listings, cm, rate, fetch.load_setdb())
-    write_data(args.output, {"status": "partial" if note else "ok", "generatedAt": stamp, "lastAttemptAt": stamp,
-                            "pagesFetched": fetched, "pageLimit": page_limit, "searches": searches,
-                            "listingLimit": MAX_LISTINGS, "message": note,
-                            "source": "lokal HTML" if args.html else "Vinted publik HTML",
-                            "eurSek": rate, "eurSekSource": rate_source, "cardmarketAvailable": bool(cm),
-                            "count": len(cards), "cards": cards})
-    print(f"Vinted: {len(cards)} unika annonser från {fetched} sida/sidor." + (f" {note}" if note else ""))
-    return 0
+    detail_done = 0
+    pause = None
+    if not args.html and detail_limit:
+        try:
+            detail_done = enrich_detail_photos(cards, delay, detail_limit)
+        except PauseScrape as e:
+            # Katalogen hann landas: spara färsk data men pausa framtida
+            # körningar som vid katalogblockering.
+            pause = e
+            print(f"VARNING: Vinted: {e}", file=sys.stderr)
+    data = {"status": "paused" if pause else "partial" if note else "ok",
+            "generatedAt": stamp, "lastAttemptAt": stamp,
+            "pagesFetched": fetched, "pageLimit": page_limit, "searches": searches,
+            "listingLimit": MAX_LISTINGS,
+            "message": str(pause) if pause else note,
+            "source": "lokal HTML" if args.html else "Vinted publik HTML",
+            "eurSek": rate, "eurSekSource": rate_source, "cardmarketAvailable": bool(cm),
+            "detailPhotosFetched": detail_done,
+            "detailPhotosChecked": sum(1 for c in cards if c.get("imagesChecked")),
+            "count": len(cards), "cards": cards}
+    if pause:
+        data.update({"pauseToken": token,
+                     "pauseUntil": pause.until.isoformat(timespec="seconds") if pause.until else None})
+    write_data(args.output, data)
+    print(f"Vinted: {len(cards)} unika annonser från {fetched} sida/sidor, "
+          f"{detail_done} detaljhämtade för alla säljarfoton."
+          + (f" {note}" if note else ""))
+    return 2 if pause else 0
 
 
 if __name__ == "__main__":
