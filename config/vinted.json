@@ -1,6 +1,6 @@
 {
   "authorized": true,
-  "max_pages": 20,
+  "max_pages": 10,
   "delay_seconds": 10,
   "resume_token": 0,
   "searches": [
@@ -9,7 +9,9 @@
     "Pokémon sealed",
     "Pokémon Pikachu",
     "Pokémon vintage",
-    "Pokémon 151"
+    "Pokémon 151",
+    "Pokémon Umbreon",
+    "Pokémon Gengar"
   ],
-  "search_pages": 1
+  "search_pages": 2
 }
