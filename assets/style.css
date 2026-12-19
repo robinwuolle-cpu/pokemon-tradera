@@ -311,3 +311,98 @@ article.card.swipe-left{outline:3px solid #e3350d;outline-offset:-3px}
 .sold-per-card .quick{margin:.4em 0}
 .sold-table-btn{font-weight:700}
 .sold-table-panel{outline:2px solid rgba(255,203,5,.55);scroll-margin-top:120px}
+
+/* ===== Designstädning alla flikar (Robin 2026-12-19) =====
+   Samma innehåll/funktion, lugnare hierarki: jämna sifferrutor,
+   metarader grupperade med avdelare, en tydlig huvudhandling per
+   kort och konsekventa radier/tryckytor på Tradera/Vinted/Mix. */
+:root{--card2:#262b3a;--radius:16px;--shadow:0 10px 28px rgba(0,0,0,.32)}
+body{background:radial-gradient(1100px 520px at 50% -180px,rgba(255,203,5,.07),transparent 60%),var(--bg)}
+button,a,input,select{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid #8ab8ff;outline-offset:2px}
+
+/* Toppmeny + sökrad: en rad knappar, en rad sök, samma höjder. */
+.market-tabs{box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.market-tabs a,.chat-btn,.menu-btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px}
+.market-tabs a[aria-current=page]{background:rgba(255,203,5,.1)}
+.market-tabs a[href="vinted.html"][aria-current=page]{background:rgba(99,213,207,.1)}
+.market-tabs a[href="mix.html"][aria-current=page]{background:rgba(196,181,253,.12)}
+.market-tabs .poke-search-form{gap:8px}
+.market-tabs .poke-search-form input,.market-tabs .poke-search-form button{min-height:52px;border-radius:14px}
+.market-tabs .poke-search-form button{padding:10px 16px;flex:none}
+header{padding:14px 20px 4px}
+main{gap:18px;padding-bottom:32px}
+@media (max-width:640px){
+  main{padding-left:10px;padding-right:10px;gap:16px}
+  header{padding-left:10px;padding-right:10px}
+  .vinted-status{padding-left:10px;padding-right:10px}
+}
+
+/* Annonskort */
+.card{border-radius:var(--radius);box-shadow:var(--shadow)}
+.card .imgwrap{background:var(--card2)}
+.imgcredit{padding:8px 16px 0}
+.body{padding:14px 16px 16px;gap:9px}
+.body>div:first-child{display:flex;flex-wrap:wrap;gap:6px}
+.badge{margin-right:0;padding:3px 10px;font-size:12.5px;line-height:1.5;background:rgba(255,255,255,.03)}
+.title{font-size:17.5px;line-height:1.32;letter-spacing:-.01em}
+.small{font-size:13.5px;line-height:1.55}
+.body>.small{border-top:1px solid rgba(255,255,255,.05);padding-top:8px}
+.body>.small:first-of-type{border-top:none;padding-top:0}
+.body .seller button,.body .small a{color:#8ab8ff}
+
+/* Snabb-läsning: fyra jämnhöga rutor, siffrorna i linje. */
+.quick{gap:9px;margin:2px 0}
+.quick>div{border-radius:13px;padding:10px 12px;min-height:96px}
+.quick span{font-size:11px;letter-spacing:.06em;line-height:1.35;min-height:2.7em}
+.quick strong{font-size:25px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.quick small{font-size:12.5px;line-height:1.4}
+
+/* Skick + märkning + äger: samma tryckhöjd och radie. */
+.condition-picker{gap:10px}
+.condition-picker select{min-height:46px;border-radius:12px;background:var(--card2);padding:8px 10px}
+.marks{gap:9px}
+.marks button{min-height:46px;border-radius:12px;font-size:15px}
+.upgrade-actions button{width:100%}
+
+/* Länkar: budknappen är huvudhandlingen på egen rad, resten chips. */
+.links{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:2px}
+.links a{margin-right:0}
+.links a:not(.bid-btn),.links .sold-table-btn{border:1px solid var(--line);border-radius:99px;padding:7px 13px;background:rgba(255,255,255,.03);color:#8ab8ff;font:inherit;font-size:13.5px;cursor:pointer;text-decoration:none}
+.links .sold-table-btn{color:var(--txt)}
+.links a.bid-btn{flex:1 1 100%;text-align:center;padding:13px 16px;font-size:16px;border-radius:13px;box-shadow:0 6px 18px rgba(255,203,5,.22)}
+.links a.bid-btn:active{transform:translateY(1px)}
+#more{min-height:48px;border-radius:12px;padding:10px 28px;cursor:pointer}
+.empty{padding:56px 16px;line-height:1.6}
+.panel{border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.fav-notice{border-radius:var(--radius)}
+@media (max-width:640px){.fav-notice{margin-left:10px;margin-right:10px}}
+
+/* Meny-panelen: flikar som rutnät, kryssrutor som rader. */
+.menu-panel-head{font-weight:700}
+.menu-panel .controls{gap:12px}
+.menu-panel .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.menu-panel .tabs button{min-height:48px;border-radius:12px;padding:8px 10px;text-align:left}
+.menu-panel .controls input[type=search],.menu-panel .controls select{border-radius:12px;min-height:50px}
+.menu-panel .controls label{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:50px}
+.menu-panel .toolbtn{min-height:48px;border-radius:12px;align-self:stretch;text-align:left}
+.menu-panel-close{border-radius:12px}
+
+/* Kortsök, chatt, galleri, guide: samma radier/skuggor. */
+.poke-search-results{border-radius:var(--radius);padding:16px}
+.poke-search-cands .chip{min-height:40px}
+.poke-search-list li{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);border-radius:12px;padding:8px 10px}
+.chat-panel{border-radius:var(--radius);box-shadow:var(--shadow)}
+.chat-form input,.chat-form button{min-height:46px;border-radius:12px}
+.photo-gallery-box{border-radius:18px}
+.guide-box{border-radius:18px;padding:18px}
+.collection-panel{border-radius:var(--radius)}
+.sold-table th,.sold-table td{padding:.45em .45em}
+.sold-table-panel{outline:none;border-color:var(--gold)}
+
+/* Scroll-pilen åt sidan så den inte täcker kortinnehållet. */
+.scroll-arrow{width:46px;height:46px;left:auto;right:14px}
+.scroll-arrow-down{transform:translateY(10px)}
+.scroll-arrow-up{transform:translateY(-10px)}
+.scroll-arrow.visible{transform:translateY(0)}
+@media (prefers-reduced-motion:reduce){article.card{transition:none}.links a.bid-btn:active{transform:none}}
