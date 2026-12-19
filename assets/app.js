@@ -1568,7 +1568,12 @@ async function loadData(){
     // stale-refresh polla/ladda om) direkt då.
     const todaySe = new Date().toLocaleDateString("sv-SE",
       {timeZone:"Europe/Stockholm"});
-    if (source === "tradera" && d.date && d.date !== todaySe)
+    // Rullande hämtfönster från 18:00: gårdagens data kan redan
+    // innehålla dagens pågående auktioner — varna då bara om ålder,
+    // inte att dagens auktioner saknas.
+    const hasActive = (d.cards || []).some(c =>
+      c.endDate && new Date(c.endDate) > Date.now());
+    if (source === "tradera" && d.date && d.date !== todaySe && !hasActive)
       warnings.push(`⚠️ ${MIX ? "Tradera-datan" : "Datan"} är från ${d.date} (uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}) — dagens auktioner har inte hämtats än, sidan laddas om själv när de landar.`);
     else if (ageMs > 2*60*60*1000)
       warnings.push(`⚠️ ${MIX ? SOURCE_LABEL[source] + "-datan" : "Datan"} är ${Math.floor(ageMs/3600000)} timmar gammal (uppdaterad ${new Date(d.generatedAt).toLocaleString("sv-SE")}) — bud/maxbud kan vara inaktuella.`);

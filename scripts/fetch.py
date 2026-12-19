@@ -1195,10 +1195,27 @@ def http_json(url, headers=None, body=None, timeout=60):
     raise last
 
 
-def fetch_tradera(app_id, app_key):
-    """Alla aktiva Pokémon-auktioner som slutar idag (svensk tid)."""
-    now = datetime.now(TZ)
+def fetch_window_end(now):
+    """Slut för hämtfönstret (svensk tid).
+
+    Dagtid: auktioner som slutar idag. Från 18:00 rullar fönstret
+    18 timmar framåt i stället, så morgondagens auktioner redan
+    finns i datan när dagens tar slut. Utan det blev listan tom
+    efter midnatt tills nästa schemalagda hämtning landade — och
+    GitHubs schema försenas/tappas ofta timmar (2026-12-19 01:47:
+    datan från 23:24, 23 kort, alla slutade, tom lista trots att
+    Robin sett kort före omladdningen för popup-uppdateringen).
+    """
     day_end = datetime.combine(now.date(), time.max, TZ)
+    if day_end - now > timedelta(hours=6):
+        return day_end
+    return now + timedelta(hours=18)
+
+
+def fetch_tradera(app_id, app_key):
+    """Aktiva Pokémon-auktioner i hämtfönstret (se fetch_window_end)."""
+    now = datetime.now(TZ)
+    day_end = fetch_window_end(now)
     # Trimma: inklistrade secrets får lätt med sig mellanslag/radbrytning,
     # vilket ger ogiltiga headers och HTTP 400.
     headers = {"X-App-Id": str(app_id).strip(), "X-App-Key": str(app_key).strip()}
