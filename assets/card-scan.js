@@ -1,6 +1,9 @@
-// Bildskanning (Robin 2026-12-19): helskärm med laseranimation
-// (Matrix/silhuetter borttagna på Robins önskemål, lasern kvar).
-// Fota/ladda upp kort, OCR i webbläsaren, korrigera läst namn mot
+// Bildskanning (Robin 2026-12-19): live-kamera med sikte —
+// kortformad ram (63x88) mitt på skärmen, kortet läggs innanför
+// ramen och avtryckaren beskär exakt ramen till OCR, så namn/
+// nummer hamnar där animationen och OCR-passen förväntar dem.
+// Reservväg: välj bild ur biblioteket (detektering som förut).
+// OCR i webbläsaren, korrigera läst namn mot
 // Cardmarket-indexet (nummer 64/86 är entydigt Cobalion ex även om
 // OCR läser BASIC som "Bazi") och kör samma kortsök som sökfältet.
 // Bilden lämnar aldrig enheten.
@@ -278,8 +281,31 @@
         ratio < .48 || ratio > .98) return null;
     return rect;
   }
+  // Kamerasiktet: videon visas object-fit:cover över hela vyn.
+  // guideSourceRect räknar om ramens skärmrektangel (px i vyn)
+  // till källrektangel i videons egna pixlar, så avtryckaren
+  // beskär exakt det som ligger innanför ramen.
+  function guideSourceRect(vw, vh, viewW, viewH, guide) {
+    if (!vw || !vh || !viewW || !viewH || !guide) return null;
+    const scale = Math.max(viewW / vw, viewH / vh);
+    const offX = (viewW - vw * scale) / 2, offY = (viewH - vh * scale) / 2;
+    const x = Math.max(0, (guide.x - offX) / scale);
+    const y = Math.max(0, (guide.y - offY) / scale);
+    return {x, y,
+      w: Math.min(vw - x, guide.w / scale),
+      h: Math.min(vh - y, guide.h / scale)};
+  }
+  // Överlapp (IoU) mellan detekterat kort och siktesramen, båda
+  // som andelar {x,y,w,h}: hög = kortet ligger rätt i ramen.
+  function rectOverlap(a, b) {
+    if (!a || !b) return 0;
+    const x = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const y = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const inter = x * y, union = a.w * a.h + b.w * b.h - inter;
+    return union > 0 ? inter / union : 0;
+  }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {parseOcr, correctOcr, detectCardRect};
+    module.exports = {parseOcr, correctOcr, detectCardRect, guideSourceRect, rectOverlap};
     return;
   }
 
@@ -382,6 +408,36 @@
     padding:13px 18px;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 0 22px rgba(0,170,255,.65)}
   #matrixScan details{width:min(620px,100%);margin:14px auto 0;color:#7dd4ff}
   #matrixScan pre{white-space:pre-wrap;text-align:left;font-size:12px}
+  /* Kamerasikte (Robin 2026-12-19): live-kamera, kortet innanför ramen */
+  #matrixScan .ms-cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+  #matrixScan .ms-guide{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:2;
+    width:min(80vw,420px);width:min(80vw,calc((100vh - 310px)*.716),420px);
+    width:min(80vw,calc((100dvh - 310px)*.716),420px);aspect-ratio:63/88;border-radius:14px;
+    border:2px solid rgba(125,212,255,.95);
+    box-shadow:0 0 0 9999px rgba(1,3,10,.62),0 0 28px rgba(0,190,255,.45);
+    transition:border-color .25s,box-shadow .25s;pointer-events:none}
+  #matrixScan .ms-guide.ok{border-color:#2ee66b;
+    box-shadow:0 0 0 9999px rgba(1,3,10,.62),0 0 34px rgba(46,230,107,.75)}
+  #matrixScan .ms-guide .ms-corner{width:40px;height:40px}
+  #matrixScan .ms-guide.ok .ms-corner{border-color:#2ee66b}
+  #matrixScan .ms-zone{position:absolute;border:1px dashed rgba(182,227,255,.4);border-radius:4px;
+    font-size:8px;letter-spacing:.18em;color:rgba(182,227,255,.75);padding:2px 4px}
+  #matrixScan .ms-zone-name{left:3%;top:2.5%;width:94%;height:8.5%;box-sizing:border-box}
+  #matrixScan .ms-zone-num{left:3%;bottom:1.2%;width:42%;height:6.8%;box-sizing:border-box}
+  #matrixScan .ms-camhead{position:absolute;z-index:3;top:max(18px,env(safe-area-inset-top));left:18px;right:18px;
+    display:flex;justify-content:space-between;align-items:center;letter-spacing:.22em;
+    font-size:12px;color:#4dc3ff;text-shadow:0 0 12px #00aaff,0 1px 6px #000}
+  #matrixScan .ms-cambottom{position:absolute;z-index:3;left:0;right:0;
+    bottom:max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column;
+    align-items:center;gap:14px;padding:0 18px}
+  #matrixScan .ms-camhunt{font-size:15px;color:#eaf6ff;text-align:center;
+    text-shadow:0 0 12px #00aaff,0 1px 8px #000}
+  #matrixScan .ms-camhunt.ok{color:#8dffb0}
+  #matrixScan .ms-shutter{width:76px;height:76px;border-radius:50%;cursor:pointer;
+    border:4px solid #eaf6ff;background:rgba(0,170,255,.35);
+    box-shadow:0 0 0 3px rgba(0,170,255,.6),0 0 26px rgba(0,170,255,.65)}
+  #matrixScan .ms-shutter:active{background:rgba(0,170,255,.75)}
+  #matrixScan .ms-camrow{display:flex;gap:10px}
   @media (prefers-reduced-motion:reduce){#matrixScan .ms-line,#matrixScan .ms-hline,
     #matrixScan .ms-vline,#matrixScan .ms-laser{animation:none!important}
     #matrixScan .ms-frame[data-phase="finale"] .ms-outline{animation:none;opacity:1}}`;
@@ -394,8 +450,7 @@
   btn.style.cssText = "padding:12px 16px";
   form.appendChild(btn);
   const file = document.createElement("input");
-  file.type = "file"; file.accept = "image/*";
-  file.setAttribute("capture", "environment"); file.hidden = true;
+  file.type = "file"; file.accept = "image/*"; file.hidden = true;
   document.body.appendChild(file);
 
   const overlay = document.createElement("section");
@@ -413,8 +468,13 @@
     box.style.height = (cardRect.h * 100) + "%";
   }
 
+  let camStream = null, camTimer = null;
+  function stopCamera() {
+    if (camTimer) { clearInterval(camTimer); camTimer = null; }
+    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  }
   function closeScan() {
-    scanToken++;
+    scanToken++; stopCamera();
     overlay.hidden = true; document.body.style.overflow = "";
   }
   function setPhase(phase) {
@@ -517,8 +577,8 @@
     input.scrollIntoView({behavior: "smooth", block: "start"});
   }
 
-  async function scan(blob) {
-    const token = ++scanToken; cardRect = null;
+  async function scan(blob, framed) {
+    const token = ++scanToken; cardRect = null; stopCamera();
     const url = URL.createObjectURL(blob);
     shell(url, `<div class="ms-big">SKANNAR KORT…</div>
       <div class="ms-sub" id="scanStep">Initierar optisk igenkänning</div>
@@ -536,7 +596,10 @@
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
       cardRect = null;
-      try {
+      if (framed) {
+        // Fotat genom siktet: bilden ÄR ramen, kortet fyller den.
+        cardRect = {x: .015, y: .01, w: .97, h: .98};
+      } else try {
         const dw = 192, dh = Math.max(1, Math.round(img.naturalHeight * dw / img.naturalWidth));
         const dc = document.createElement("canvas"); dc.width = dw; dc.height = dh;
         const dctx = dc.getContext("2d", {willReadFrequently: true});
@@ -620,7 +683,110 @@
       });
     }
   }
-  btn.addEventListener("click", () => file.click());
+  // Live-kamera med sikte: kortformad ram, mörkt utanför, ramen
+  // blir grön när detekteringen ser kortet innanför den.
+  // Avtryckaren beskär exakt ramen. Nekad/saknad kamera ger
+  // ärligt besked + välj-bild-reserv, aldrig en död vy.
+  async function openCamera() {
+    const token = ++scanToken; cardRect = null; stopCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { file.click(); return; }
+    overlay.innerHTML = `
+      <video class="ms-cam" playsinline muted autoplay></video>
+      <div class="ms-guide" id="camGuide">
+        <span class="ms-corner ms-c1"></span><span class="ms-corner ms-c2"></span>
+        <span class="ms-corner ms-c3"></span><span class="ms-corner ms-c4"></span>
+        <div class="ms-zone ms-zone-name">NAMN</div>
+        <div class="ms-zone ms-zone-num">NUMMER</div>
+      </div>
+      <div class="ms-camhead"><span>SKANNA KORT</span>
+        <button type="button" class="ms-close" aria-label="Stäng kameran">✕ STÄNG</button></div>
+      <div class="ms-cambottom">
+        <div class="ms-camhunt" id="camHint">Startar kameran…</div>
+        <button type="button" class="ms-shutter" id="camShot" aria-label="Ta bild av kortet"></button>
+        <div class="ms-camrow">
+          <button type="button" class="ms-close" id="camPick">🖼 Välj bild i stället</button>
+          <button type="button" class="ms-close" id="camTorch" hidden>🔦 Ficklampa</button>
+        </div>
+      </div>`;
+    overlay.hidden = false; document.body.style.overflow = "hidden";
+    overlay.querySelector(".ms-close").addEventListener("click", closeScan);
+    overlay.querySelector("#camPick").addEventListener("click", () => file.click());
+    const video = overlay.querySelector(".ms-cam");
+    const guide = overlay.querySelector("#camGuide");
+    const hint = overlay.querySelector("#camHint");
+    loadOcr().catch(() => {}); loadIndex();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {facingMode: {ideal: "environment"},
+          width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
+    } catch (err) {
+      if (token !== scanToken) return;
+      hint.textContent = err && err.name === "NotAllowedError"
+        ? "Kameraåtkomst nekades — tillåt kameran för sidan, eller välj en bild."
+        : "Kameran kunde inte startas — välj en bild i stället.";
+      return;
+    }
+    if (token !== scanToken) { stream.getTracks().forEach(t => t.stop()); return; }
+    camStream = stream; video.srcObject = stream;
+    try { await video.play(); } catch (e) {}
+    hint.textContent = "Lägg kortet innanför ramen";
+    const track = stream.getVideoTracks()[0];
+    const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.torch) {
+      const torchBtn = overlay.querySelector("#camTorch");
+      torchBtn.hidden = false; let torchOn = false;
+      torchBtn.addEventListener("click", async () => {
+        torchOn = !torchOn;
+        try { await track.applyConstraints({advanced: [{torch: torchOn}]}); }
+        catch (e) { torchOn = !torchOn; }
+      });
+    }
+    // Riktningshjälp: detektera kortet i livebilden ~1,5 ggr/s
+    // och jämför med ramen. Blockerar aldrig avtryckaren.
+    const dc = document.createElement("canvas");
+    let aligned = false;
+    camTimer = setInterval(() => {
+      if (token !== scanToken || video.readyState < 2 || !video.videoWidth) return;
+      const dw = 192, dh = Math.max(1, Math.round(video.videoHeight * dw / video.videoWidth));
+      dc.width = dw; dc.height = dh;
+      const dctx = dc.getContext("2d", {willReadFrequently: true});
+      let rect = null;
+      try {
+        dctx.drawImage(video, 0, 0, dw, dh);
+        rect = detectCardRect(dctx.getImageData(0, 0, dw, dh).data, dw, dh);
+      } catch (e) { rect = null; }
+      const gr = guide.getBoundingClientRect();
+      const src = guideSourceRect(video.videoWidth, video.videoHeight,
+        window.innerWidth, window.innerHeight,
+        {x: gr.left, y: gr.top, w: gr.width, h: gr.height});
+      const guideNorm = src && {x: src.x / video.videoWidth, y: src.y / video.videoHeight,
+        w: src.w / video.videoWidth, h: src.h / video.videoHeight};
+      const ok = rectOverlap(rect, guideNorm) > .5;
+      if (ok !== aligned) {
+        aligned = ok;
+        guide.classList.toggle("ok", ok);
+        hint.classList.toggle("ok", ok);
+        hint.textContent = ok ? "Kortet ligger rätt — tryck på knappen 📸"
+          : "Lägg kortet innanför ramen";
+      }
+    }, 650);
+    overlay.querySelector("#camShot").addEventListener("click", () => {
+      if (!video.videoWidth) return;
+      const gr = guide.getBoundingClientRect();
+      const src = guideSourceRect(video.videoWidth, video.videoHeight,
+        window.innerWidth, window.innerHeight,
+        {x: gr.left, y: gr.top, w: gr.width, h: gr.height});
+      if (!src) return;
+      const scale = Math.min(1, 1400 / src.w);
+      const c = document.createElement("canvas");
+      c.width = Math.round(src.w * scale); c.height = Math.round(src.h * scale);
+      c.getContext("2d").drawImage(video, src.x, src.y, src.w, src.h, 0, 0, c.width, c.height);
+      stopCamera();
+      c.toBlob(b => { if (b) scan(b, true); }, "image/jpeg", .92);
+    });
+  }
+  btn.addEventListener("click", openCamera);
   file.addEventListener("change", () => {
     const f = file.files && file.files[0]; file.value = "";
     if (f) scan(f);
