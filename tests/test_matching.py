@@ -192,6 +192,32 @@ check("seller search item", fetch.parse_seller(
 check("seller item response", fetch.parse_seller(
     {"seller": {"id": 202, "alias": "pokesamlaren"}}) == ("pokesamlaren", 202))
 check("seller unknown", fetch.parse_seller({}) == (None, None))
+# Säljaromdöme: feedback/summary -> pos/neg 12 mån (+1 mån), ogiltigt=None.
+check("feedback summary", fetch.parse_feedback_summary(
+    {"lastMonth": {"totalPositive": 5, "totalNegative": 0},
+     "lastSixMonth": {"totalPositive": 40, "totalNegative": 1},
+     "lastTwelveMonth": {"totalPositive": 123, "totalNegative": 1}},
+    "2026-12-19") == {"pos12": 123, "neg12": 1, "pos1": 5, "neg1": 0,
+                      "fetchedAt": "2026-12-19"})
+check("feedback invalid", fetch.parse_feedback_summary(
+    {"lastTwelveMonth": {"totalPositive": -1}}) is None
+    and fetch.parse_feedback_summary({}) is None)
+_fb_cards = [{"sellerId": 202, "endDate": "2026-12-19T20:00:00"},
+             {"sellerId": 202, "endDate": "2026-12-19T21:00:00"},
+             {"sellerId": 101, "endDate": "2026-12-19T19:00:00"}]
+_fb_calls = []
+def _fb_fetch(sid):
+    _fb_calls.append(sid)
+    return {"lastTwelveMonth": {"totalPositive": 10, "totalNegative": 0}}
+check("feedback enrich per seller", fetch.enrich_seller_feedback(
+    _fb_cards, "id", "key", cache={}, fetcher=_fb_fetch) == 2
+    and sorted(_fb_calls) == ["101", "202"]
+    and all(c["sellerFeedback"]["pos12"] == 10 for c in _fb_cards))
+check("feedback cache fresh no fetch", fetch.enrich_seller_feedback(
+    _fb_cards, "id", "key",
+    cache={sid: c["sellerFeedback"] for sid, c in
+           zip(["202", "101"], [_fb_cards[0], _fb_cards[2]])},
+    fetcher=lambda sid: (_ for _ in ()).throw(AssertionError)) == 0)
 items = []
 for i, (sid, alias) in enumerate([(202, "pokesamlaren"), (202, "pokesamlaren"),
                                   (101, "kortbutiken"), (None, None)]):

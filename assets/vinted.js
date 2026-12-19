@@ -666,16 +666,15 @@
         slides0=gallerySlides(c,sellerImg), img=slides0[0]?.src||null,
         sellerFirst=!!slides0[0]?.seller;
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}">
-        <div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
+        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}</div>
         ${sellerFirst?`<div class="small imgcredit">Säljarens foto · <a href="${esc(c.url)}">öppna annonsen på Vinted ↗</a></div>`:""}
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div><span class="badge ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge">Fast pris</span>${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>
-          <div class="title"><a href="${esc(c.url)}">${esc(c.title)}</a></div>
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickLine}
           ${priceTrendLine(c)}
-          ${cmLine}${pcLine}${soldLine}${sellerLine}${window.sellerRiskLine?window.sellerRiskLine(c):""}
+          ${cmLine}${pcLine}${soldLine}${sellerLine}${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
           ${isNonSingle(c)?"":`<label class="condition-picker">Skick:

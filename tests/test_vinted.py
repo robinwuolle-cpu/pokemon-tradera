@@ -54,7 +54,7 @@ class VintedTest(unittest.TestCase):
         self.assertEqual(v.extract_listings(html), [
             {"id":"123", "title":"Charizard 4/102", "url":"https://www.vinted.se/items/123-charizard",
              "price":150.0,"currency":"SEK","seller":None,"sellerId":None,
-             "sellerUrl":None,"sellerImage":None,"sellerImageLarge":None,"sellerImages":[]}])
+             "sellerUrl":None,"sellerFeedback":None,"sellerImage":None,"sellerImageLarge":None,"sellerImages":[]}])
 
     def test_seller_link_grid_flight_and_jsonld(self):
         # Säljarlänk i grid-kortet: namn + profil-URL plockas ut så
@@ -615,6 +615,30 @@ class VintedTest(unittest.TestCase):
             self.assertEqual(result["status"],"error")
             self.assertEqual(result["generatedAt"],"old")
             self.assertEqual(result["cards"],[{"id":"1"}])
+
+
+class SellerFeedbackTests(unittest.TestCase):
+    def test_feedback_from_user_object(self):
+        self.assertEqual(
+            v.seller_feedback({"feedback_count": 42,
+                               "feedback_reputation": 0.98}),
+            {"count": 42, "reputation": 0.98})
+        self.assertEqual(
+            v.seller_feedback({"positive_feedback_count": 9,
+                               "negative_feedback_count": 1}),
+            {"pos": 9, "neg": 1, "count": 10})
+        self.assertIsNone(v.seller_feedback({"login": "x"}))
+        self.assertIsNone(v.seller_feedback(None))
+
+    def test_feedback_registry_exact_seller(self):
+        html = ('<script>self.__next_f.push([1,"'
+                + json.dumps(json.dumps(
+                    {"user": {"id": 777, "login": "mew_seller",
+                              "feedback_count": 42,
+                              "feedback_reputation": 0.98}}))[1:-1]
+                + '"])</script>')
+        self.assertEqual(v.flight_seller_feedback(html),
+                         {"777": {"count": 42, "reputation": 0.98}})
 
 
 if __name__ == "__main__":

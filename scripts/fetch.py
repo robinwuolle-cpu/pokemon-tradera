@@ -1579,6 +1579,141 @@ def parse_seller_images(obj):
     return [best[k][1] for k in order][:20]
 
 
+def parse_feedback_summary(obj, fetched_at=None):
+    """Säljaromdöme ur GET /v4/users/{id}/feedback/summary.
+
+    Svaret har lastMonth/lastSixMonth/lastTwelveMonth med
+    totalPositive/totalNegative. Vi sparar 12-månaders (och
+    senaste månaden) — det är omdömet Robin vill se i annonsen.
+    Ogiltigt/okänt -> None, aldrig gissat.
+    """
+    if not isinstance(obj, dict):
+        return None
+    def period(key):
+        v = obj.get(key)
+        if not isinstance(v, dict):
+            return None, None
+        pos, neg = v.get("totalPositive"), v.get("totalNegative")
+        if not (isinstance(pos, int) and isinstance(neg, int)
+                and pos >= 0 and neg >= 0):
+            return None, None
+        return pos, neg
+    pos12, neg12 = period("lastTwelveMonth")
+    if pos12 is None:
+        return None
+    pos1, neg1 = period("lastMonth")
+    out = {"pos12": pos12, "neg12": neg12}
+    if pos1 is not None:
+        out["pos1"], out["neg1"] = pos1, neg1
+    if fetched_at:
+        out["fetchedAt"] = fetched_at
+    return out
+
+
+def previous_seller_feedback():
+    """Omdömescache ur förra data/today.json, per sellerId."""
+    try:
+        prev = json.loads((ROOT / "data/today.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    out = {}
+    for c in prev.get("cards") or []:
+        fb = c.get("sellerFeedback")
+        if c.get("sellerId") is not None and isinstance(fb, dict) \
+                and isinstance(fb.get("pos12"), int):
+            out[str(c["sellerId"])] = fb
+    return out
+
+
+def enrich_seller_feedback(cards, app_id, app_key, cap=None, cache=None,
+                           fetcher=None, now=None):
+    """Säljaromdöme (12 mån) på varje kort, per unik säljare.
+
+    Ett anrop per unik sellerId (GET /v4/users/{id}/feedback/
+    summary, 10 000/dygn/metod), tak per körning
+    (SELLER_FEEDBACK_MAX_PER_RUN, std 500) prioriterat på flest
+    auktioner först. Cache ur förra körningen återanvänds i
+    7 dagar så täckningen växer utan omhämtning. 429 avbryter.
+    Fel lämnar omdömet okänt (ingen rad i annonsen).
+    """
+    if cap is None:
+        try:
+            cap = int(os.environ.get("SELLER_FEEDBACK_MAX_PER_RUN") or 500)
+        except ValueError:
+            cap = 500
+    now = now or datetime.now(TZ)
+    cache = dict(previous_seller_feedback() if cache is None else cache)
+    by_seller = {}
+    for c in cards:
+        if c.get("sellerId") is not None:
+            by_seller.setdefault(str(c["sellerId"]), []).append(c)
+    def fresh(fb):
+        try:
+            at = datetime.fromisoformat(str(fb.get("fetchedAt")))
+        except (ValueError, TypeError):
+            return False
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=TZ)
+        return (now - at).days < 7
+    todo = []
+    for sid, group in by_seller.items():
+        fb = cache.get(sid)
+        if fb and fresh(fb):
+            for c in group:
+                c["sellerFeedback"] = fb
+        else:
+            if fb:  # gammal cache visas tills ny hämtats
+                for c in group:
+                    c["sellerFeedback"] = fb
+            todo.append((sid, group))
+    todo.sort(key=lambda kv: (-len(kv[1]),
+                              min(c.get("endDate") or "" for c in kv[1])))
+    todo = todo[:max(cap, 0)]
+    if not todo:
+        return 0
+    headers = {"X-App-Id": str(app_id).strip(),
+               "X-App-Key": str(app_key).strip(),
+               "User-Agent": "Mozilla/5.0 (pokemon-tradera price comparison)",
+               "Accept": "application/json"}
+    stamp = now.date().isoformat()
+    def fetch_one(sid):
+        if fetcher is not None:
+            return sid, fetcher(sid)
+        req = urllib.request.Request(
+            f"{TRADERA}/users/{sid}/feedback/summary", headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return sid, json.loads(r.read().decode("utf-8"))
+    done = errors = 0
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=5)
+    try:
+        for fut in concurrent.futures.as_completed(
+                [pool.submit(fetch_one, sid) for sid, _ in todo]):
+            try:
+                sid, obj = fut.result()
+            except Exception as e:
+                errors += 1
+                if errors == 1:
+                    print(f"VARNING: omdömeshämtning misslyckades: {e}",
+                          file=sys.stderr)
+                if getattr(e, "code", None) == 429:
+                    print("Tradera 429: avbryter omdömeshämtningen, "
+                          "resten nästa körning.", file=sys.stderr)
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
+                continue
+            fb = parse_feedback_summary(obj, stamp)
+            if fb:
+                for c in by_seller[sid]:
+                    c["sellerFeedback"] = fb
+                done += 1
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    if errors:
+        print(f"Omdöme: {errors} hämtningar misslyckades, lämnas okända.",
+              file=sys.stderr)
+    return done
+
+
 def seller_key(card):
     """Stabil nyckel för samma säljare: id först, annars namn (case-insens.)."""
     if card.get("sellerId") is not None:
@@ -1750,6 +1885,7 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
             "imagesChecked": bool(cached.get("imagesChecked")),
             # Säljare för filter/gruppering "samma säljare" (samfrakt!).
             "seller": seller, "sellerId": seller_id, "sellerCount": None,
+            "sellerFeedback": None,
             "maxBidSek": None, "maxBidExclShipping": False,
             "suspect": suspect,
             "_categoryId": it.get("categoryId"),
@@ -1968,6 +2104,7 @@ def merge_final_prices(prev, sold_items, now=None):
 # läggs data/sold*.json till i workflowens git add kan det tas bort.
 SOLD_PENDING_DAYS = 14
 _SOLD_FIELDS = ("id", "title", "url", "thumbnail", "seller", "sellerId",
+                "sellerFeedback",
                 "endDate", "kind", "grade", "category", "variantNote",
                 "shippingSek",
                 "pickupOnly", "buyItNowSek", "currentPriceSek", "bidCount",
@@ -2558,6 +2695,12 @@ def main():
         checked = sum(1 for c in cards if c.get("imagesChecked"))
         print(f"Bilder: {checked}/{len(cards)} kontrollerade, "
               f"{multi} med flera säljarbilder.")
+    if app_id and app_key and not mock \
+            and os.environ.get("SKIP_SELLER_FEEDBACK") != "1":
+        fetched_fb = enrich_seller_feedback(cards, app_id, app_key)
+        with_fb = sum(1 for c in cards if c.get("sellerFeedback"))
+        print(f"Säljaromdöme: {with_fb}/{len(cards)} kort med omdöme "
+              f"({fetched_fb} säljare nyhämtade).")
     final_prices = {}
     if app_id and app_key and not mock \
             and os.environ.get("SKIP_FINAL_PRICES") != "1":

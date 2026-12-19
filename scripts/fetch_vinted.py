@@ -134,6 +134,70 @@ def dom_seller_name(text):
     return token
 
 
+def seller_feedback(user):
+    """Säljaromdöme ur ett Vinted user-objekt, annars None.
+
+    Flight-datan kan bära feedback_count + feedback_reputation
+    (andel positiva 0-1) och/eller positiva/negativa antal.
+    Bara verifierbara tal sparas; saknas de blir det ingen rad
+    i annonsen i stället för ett gissat omdöme.
+    """
+    if not isinstance(user, dict):
+        return None
+    src = user
+    profile = user.get("profile")
+    def num(*keys):
+        for k in keys:
+            for s in (src, profile if isinstance(profile, dict) else {}):
+                v = s.get(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    return v
+        return None
+    count = num("feedback_count", "feedbackCount", "reviews_count",
+                "review_count", "ratings_count")
+    pos = num("positive_feedback_count", "positiveFeedbackCount",
+              "feedback_positive", "positive_count")
+    neg = num("negative_feedback_count", "negativeFeedbackCount",
+              "feedback_negative", "negative_count")
+    rep = num("feedback_reputation", "feedbackReputation", "reputation",
+              "rating", "average_rating")
+    out = {}
+    if count is not None and count >= 0:
+        out["count"] = int(count)
+    if pos is not None and pos >= 0:
+        out["pos"] = int(pos)
+    if neg is not None and neg >= 0:
+        out["neg"] = int(neg)
+    if rep is not None and 0 <= rep <= 100:
+        out["reputation"] = rep
+    if "count" not in out and "pos" in out and "neg" in out:
+        out["count"] = out["pos"] + out["neg"]
+    return out or None
+
+
+def flight_seller_feedback(html, stream=None):
+    """sellerId -> omdöme ur flight-datans user-objekt (samma HTML)."""
+    if stream is None:
+        stream = flight_stream(html)
+    out = {}
+    for mark in ('"user":', '"seller":', '"owner":', '"member":'):
+        at = stream.find(mark)
+        while at >= 0:
+            try:
+                pos = at + len(mark)
+                while pos < len(stream) and stream[pos] in " \t\r\n":
+                    pos += 1
+                value, _ = json.JSONDecoder().raw_decode(stream, pos)
+            except ValueError:
+                value = None
+            _name, uid, _url = seller_info(value)
+            fb = seller_feedback(value)
+            if uid and fb and uid not in out:
+                out[uid] = fb
+            at = stream.find(mark, at + len(mark))
+    return out
+
+
 def merge_seller_fields(target, source):
     """Fyll saknade seller/sellerId/sellerUrl i target från source.
 
@@ -161,6 +225,11 @@ def merge_seller_fields(target, source):
         changed = True
     if url and not target.get("sellerUrl"):
         target["sellerUrl"] = url
+        changed = True
+    if isinstance(source, dict) and isinstance(
+            source.get("sellerFeedback"), dict) \
+            and not target.get("sellerFeedback"):
+        target["sellerFeedback"] = source["sellerFeedback"]
         changed = True
     return changed
 
@@ -802,6 +871,7 @@ def extract_listings(html):
             item = {"id": key, "title": title, "url": url,
                     "price": amount[0], "currency": amount[1],
                     "seller": name, "sellerId": uid, "sellerUrl": profile,
+                    "sellerFeedback": None,
                     "sellerImage": seller_image(image),
                     "sellerImageLarge": largest_image(image_large)
                     if image_large and image_size_score(
@@ -940,6 +1010,12 @@ def extract_listings(html):
         if name:
             merge_seller_fields(item, (name, item.get("sellerId"),
                                        item.get("sellerUrl")))
+    # Säljaromdöme ur samma flight-data, kopplat via exakt sellerId.
+    feedback = flight_seller_feedback(html, stream)
+    for item in results.values():
+        fb = feedback.get(str(item.get("sellerId") or ""))
+        if fb and not item.get("sellerFeedback"):
+            item["sellerFeedback"] = fb
     # Alla signerade foton (största varianten, f800) ur flight-datan
     # till foto-popupen; gridens 310x430 blir suddig förstorad.
     for key, imgs in flight_photos(html, stream).items():
@@ -1172,11 +1248,14 @@ def merge_previous_sellers(listings, old):
     id för sellerChecked). Returnerar antal annonser som fick namn.
     """
     names, checked_ids, checked_sellers = {}, set(), set()
+    feedback = {}
     for c in old.get("cards", []):
         if not isinstance(c, dict):
             continue
         if c.get("seller") and c.get("sellerId"):
             names.setdefault(str(c["sellerId"]), c["seller"])
+        if isinstance(c.get("sellerFeedback"), dict) and c.get("sellerId"):
+            feedback.setdefault(str(c["sellerId"]), c["sellerFeedback"])
         if c.get("sellerChecked"):
             if c.get("id") is not None:
                 checked_ids.add(str(c["id"]))
@@ -1188,6 +1267,8 @@ def merge_previous_sellers(listings, old):
         if uid and not item.get("seller") and uid in names:
             item["seller"] = names[uid]
             filled += 1
+        if uid and not item.get("sellerFeedback") and uid in feedback:
+            item["sellerFeedback"] = feedback[uid]
         if str(item.get("id")) in checked_ids or uid in checked_sellers:
             item["sellerChecked"] = True
     return filled
@@ -1258,6 +1339,12 @@ def enrich_detail_photos(cards, delay, limit, deadline=None):
                     card.get("sellerImageLarge") or ""):
                 card["sellerImageLarge"] = same[0]
         card["imagesChecked"] = True
+        if not card.get("sellerFeedback") and card.get("sellerId"):
+            fb = flight_seller_feedback(html).get(str(card["sellerId"]))
+            if fb:
+                for other in cards:
+                    if str(other.get("sellerId") or "") == str(card["sellerId"]):
+                        other["sellerFeedback"] = fb
         if not card.get("seller"):
             info = extract_item_seller(html, card.get("sellerId"),
                                        card.get("id"))
@@ -1380,7 +1467,7 @@ def previous_data(path):
 def reprice_existing(path):
     """Prisomräkning utan Vinted-anrop; bevara originalets hämtningstid/status."""
     old = previous_data(path)
-    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "imagesChecked", "seller", "sellerId", "sellerUrl", "sellerChecked") if k in c}
+    items = [{k: c[k] for k in ("id", "title", "url", "price", "currency", "titleSource", "catalogTotal", "catalogTotalCurrency", "buyerTotalSource", "sellerImage", "sellerImageLarge", "sellerImages", "imagesChecked", "seller", "sellerId", "sellerUrl", "sellerChecked", "sellerFeedback") if k in c}
              for c in old.get("cards", []) if all(k in c for k in ("id", "title", "url", "price", "currency"))]
     if not items:
         print("Ingen Vinted-snapshot att prisomräkna.")

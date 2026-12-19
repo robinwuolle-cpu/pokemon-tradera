@@ -501,8 +501,48 @@
   // --- 11-15 (Robin 2026-12-19) --------------------------------------
   // 12 Säljarrisk: ärlig heuristik av det datan faktiskt bär
   // (antal annonser, känd/okänd säljare) — INTE ett omdöme.
+  // Säljaromdöme i annonsen (Robin 2026-12-19): riktiga siffror
+  // från Tradera (positiva/negativa 12 mån) resp. Vinted (antal
+  // omdömen + andel positiva), hämtade server-side. Saknas data
+  // visas ingen rad — aldrig ett gissat omdöme.
+  window.sellerFeedbackLine = c => {
+    const f = c && c.sellerFeedback;
+    if (!f || typeof f !== "object") return "";
+    const pct = (pos, total) => total > 0
+      ? (Math.round(pos / total * 1000) / 10).toString().replace(".", ",") + "%"
+      : null;
+    if (Number.isInteger(f.pos12) && Number.isInteger(f.neg12)) {
+      const total = f.pos12 + f.neg12;
+      if (!total)
+        return `<div class="small">⭐ Omdöme på Tradera: inga omdömen senaste 12 mån</div>`;
+      return `<div class="small">⭐ Omdöme på Tradera (12 mån): ` +
+        `<strong>${f.pos12} positiva</strong> · ${f.neg12} negativa · ` +
+        `${pct(f.pos12, total)} positiva</div>`;
+    }
+    const count = Number.isInteger(f.count) ? f.count
+      : (Number.isInteger(f.pos) && Number.isInteger(f.neg)
+         ? f.pos + f.neg : null);
+    let share = null;
+    if (Number.isInteger(f.pos) && count) share = pct(f.pos, count);
+    else if (typeof f.reputation === "number") {
+      if (f.reputation <= 1) share = pct(f.reputation, 1);
+      else if (f.reputation <= 5)
+        share = (Math.round(f.reputation * 10) / 10)
+          .toString().replace(".", ",") + " av 5";
+      else share = pct(f.reputation, 100);
+    }
+    if (count == null && !share) return "";
+    if (count === 0)
+      return `<div class="small">⭐ Omdöme på Vinted: inga omdömen än</div>`;
+    return `<div class="small">⭐ Omdöme på Vinted: ` +
+      (count != null ? `<strong>${count} omdömen</strong>` : "") +
+      (share ? `${count != null ? " · " : ""}${share}` +
+        (share.endsWith("%") ? " positiva" : "") : "") + `</div>`;
+  };
   window.sellerRiskLine = c => {
     if (!c) return "";
+    // Riktigt omdöme ersätter riskheuristiken (mindre brus).
+    if (window.sellerFeedbackLine(c)) return "";
     const n = c.sellerCount || 0;
     if (!c.seller && !c.sellerId)
       return `<div class="small">⚪ Säljarrisk: säljare okänd i datan — kolla omdömen på annonsen</div>`;
