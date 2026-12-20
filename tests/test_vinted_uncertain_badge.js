@@ -16,7 +16,7 @@ assert(badge.includes('cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.prod
 assert(!badge.includes('cm.confidence!=="exact"||cm.candidates>1)'),
   "gamla badge-villkoret borta");
 const sw = fs.readFileSync("sw.js", "utf8");
-assert(sw.includes("pokescalpergang-v154"), "SW v154");
+assert(sw.includes("pokescalpergang-v155"), "SW v155");
 const html = fs.readFileSync("vinted.html", "utf8");
-assert(html.includes("assets/vinted.js?v=20261220vintedosaker"), "cache-bust vinted.js");
+assert(html.includes("assets/vinted.js?v=20261220vintedbak"), "cache-bust vinted.js");
 console.log("test_vinted_uncertain_badge OK");

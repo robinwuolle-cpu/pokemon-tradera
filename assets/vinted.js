@@ -478,8 +478,8 @@
   window.PokeFilterSeller=filterSeller;
   // Bara säljarbilder visas (ingen kortbild, Robin 2026-12-19).
   window.imgFallbackVinted=function(img){
-    if(img.dataset.seller&&img.src!==img.dataset.seller&&!img.dataset.triedSeller){img.dataset.triedSeller="1";
-      img.classList.add("sellerimg"); img.src=img.dataset.seller; return;}
+    if(img.dataset.sellerImg&&img.src!==img.dataset.sellerImg&&!img.dataset.triedSeller){img.dataset.triedSeller="1";
+      img.classList.add("sellerimg"); img.src=img.dataset.sellerImg; return;}
     img.outerHTML=`<div class="noimg">🃏</div>`;
   };
   let setdbCache=null,manualIndexCache=null;
@@ -563,24 +563,7 @@
     const score=h=>text.includes(" "+normText(h.set.name)+" ")?1:0;
     return hits.sort((a,b)=>score(b)-score(a));
   }
-  // Setbyte: bara registrerade set där BÅDE namn och tryckt
-  // nummer stämmer (Classic räknas på originalets nummer).
-  function setSwitchCandidates(c,sets){
-    const cm=c.cardmarket||{},name=normText(cm.name||"");
-    const frac=/\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*\d{2,3}\b/.exec(cm.cardNumber||c.title||"");
-    const num=frac?lidKey(frac[1]):lidKey(cm.cardNumber||"");
-    if(!name||!num)return[];
-    const hits=[];
-    for(const s of sets)for(const[lid,n]of s.cards){
-      if(normText(n)!==name)continue;
-      const printed=window.classicPrintedNum?window.classicPrintedNum(s.id,lid):null;
-      if(lidKey(lid)===num||(printed!=null&&lidKey(String(printed))===num))
-        hits.push({set:s,lid,name:n});}
-    const cur=normText(cm.setName||"");
-    return hits.sort((a,b)=>(normText(b.set.name)===cur)-(normText(a.set.name)===cur)||
-      a.set.name.localeCompare(b.set.name,"sv"));
-  }
-  async function manualMatchPrompt(c,setSwitch=false){
+  async function manualMatchPrompt(c){
     const existing=manualOf(c), key=cardKey(c);
     let sets,index;
     try{[sets,index]=await loadManualData();}
@@ -592,20 +575,15 @@
       [cm.name,cm.cardNumber,cm.setName].filter(Boolean).join(" "),
       [cm.cardNumber,cm.setName].filter(Boolean).join(" ")];
     let hits=[],input=c.title||"";
-    if(setSwitch){hits=setSwitchCandidates(c,sets);
-      input=[cm.name,cm.cardNumber].filter(Boolean).join(" ");
-      if(!hits.length){alert("Inget registrerat set har både namnet "+(cm.name||"?")+
-        " och numret "+(cm.cardNumber||"?")+". Setbyte kräver att namn och nummer "+
-        "stämmer — flagga matchningen eller rätta via ⚠️ i stället.");return;}}
-    for(const seed of setSwitch?[]:seeds){if(!seed)continue;
+    for(const seed of seeds){if(!seed)continue;
       hits=resolveManualInput(seed,sets);
       if(hits.length){input=seed;break;}}
-    if(!setSwitch&&!hits.length){
+    if(!hits.length){
       const fm=/\b[A-Za-z]{0,4}\d{1,3}\s*\/\s*\d{2,3}\b/.exec(c.title||"");
       if(fm){hits=resolveManualInput(fm[0],sets);input=fm[0];}}
-    if(!setSwitch&&!hits.length&&cm.name){hits=nameCandidates(cm.name,sets,c.title);
+    if(!hits.length&&cm.name){hits=nameCandidates(cm.name,sets,c.title);
       if(hits.length)input=cm.name;}
-    if(!setSwitch&&cm.name)for(const h of nameCandidates(cm.name,sets,c.title))
+    if(cm.name)for(const h of nameCandidates(cm.name,sets,c.title))
       if(!hits.some(x=>x.set.id===h.set.id&&lidKey(x.lid)===lidKey(h.lid)))hits.push(h);
     const removeNote=existing?`\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`:"";
     let picked=null;
@@ -621,12 +599,9 @@
       // Alla alternativ numrerade, upp till 20 åt gången; fler än så
       // visar totalantal och smalnas av med eget kortnummer/set.
       const shownHits=hits.slice(0,20);
-      const list=shownHits.map((h,i)=>`${i+1}. ${h.set.name} · ${h.name} ${h.lid}/${h.set.official??"?"}`+
-        (setSwitch&&normText(h.set.name)===normText(cm.setName||"")?" (nuvarande)":"")).join("\n");
+      const list=shownHits.map((h,i)=>`${i+1}. ${h.set.name} · ${h.name} ${h.lid}/${h.set.official??"?"}`).join("\n");
       const moreNote=hits.length>shownHits.length?`\nVisar ${shownHits.length} av ${hits.length} alternativ — skriv kortnummer/set för att smalna av.`:"";
-      const choice=prompt(setSwitch
-        ?`Byt set för ${cm.name||"kortet"} ${cm.cardNumber||""} — bara registrerade set där namn och nummer stämmer. Skriv bara numret (1–${shownHits.length}):\n${list}`+moreNote+`\n\nBytet delas som rättning med ditt namn (admin ser vem som bytt) och blir grönt när premium+ accepterar.`
-        :`Lägg till set / välj rätt kort — set som passar, exakt först. Skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}`+moreNote+`\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102 eller 203/193 30th.`+removeNote,"1");
+      const choice=prompt(`Lägg till set / välj rätt kort — set som passar, exakt först. Skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}`+moreNote+`\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102 eller 203/193 30th.`+removeNote,"1");
       if(choice==null)return;
       const t=choice.trim();
       if(/^ta bort$/i.test(t)&&existing){
@@ -636,7 +611,6 @@
       const nt=normText(t);
       const named=shownHits.filter(h=>nt&&nt.includes(normText(h.name))&&nt.includes(normText(h.set.name)));
       if(named.length===1){picked=named[0];break;}
-      if(setSwitch){alert(`Skriv bara numret 1–${shownHits.length} ur listan. Setbyte tillåter bara set där namn och nummer stämmer.`);continue;}
       const next=resolveManualInput(t,sets);
       if(next.length){hits=next;input=t;}
       else alert(`Skriv bara numret 1–${shownHits.length}, t.ex. 1 — eller ett kortnummer/set som 4/102.`);
@@ -645,7 +619,7 @@
     if(!entry){alert(`${h.name} · ${h.set.name} ${h.lid} hittades, men saknar Cardmarket-pris i indexet.`);return;}
     const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=entry;
     tombstones.manual.delete(key);
-    manualMatches[key]={input:setSwitch?`setbyte: ${cm.setName||"saknas"} ${cm.cardNumber||""} → ${setName} ${label}`.slice(0,100):String(input).trim(),name,setName,setId:h.set.id,label,idProduct,
+    manualMatches[key]={input:String(input).trim(),name,setName,setId:h.set.id,label,idProduct,
       trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard,card:{...c,suspect:c.suspect}};
     saveManual();
     if(window.PokeCorrections)
@@ -721,13 +695,11 @@
       // Säljarens namn + antal annonser under raden
       // ograderat/Fast pris/Följer (Robin 2026-12-19 19:00).
       // Set synligt direkt på annonsen (Robin 2026-12-20).
-      // Tryck på setet byter set på plats (Robin 2026-12-20):
-      // bara set där namn + tryckt nummer stämmer listas.
       const setRow=isNonSingle(c)?""
         :cm&&cm.setName
-          ?`<button type="button" class="small set-row set-switch" data-manual="${esc(cardKey(c))}" data-set-switch="1" title="Tryck för att byta set — bara set där namn och nummer stämmer listas">Set: <strong>${esc(cm.setName)}</strong>${cm.cardNumber?` · ${esc(cm.cardNumber)}`:""}${cm.confidence!=="exact"?" · osäker matchning":""} · byt set ▾</button>`
+          ?`<div class="small set-row">Set: <strong>${esc(cm.setName)}</strong>${cm.cardNumber?` · ${esc(cm.cardNumber)}`:""}${cm.confidence!=="exact"?" · osäker matchning":""}</div>`
           :cm&&(cm.name||cm.cardNumber)
-            ?`<button type="button" class="small set-row set-missing" data-manual="${esc(cardKey(c))}" data-set-switch="1" title="Tryck för att lägga till set ur listan med passande set">Set: saknas — tryck för att lägga till set</button>`
+            ?`<button type="button" class="small set-row set-missing" data-manual="${esc(cardKey(c))}" title="Tryck för att lägga till set ur listan med passande set">Set: saknas — tryck för att lägga till set</button>`
             :"";
       const sellerRow=c.seller
         ?`<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
@@ -794,7 +766,7 @@
         sellerFirst=!!slides0[0]?.seller;
       const soldExact=cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&cm.name&&(cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual");
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c)?"":' data-condition-eligible="1"'}${soldExact?` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber||"")}" data-sold-set="${esc(cm.setId||"")}" data-sold-set-name="${esc(cm.setName||"")}"`:""}>
-        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
+        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller-img="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div class="badge-row-primary"><span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge time-badge">Fast pris</span>${markStar}</div>
@@ -923,13 +895,13 @@
       if(open)expandedCards.add(b.dataset.cardMore);else expandedCards.delete(b.dataset.cardMore);}));
     restoreAnchor(anchor);
     const find=k=>visibleCards().find(x=>cardKey(x)===k);
-    document.querySelectorAll("[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));
+    document.querySelectorAll("button[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));
     document.querySelectorAll("[data-clear-seller]").forEach(b=>b.addEventListener("click",()=>{
       $("seller").value="";shown=PAGE;render();window.scrollTo({top:0,behavior:"smooth"});}));
     document.querySelectorAll("[data-mark]").forEach(b=>b.addEventListener("click",()=>{
       const c=find(b.dataset.key); if(c)setMark(c,b.dataset.mark);}));
     document.querySelectorAll("[data-manual]").forEach(b=>b.addEventListener("click",()=>{
-      const c=find(b.dataset.manual); if(c)manualMatchPrompt(c,b.dataset.setSwitch==="1");}));
+      const c=find(b.dataset.manual); if(c)manualMatchPrompt(c);}));
     document.querySelectorAll("[data-star]").forEach(b=>b.addEventListener("click",()=>{
       const c=find(b.dataset.star); if(c)toggleFavorite(c);}));
     document.querySelectorAll("[data-fav-remove]").forEach(b=>b.addEventListener("click",()=>{
