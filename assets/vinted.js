@@ -704,10 +704,12 @@
         `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong><small>före frakt</small></div>`);
       const quickGrid=quickCells.length
         ?`<div class="quick${quickCells.length===1?" quick-one":""}">${quickCells.join("")}</div>`:"";
+      const gradedExplain=graded&&graded.explain
+        ?`<div class="small">🏷️ ${esc(graded.explain)}</div>`:"";
       const quickNote=(dispMp!=null?`<div class="small">Maxpris = ${graded?`graderat värde (${esc(graded.detail)})`:cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
            :isNonSingle(c)?`<div class="small">💡 Inget maxpris: ${kindLabel(c)} — inget uppskattat värde för icke-singel.</div>`
            :flagBlocked(c)?`<div class="small">💡 Inget maxpris: felaktig matchning godkänd av admin — tryck ⚠️ för att rätta.</div>`
-           :c.kind==="graded"?`<div class="small">💡 Inget maxpris: graderat — inget hämtat PriceCharting-pris för betyget ännu (Grade 9/PSA 10 finns under Visa mer när pris hämtats).</div>`
+           :c.kind==="graded"?`<div class="small">💡 Inget maxpris: graderat — inget hämtat pris ännu (betygstabellen hämtas vid nästa uppdatering).</div>`
            :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
       const markBadge=mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
@@ -736,7 +738,7 @@
 </div>
           <button type="button" class="card-more-btn" data-card-more="${esc(cardKey(c))}" aria-expanded="${expandedCards.has(cardKey(c))}">${expandedCards.has(cardKey(c))?"Visa mindre ⌃":"Visa mer ⌄"}</button>
           <div class="card-details"${expandedCards.has(cardKey(c))?"":" hidden"}>
-          ${quickNote}
+          ${quickNote}${gradedExplain}
           ${priceTrendLine(c)}
           ${cmLine}${pcLine}${soldLine}${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>

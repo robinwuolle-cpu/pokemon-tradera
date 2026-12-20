@@ -535,7 +535,14 @@ function pcLineHtml(key, url, variant) {
   const sek = pc.usdSek
     ? ` (≈${Math.round(p[0] * pc.usdSek).toLocaleString("sv-SE")} kr)`
     : "";
-  const grades = [p[1] != null ? `Grade 9 ${usd(p[1])}` : null,
+  const gt = pc.gradedPrices
+    ? pc.gradedPrices[variant && vp
+        ? key + "|" + PC_VARIANT_SLUGS[variant] : key] : null;
+  const gtab = gt && gt.g ? gt.g : {};
+  const grades = [gtab["7"] != null ? `Grade 7 ${usd(gtab["7"])}` : null,
+    gtab["8"] != null ? `Grade 8 ${usd(gtab["8"])}` : null,
+    p[1] != null ? `Grade 9 ${usd(p[1])}` : null,
+    gtab.cgc10 != null ? `CGC 10 ${usd(gtab.cgc10)}` : null,
     p[2] != null ? `PSA 10 ${usd(p[2])}` : null]
     .filter(Boolean).join(" · ");
   return link + (variant ? `${pcEsc(variant)} ` : "") +
@@ -656,78 +663,162 @@ window.pcBlendedSek = function (c) {
   return {value: Math.round((c.normalPriceSek + pcSek) / 2),
           cmSek: c.normalPriceSek, pcSek};
 };
-// Graderat värde (Robin 2026-12-20: "Graderat värde saknas
-// också"): exakt matchat graderat kort får värde från
-// PriceChartings hämtade pris för betyget — 10 -> PSA 10-priset,
-// 9 -> Grade 9-priset. Andra betyg (9.5, 8, okänt) gissas aldrig
-// fram ur de två priserna; då returneras null och kortet säger
-// ärligt att hämtat pris för betyget saknas. Variant i rubriken
-// kräver variantens egna priser (variantPrices), basproduktens
-// graderade pris visas aldrig som variantens.
+// Graderat värde (Robin 2026-12-20): exakt matchat graderat
+// kort får värde från PriceCharting, i den här ordningen — och
+// kortet skriver ut vilken nivå som använts ("Gör tydligt vad
+// den gör"):
+//   1. Bolagets eget pris för betyget (CGC 7, CGC 10 ...) när
+//      produktsidans betygstabell har det (gradedPrices).
+//   2. Grade-priset för samma betyg (Grade 7 = PSA 7-nivån;
+//      PriceChartings tabell är Ungraded/Grade 7/8/9/9.5/PSA 10,
+//      så CGC 7 har oftast inget eget pris).
+//   3. Ograderat värde (snitt Cardmarket + PriceCharting
+//      ograderad när båda finns) tills betygstabellen hämtats —
+//      tydligt märkt, aldrig utklätt till graderat pris.
+// Referenser skrivs alltid ut när de finns: ograderad, CGC 10
+// och Cardmarkets ograderade pris. Variant i rubriken kräver
+// variantens egna priser, basproduktens visas aldrig som
+// variantens.
+function pcGradeOf(c) {
+  const gradeText = String(c.grade || "") + " " + (c.title || "");
+  const gm = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
+    .exec(gradeText) ||
+    /\bgrade\s*(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
+      .exec(gradeText);
+  if (!gm) return null;
+  return {company: gm.length > 2
+            ? gm[1].toUpperCase().replace("BECKETT", "BGS") : null,
+          grade: gm.length > 2 ? gm[2] : gm[1]};
+}
+function pcUsd(n) {
+  return "$" + n.toLocaleString("en-US",
+    {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+function pcGradedResult(c, company, grade, table, consolePrice,
+                        date, japanese, allowCm) {
+  // table: betygstabell {ungraded, "7", "8", "9", "9.5", "10",
+  // cgc10, cgc7 ...} i USD. consolePrice: [ograderad, Grade 9,
+  // PSA 10, datum] från konsolsidan.
+  const g = table || {};
+  const ungradedUsd = g.ungraded != null ? g.ungraded
+    : consolePrice ? consolePrice[0] : null;
+  const psa10Usd = g["10"] != null ? g["10"]
+    : consolePrice ? consolePrice[2] : null;
+  const cgc10Usd = g.cgc10 != null ? g.cgc10 : null;
+  const cmSek = allowCm !== false &&
+    Number.isFinite(c.normalPriceSek) &&
+    c.normalPriceSek > 0 ? c.normalPriceSek : null;
+  const refs = [];
+  if (ungradedUsd != null) refs.push(`ograderad ${pcUsd(ungradedUsd)}`);
+  if (cgc10Usd != null) refs.push(`CGC 10 ${pcUsd(cgc10Usd)}`);
+  if (psa10Usd != null && grade !== "10")
+    refs.push(`PSA 10 ${pcUsd(psa10Usd)}`);
+  if (cmSek != null && !japanese)
+    refs.push(`Cardmarket ograderat ` +
+      `${cmSek.toLocaleString("sv-SE")} kr`);
+  const refText = refs.length
+    ? ` Referens: ${refs.join(" · ")}.` : "";
+  const ownKey = company
+    ? company.toLowerCase() + grade.replace(".", "") : null;
+  let usd = null, pcLabel = null, basis = null, explain = null;
+  if (ownKey && g[ownKey] != null) {
+    usd = g[ownKey]; basis = "exact-company";
+    pcLabel = `${company} ${grade}`;
+    explain = `Värdet är PriceChartings ${pcLabel}-pris ` +
+      `(bolagets eget pris för betyget).`;
+  } else if (grade === "10" && psa10Usd != null) {
+    usd = psa10Usd; basis = company === "PSA" ? "exact-company"
+      : "psa10-fallback";
+    pcLabel = "PSA 10";
+    explain = company && company !== "PSA"
+      ? `${company} 10 har inget eget hämtat PriceCharting-pris ` +
+        `ännu — värdet är PSA 10-priset.`
+      : "Värdet är PriceChartings PSA 10-pris.";
+  } else if (g[grade] != null ||
+             (grade === "9" && consolePrice &&
+              consolePrice[1] != null)) {
+    usd = g[grade] != null ? g[grade] : consolePrice[1];
+    basis = "grade"; pcLabel = "Grade " + grade;
+    explain = company
+      ? `${company} ${grade} har inget eget PriceCharting-pris ` +
+        `— värdet är Grade ${grade}-priset ` +
+        `(PSA ${grade}-nivån).`
+      : `Värdet är PriceChartings Grade ${grade}-pris.`;
+  }
+  const gradeLabel = company ? `${company} ${grade}`
+    : `Grade ${grade}`;
+  const src = japanese ? "PriceCharting japanskt" : "PriceCharting";
+  if (usd != null) {
+    const value = Math.round(usd * pcSection.usdSek);
+    if (!(value > 0)) return null;
+    return {value, usd, date: date || "", gradeLabel, pcLabel,
+      basis, japanese: !!japanese,
+      detail: `${src} ${pcLabel} ${pcUsd(usd)}`,
+      explain: explain + refText};
+  }
+  // Inget pris för betyget hämtat ännu: ograderat värde som
+  // golv, tydligt märkt — hellre en ärlig siffra än streck
+  // (Robin 2026-12-20, Umbreon CGC 7).
+  const pcSek = ungradedUsd != null
+    ? Math.round(ungradedUsd * pcSection.usdSek) : null;
+  const value = pcSek != null && cmSek != null && !japanese
+    ? Math.round((pcSek + cmSek) / 2)
+    : pcSek != null ? pcSek : cmSek;
+  if (!(value > 0)) return null;
+  const parts = [];
+  if (cmSek != null && !japanese)
+    parts.push(`Cardmarket ${cmSek.toLocaleString("sv-SE")} kr`);
+  if (pcSek != null)
+    parts.push(`${src} ograderad ${pcUsd(ungradedUsd)}`);
+  return {value, usd: ungradedUsd, date: date || "", gradeLabel,
+    pcLabel: "ograderad", basis: "ungraded",
+    japanese: !!japanese,
+    detail: parts.join(" + ") +
+      (parts.length > 1 ? " (snitt)" : ""),
+    explain: `Inget hämtat pris för ${gradeLabel} ännu — ` +
+      `värdet är det ograderade värdet tills betygstabellen ` +
+      `hämtats vid nästa uppdatering.` + refText};
+}
 window.pcGradedSek = function (c) {
   const cm = c && c.cardmarket;
   if (pcIsJapanese(c)) {
-    // Graderat japanskt: betygstabellen från japanska produkten
-    // (Grade 7/8/9/9.5/PSA 10) — Robins CGC 8 Rayquaza EX
-    // 123/XY-P får Grade 8-priset, aldrig gissat ur Grade 9.
     if (!pcSection || c.kind !== "graded" || c.suspect ||
         !pcSection.usdSek) return null;
-    const gradeText = String(c.grade || "") + " " + (c.title || "");
-    const gm = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
-      .exec(gradeText) ||
-      /\bgrade\s*(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
-        .exec(gradeText);
-    if (!gm) return null;
-    const company = gm.length > 2 ? gm[1].toUpperCase() : null;
-    const grade = gm.length > 2 ? gm[2] : gm[1];
+    const gr = pcGradeOf(c);
+    if (!gr) return null;
     const hit = pcJapaneseEntry(c);
     if (!hit) return null;
     const e = hit.entry;
-    const usd = grade === "10" ? (e.p && e.p[2])
-      : grade === "9" ? (e.p && e.p[1])
-      : e.g ? e.g[grade] : null;
-    if (usd == null) return null;
-    const value = Math.round(usd * pcSection.usdSek);
-    if (!(value > 0)) return null;
-    const pcLabel = grade === "10" ? "PSA 10" : "Grade " + grade;
-    return {value, usd, date: e.d || "",
-      gradeLabel: company ? `${company} ${grade}` : `Grade ${grade}`,
-      pcLabel, japanese: true,
-      detail: `PriceCharting japanskt ${pcLabel} $${usd.toLocaleString(
-        "en-US", {minimumFractionDigits: 2,
-                  maximumFractionDigits: 2})}`};
+    return pcGradedResult(c, gr.company, gr.grade, e.g,
+      e.p, e.d || "", true);
   }
   if (!pcSection || !cm || c.kind !== "graded" || c.suspect ||
       cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
       !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
         cm.productMatch === "manual") || !pcSection.usdSek)
     return null;
-  const gradeText = String(c.grade || "") + " " + (c.title || "");
-  const gm = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
-    .exec(gradeText) ||
-    /\bgrade\s*(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i.exec(gradeText);
-  if (!gm) return null;
-  const company = gm.length > 2 ? gm[1].toUpperCase() : null;
-  const grade = gm.length > 2 ? gm[2] : gm[1];
-  const idx = grade === "10" ? 2 : grade === "9" ? 1 : null;
-  if (idx == null) return null;
+  const gr = pcGradeOf(c);
+  if (!gr) return null;
   const variant = pcVariantLabel(c);
   const key = pcCardKey(c);
+  if (!key) return null;
   const slug = variant && PC_VARIANT_SLUGS[variant];
+  const fullKey = variant ? (slug ? key + "|" + slug : null) : key;
+  if (!fullKey) return null;
   const price = variant
-    ? (slug && pcSection.variantPrices
-        ? pcSection.variantPrices[key + "|" + slug] : null)
-    : key && pcSection.prices ? pcSection.prices[key] : null;
-  if (!price || price[idx] == null) return null;
-  const value = Math.round(price[idx] * pcSection.usdSek);
-  if (!(value > 0)) return null;
-  const pcLabel = idx === 2 ? "PSA 10" : "Grade 9";
-  return {value, usd: price[idx], date: price[3] || "",
-    gradeLabel: company ? `${company} ${grade}` : `Grade ${grade}`,
-    pcLabel,
-    detail: `PriceCharting ${pcLabel} $${price[idx].toLocaleString(
-      "en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}` +
-      (variant ? ` (${variant})` : "")};
+    ? (pcSection.variantPrices
+        ? pcSection.variantPrices[fullKey] : null)
+    : pcSection.prices ? pcSection.prices[key] : null;
+  const tableEntry = pcSection.gradedPrices
+    ? pcSection.gradedPrices[fullKey] : null;
+  if (!price && !tableEntry &&
+      (variant || !(Number.isFinite(c.normalPriceSek) &&
+        c.normalPriceSek > 0)))
+    return null;
+  return pcGradedResult(c, gr.company, gr.grade,
+    tableEntry ? tableEntry.g : null, price,
+    (tableEntry && tableEntry.d) || (price && price[3]) || "",
+    false, !variant);
 };
 // show = exakt matchning (verifierad jämförelse eller graderat
 // exakt); osäker/felaktig matchning får aldrig ett pris som ser

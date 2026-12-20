@@ -1637,7 +1637,7 @@ function cardHtml(c, dupGroups){
       : c.kind === "graded"
         ? (window.pcIsJapanese && window.pcIsJapanese(c)
           ? "graderat japanskt — japanskt PriceCharting-pris för betyget hämtas vid nästa uppdatering"
-          : "graderat — inget hämtat PriceCharting-pris för betyget ännu (Grade 9/PSA 10 finns under Visa mer när pris hämtats)")
+          : "graderat — inget hämtat pris ännu (betygstabellen hämtas vid nästa uppdatering)")
       : window.pcIsJapanese && window.pcIsJapanese(c)
         ? "japanskt kort — japanskt pris hämtas vid nästa uppdatering (aldrig engelska priset)"
       : c.kind === "sealed" ? "förseglat — jämförs ej mot löst pris"
@@ -1682,6 +1682,8 @@ function cardHtml(c, dupGroups){
     const quickGrid = quickCells.length
       ? `<div class="quick${quickCells.length === 1 ? " quick-one" : ""}">${quickCells.join("")}</div>`
       : "";
+    const gradedExplain = graded && graded.explain
+      ? `<div class="small">🏷️ ${esc(graded.explain)}</div>` : "";
     const quickNote = (mb != null
         ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${graded ? `graderat värde (${esc(graded.detail)})` : cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
@@ -1755,7 +1757,7 @@ function cardHtml(c, dupGroups){
 </div>
         <button type="button" class="card-more-btn" data-card-more="${esc(cardKey(c))}" aria-expanded="${expandedCards.has(cardKey(c))}">${expandedCards.has(cardKey(c)) ? "Visa mindre ⌃" : "Visa mer ⌄"}</button>
         <div class="card-details"${expandedCards.has(cardKey(c)) ? "" : " hidden"}>
-        ${quickNote}
+        ${quickNote}${gradedExplain}
         ${isEnded && final == null && !isVinted(c)
           ? `<div class="small">⏳ Slutpris hämtas från Tradera — budet ovan är sista hämtade före avslut och kan ha höjts efteråt.</div>` : ""}
         ${c.finalPriceOnly

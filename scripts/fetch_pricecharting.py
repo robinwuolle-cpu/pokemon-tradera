@@ -181,7 +181,7 @@ def parse_console(page_html, keep_unknown_variants=False):
     return rows
 
 
-def match_rows(s, rows, index_cards):
+def match_rows(s, rows, index_cards, paths=None):
     """Koppla konsolrader till manual_index-nycklar för setet.
 
     Bara entydiga namn+nummer-träffar som finns i indexet tas
@@ -232,6 +232,8 @@ def match_rows(s, rows, index_cards):
                 not in index_cards:
             continue
         price = [row["ungraded"], row["grade9"], row["psa10"]]
+        if paths is not None and row.get("path"):
+            paths.setdefault(key, row["path"])
         if key in out and out[key] != price:
             conflict.add(key)
         else:
@@ -331,20 +333,50 @@ def parse_product_grades(page_html):
     japanska kort med t.ex. CGC 8 (Robins Rayquaza EX 123/XY-P)
     behöver Grade 8-priset från produktsidan — aldrig gissat
     fram ur Grade 9/PSA 10."""
+    out = {}
+    # Bolagets eget pris (CGC 7/CGC 10/BGS 10 ...) tas bara ur
+    # tabellceller — sålda-annonsernas titlar ("... CGC 10 $699")
+    # får aldrig bli ett "pris" (Robin 2026-12-20: CGC 7 eget
+    # pris om det finns, annars Grade 7/PSA 7-nivån).
+    for label, price in re.findall(
+            r"<t[dh][^>]*>\s*([^<]{1,30}?)\s*</t[dh]>\s*"
+            r"<t[dh][^>]*>[^$<]*\$([\d,]+\.\d{2})",
+            page_html or ""):
+        m = re.fullmatch(
+            r"(PSA|CGC|BGS|SGC|TAG|ACE)\s+"
+            r"(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)",
+            label.strip(), re.I)
+        if m:
+            key = (m.group(1).lower() +
+                   m.group(2).replace(".", ""))
+            out.setdefault(key, float(price.replace(",", "")))
+            if key == "psa10":
+                out.setdefault("10",
+                               float(price.replace(",", "")))
+            continue
+        m = re.fullmatch(r"Grade\s+(10|9\.5|9|8\.5|8|7\.5|7)",
+                         label.strip(), re.I)
+        if m:
+            out.setdefault(m.group(1),
+                           float(price.replace(",", "")))
+        elif label.strip().lower() == "ungraded":
+            out.setdefault("ungraded",
+                           float(price.replace(",", "")))
     text = re.sub(r"<[^>]+>", " ", page_html or "")
     text = html_lib.unescape(re.sub(r"\s+", " ", text))
-    out = {}
     for grade in ("7", "8", "9", "9.5"):
         m = re.search(rf"\bGrade {re.escape(grade)}\b[^$]{{0,40}}"
                       rf"\$([\d,]+\.\d{{2}})", text)
         if m:
-            out[grade] = float(m.group(1).replace(",", ""))
+            out.setdefault(grade,
+                           float(m.group(1).replace(",", "")))
     m = re.search(r"\bPSA 10\b[^$]{0,40}\$([\d,]+\.\d{2})", text)
     if m:
-        out["10"] = float(m.group(1).replace(",", ""))
+        out.setdefault("10", float(m.group(1).replace(",", "")))
     m = re.search(r"\bUngraded\b[^$]{0,40}\$([\d,]+\.\d{2})", text)
     if m:
-        out["ungraded"] = float(m.group(1).replace(",", ""))
+        out.setdefault("ungraded",
+                       float(m.group(1).replace(",", "")))
     return out
 
 
@@ -404,7 +436,7 @@ def update_pricecharting(index, db, priority_set_ids=(),
                          only_set_ids=None, max_sets=None,
                          delay=None, fetch_fn=None, now=None,
                          japanese_priority_set_ids=(),
-                         japanese_promo=False, japanese_graded=()):
+                         japanese_promo=False, japanese_graded=(), graded=()):
     """Hämta ett roterande urval set och uppdatera indexet.
 
     Japanska konsoler (promo + set med japanska annonser) hämtas
@@ -433,6 +465,9 @@ def update_pricecharting(index, db, priority_set_ids=(),
             prev.get("japaneseVariantPrices") or {}),
         "japanesePromoPrices": dict(
             prev.get("japanesePromoPrices") or {}),
+        # Betygstabeller för engelska graderade annonser
+        # (Grade 7/8/9.5, CGC 10 m.fl. ur produktsidan).
+        "gradedPrices": dict(prev.get("gradedPrices") or {}),
         "status": prev.get("status") or "ok",
     }
     index["pricecharting"] = section
@@ -447,6 +482,9 @@ def update_pricecharting(index, db, priority_set_ids=(),
         if k in index.get("cards", {})}
     section["japaneseVariantPrices"] = {
         k: v for k, v in section["japaneseVariantPrices"].items()
+        if "|".join(k.split("|")[:2]) in index.get("cards", {})}
+    section["gradedPrices"] = {
+        k: v for k, v in section["gradedPrices"].items()
         if "|".join(k.split("|")[:2]) in index.get("cards", {})}
     if cfg.get("authorized") is not True:
         section["status"] = "avstängd i config"
@@ -513,6 +551,7 @@ def update_pricecharting(index, db, priority_set_ids=(),
     todo = ordered[:max_sets]
 
     fetched_sets, status = 0, "ok"
+    console_paths = {}
     try:
         robots_text = fetch_fn(BASE + "/robots.txt")
         robots = urllib.robotparser.RobotFileParser()
@@ -569,7 +608,8 @@ def update_pricecharting(index, db, priority_set_ids=(),
                     section["japaneseSets"][st["id"]] = stamp
                 else:
                     for key, price in match_rows(
-                            st, rows, index.get("cards", {})).items():
+                            st, rows, index.get("cards", {}),
+                            paths=console_paths).items():
                         target = (section["variantPrices"]
                                   if key.count("|") == 2
                                   else section["prices"])
@@ -601,11 +641,46 @@ def update_pricecharting(index, db, priority_set_ids=(),
                 entry["g"] = grades
                 entry["d"] = stamp[:10]
                 fetched_sets += 0  # pris uppdaterat, inget nytt set
+        # Engelska graderade annonser (Robin 2026-12-20, Umbreon
+        # Aquapolis CGC 7): betygstabellen från produktsidan —
+        # CGC 7 eget pris om det finns, annars Grade 7/PSA
+        # 7-nivån, plus CGC 10/ograderad som referens. Tak
+        # 6/körning, tabell färskare än 7 dagar hoppas över så
+        # kön roterar. Bara direktlänk till produkten används,
+        # aldrig sök-URL:en.
+        en_todo, seen_keys = [], set()
+        for need in graded or ():
+            key = need.get("key")
+            if not key or key in seen_keys:
+                continue
+            seen_keys.add(key)
+            old_entry = section["gradedPrices"].get(key) or {}
+            if old_entry.get("d") and \
+                    old_entry["d"] >= _days_ago(now, 7):
+                continue
+            path = console_paths.get(key) or old_entry.get("path")
+            if not path:
+                url = need.get("url") or ""
+                if "/game/" in url:
+                    path = url[url.index("/game/"):]
+            if path:
+                en_todo.append((key, path))
+        for key, path in en_todo[:6]:
+            url = BASE + path
+            if not robots.can_fetch(USER_AGENT, url):
+                raise StopScrape(
+                    "robots.txt tillåter inte produktsidan "
+                    f"{url}.")
+            time.sleep(delay)
+            grades = parse_product_grades(fetch_fn(url))
+            if grades:
+                section["gradedPrices"][key] = {
+                    "g": grades, "d": stamp[:10], "path": path}
     except StopScrape as e:
         status = str(e)
     except Exception as e:  # nätfel ska inte fälla hela körningen
         status = f"fel: {e}"
-    if fetched_sets or japanese_graded:
+    if fetched_sets or japanese_graded or graded:
         rate, rate_src = usd_sek(section.get("usdSek"))
         section["usdSek"], section["usdSekSource"] = rate, rate_src
         if fetched_sets:
@@ -617,7 +692,13 @@ def update_pricecharting(index, db, priority_set_ids=(),
             "japanesePrices": len(section["japanesePrices"]),
             "japanesePromoPrices": len(
                 section["japanesePromoPrices"]),
+            "gradedPrices": len(section["gradedPrices"]),
             "status": status}
+
+
+def _days_ago(now, days):
+    from datetime import timedelta
+    return (now.date() - timedelta(days=days)).isoformat()
 
 
 def _japanese_entry_for(section, need):

@@ -236,6 +236,52 @@ grades = pc.parse_product_grades(
 check("betygstabell Grade 8 ur produktsidan",
       grades.get("8") == 194.36 and grades.get("9.5") == 300.0
       and grades.get("10") == 689.99)
+# Robin 2026-12-20 (Umbreon Aquapolis CGC 7): bolagets eget pris
+# ur tabellceller (CGC 7/CGC 10), aldrig ur sålda-titlar.
+grades2 = pc.parse_product_grades(
+    "<table><tr><td>Ungraded</td><td>$150.60</td></tr>"
+    "<tr><td>Grade 7</td><td>$253.35</td></tr>"
+    "<tr><td>CGC 10</td><td>$792.78</td></tr>"
+    "<tr><td>PSA 10</td><td>$2,025.00</td></tr></table>"
+    "<p>2003 POKEMON AQUAPOLIS #41 UMBREON CGC 10 $886.00</p>"
+    "<p>Umbreon CGC 7 $240.00</p>")
+check("CGC 10 ur tabellcell, sålda-titel ignoreras",
+      grades2.get("cgc10") == 792.78 and "cgc7" not in grades2
+      and grades2.get("7") == 253.35)
+en_index = {"cards": {"ecard2|41": ["Umbreon"]},
+            "pricecharting": {"prices": {}, "sets": {}}}
+en_db = {"sets": [{"id": "ecard2", "name": "Aquapolis",
+                   "cards": [["41", "Umbreon"]]}]}
+en_urls = []
+def en_fetch(url):
+    en_urls.append(url)
+    if url.endswith("/robots.txt"):
+        return "User-agent: *\nAllow: /"
+    if "/game/pokemon-aquapolis/umbreon-41" in url:
+        return ("<td>Ungraded</td><td>$150.60</td>"
+                "<td>Grade 7</td><td>$253.35</td>"
+                "<td>CGC 10</td><td>$792.78</td>")
+    return "<table>" + row("/game/pokemon-aquapolis/umbreon-41",
+                           "Umbreon #41", "$150.60", "$492.50",
+                           "$2,025.00") + "</table>"
+pc.update_pricecharting(
+    en_index, en_db, delay=0, fetch_fn=en_fetch, max_sets=8,
+    graded=[{"key": "ecard2|41",
+             "url": "https://www.pricecharting.com/game/"
+                    "pokemon-aquapolis/umbreon-41"}])
+en_sec = en_index["pricecharting"]
+check("engelsk betygstabell sparad (Grade 7 + CGC 10)",
+      en_sec["gradedPrices"].get("ecard2|41", {}).get("g", {})
+      .get("7") == 253.35 and en_sec["gradedPrices"]["ecard2|41"]
+      ["g"].get("cgc10") == 792.78)
+en_urls.clear()
+pc.update_pricecharting(
+    en_index, en_db, delay=0, fetch_fn=en_fetch, max_sets=8,
+    graded=[{"key": "ecard2|41",
+             "url": "https://www.pricecharting.com/game/"
+                    "pokemon-aquapolis/umbreon-41"}])
+check("färsk betygstabell hämtas inte om",
+      not any("/game/" in u for u in en_urls))
 # Hela flödet: promo-konsol + graderad japansk annons (CGC 8)
 # hämtar produktsidan och sparar betygstabellen.
 jp_index = {"cards": {"base1|4": ["Charizard"]},

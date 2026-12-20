@@ -44,8 +44,50 @@ const cgc10 = sandbox.pcGradedSek(graded("CGC 10"));
 check("CGC 10 -> 10-priset, ärligt märkt PSA 10",
   cgc10 && cgc10.value === 30000 && cgc10.gradeLabel === "CGC 10" &&
   cgc10.detail.includes("PSA 10"));
-check("9.5 gissas aldrig", sandbox.pcGradedSek(graded("CGC 9.5")) === null);
-check("8 gissas aldrig", sandbox.pcGradedSek(graded("PSA 8")) === null);
+// Robin 2026-12-20 (Umbreon Aquapolis CGC 7): CGC 7 eget pris
+// om det finns, annars Grade 7/PSA 7-nivån, annars ograderat
+// golv — alltid tydligt märkt vad värdet är, med CGC 10 och
+// ograderad som referens utskrivna.
+sandbox.pcSetSection({usdSek: 10,
+  prices: {"base1|4": [500, 900, 3000, "2026-12-20"]},
+  variantPrices: {},
+  gradedPrices: {"base1|4": {d: "2026-12-20", g: {
+    ungraded: 500, "7": 700, "8": 800, cgc10: 1500}}}});
+const cgc7 = sandbox.pcGradedSek(graded("CGC 7"));
+check("CGC 7 utan eget pris -> Grade 7/PSA 7-nivån, märkt",
+  cgc7 && cgc7.value === 7000 && cgc7.basis === "grade" &&
+  cgc7.pcLabel === "Grade 7" &&
+  cgc7.explain.includes("CGC 7 har inget eget") &&
+  cgc7.explain.includes("PSA 7-nivån"));
+check("CGC 10 + ograderad + Cardmarket som referens",
+  cgc7.explain.includes("CGC 10 $1,500.00") &&
+  cgc7.explain.includes("ograderad $500.00") &&
+  cgc7.explain.includes("Cardmarket ograderat"));
+sandbox.pcSetSection({usdSek: 10,
+  prices: {"base1|4": [500, 900, 3000, "2026-12-20"]},
+  variantPrices: {},
+  gradedPrices: {"base1|4": {d: "2026-12-20", g: {
+    ungraded: 500, "7": 700, cgc7: 650, cgc10: 1500}}}});
+const cgc7own = sandbox.pcGradedSek(graded("CGC 7"));
+check("CGC 7 eget pris vinner över Grade 7",
+  cgc7own && cgc7own.value === 6500 &&
+  cgc7own.basis === "exact-company" &&
+  cgc7own.pcLabel === "CGC 7");
+const cgc10own = sandbox.pcGradedSek(graded("CGC 10"));
+check("CGC 10 eget pris, ej PSA 10",
+  cgc10own && cgc10own.value === 15000 &&
+  cgc10own.pcLabel === "CGC 10");
+sandbox.pcSetSection({usdSek: 10,
+  prices: {"base1|4": [500, 900, 3000, "2026-12-20"]},
+  variantPrices: {}});
+const cgc95 = sandbox.pcGradedSek(graded("CGC 9.5"));
+check("9.5 utan tabell -> ograderat golv, tydligt märkt",
+  cgc95 && cgc95.basis === "ungraded" &&
+  cgc95.value === Math.round((5000 + 5000) / 2) &&
+  cgc95.explain.includes("Inget hämtat pris för CGC 9.5"));
+const psa8 = sandbox.pcGradedSek(graded("PSA 8"));
+check("8 utan tabell -> ograderat golv, ej Grade 9-gissning",
+  psa8 && psa8.basis === "ungraded" && psa8.value === 5000);
 check("bolag utan siffra gissas aldrig",
   sandbox.pcGradedSek(graded("PSA")) === null);
 check("ograderat får inget graderat värde",
@@ -54,6 +96,9 @@ check("osäker matchning får inget graderat värde",
   sandbox.pcGradedSek(graded("PSA 10", {cardmarket: {
     name: "Charizard", setId: "base1", cardNumber: "4/102",
     confidence: "uncertain", candidates: 3, idProduct: 273706}})) === null);
+sandbox.pcSetSection({usdSek: 10,
+  prices: {"base1|4": [500, 900, 3000, "2026-12-20"]},
+  variantPrices: {"base1|4|reverse-holo": [600, 1000, 3500, "2026-12-20"]}});
 const rev = sandbox.pcGradedSek(graded("PSA 10",
   {title: "Charizard 4/102 Reverse Holo PSA 10"}));
 check("reverse graderat -> variantens pris, ej basproduktens",
@@ -64,15 +109,25 @@ sandbox.pcSetSection({usdSek: 10,
 check("reverse utan variantpris -> null, ej baspris",
   sandbox.pcGradedSek(graded("PSA 10",
     {title: "Charizard 4/102 Reverse Holo PSA 10"})) === null);
-check("saknat pris för betyget -> null",
+check("saknat pris för betyget -> ograderat golv",
   (() => { sandbox.pcSetSection({usdSek: 10,
     prices: {"base1|4": [500, null, null, "2026-12-20"]},
     variantPrices: {}});
-    return sandbox.pcGradedSek(graded("PSA 10")) === null; })());
+    const r = sandbox.pcGradedSek(graded("PSA 10"));
+    return r && r.basis === "ungraded"; })());
+check("inget pris alls -> null",
+  (() => { sandbox.pcSetSection({usdSek: 10, prices: {},
+    variantPrices: {}});
+    return sandbox.pcGradedSek(graded("PSA 10",
+      {normalPriceSek: null})) === null; })());
 
 // Kortytorna skriver ut siffrorna (Tradera/Mix + Vinted).
 const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
 const vinted = fs.readFileSync(path.join(root, "assets/vinted.js"), "utf8");
+check("app+vinted: explain-raden skrivs ut",
+  app.includes("gradedExplain") &&
+  app.includes("${quickNote}${gradedExplain}") &&
+  vinted.includes("${quickNote}${gradedExplain}"));
 check("app: displayNumbers med graderat + marginal-äten",
   app.includes("function displayNumbers(c)") &&
   app.includes("window.pcGradedSek(c)") &&

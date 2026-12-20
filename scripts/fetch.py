@@ -3056,11 +3056,58 @@ def main():
                             "setId": cmc.get("setId"),
                             "cardNumber": cmc.get("cardNumber"),
                             "name": cmc.get("name")})
+                # Engelska graderade annonser (Tradera + Vinted):
+                # betygstabellen (Grade 7/8/9.5, CGC 10) hämtas
+                # från produktsidan så t.ex. CGC 7 får Grade
+                # 7/PSA 7-värde i stället för streck (Robin
+                # 2026-12-20). Nyckeln är klientens prisknyckel.
+                en_graded, seen_g = [], set()
+                graded_cards = list(cards)
+                try:
+                    vinted_data = json.loads(
+                        (ROOT / "data/vinted.json").read_text(
+                            encoding="utf-8"))
+                    graded_cards += vinted_data.get("cards") or []
+                except Exception:
+                    pass
+                for c in graded_cards:
+                    cmc = c.get("cardmarket") or {}
+                    if c.get("kind") != "graded" or c.get("suspect") \
+                            or cmc.get("confidence") != "exact" \
+                            or not cmc.get("setId") \
+                            or not cmc.get("cardNumber") \
+                            or cmc.get("language") == "ja":
+                        continue
+                    title = c.get("title") or ""
+                    variant = None
+                    for pat, slug in (
+                            (r"reverse[\s-]*(?:holo|foil)",
+                             "reverse-holo"),
+                            (r"non[\s-]*holo", "non-holo"),
+                            (r"1st edition|first edition",
+                             "1st-edition"),
+                            (r"shadowless", "shadowless"),
+                            (r"stamped", "stamped")):
+                        if re.search(pat, title, re.I):
+                            variant = slug
+                            break
+                    lid = lid_key(
+                        str(cmc["cardNumber"]).split("/")[0])
+                    key = cmc["setId"] + "|" + lid
+                    if variant:
+                        key += f"|{variant}"
+                    if key in seen_g:
+                        continue
+                    seen_g.add(key)
+                    en_graded.append({
+                        "key": key,
+                        "url": c.get("priceChartingUrl") or ""})
                 stats = fetch_pricecharting.update_pricecharting(
                     index, db, priority_set_ids=priority,
                     japanese_priority_set_ids=jp_priority,
                     japanese_promo=jp_promo,
-                    japanese_graded=jp_graded)
+                    japanese_graded=jp_graded,
+                    graded=en_graded)
                 print(f"PriceCharting: {stats['sets']} set, "
                       f"{stats['prices']} priser, "
                       f"status {stats['status']}")
