@@ -68,7 +68,7 @@ assert.ok(src.includes('getElementById("more")'),
   "pagineringen expanderas till ankarkortet");
 const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
 assert.ok(sw.includes('"assets/nav-restore.js"'), "i SW-skalet");
-assert.ok(/pokescalpergang-v162/.test(sw), "SW bumpad");
+assert.ok(Number(/pokescalpergang-v(\d+)/.exec(sw)?.[1]) >= 162, "SW v162 eller senare");
 // Profilstängning får inte scrolla listan via fokus.
 const profile = fs.readFileSync(
   path.join(root, "assets/listing-profile.js"), "utf8");
