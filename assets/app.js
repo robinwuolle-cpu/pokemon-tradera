@@ -1243,6 +1243,22 @@ function resolveManualInput(input, sets){
   // Nummer/setstorlek: 4/102 (ev. med set-/kortnamn för att skilja åt)
   const fm = /\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*(\d{2,3})\b/.exec(input);
   if (fm) {
+    // Angivet set vinner över nämnaren (Robin 2026-12-20):
+    // "Charizard 4/102 Base Set 2" är Base Set 2 (tryckt 4/130),
+    // utan setangivelse är 4/102 Base Set. Bara längsta setnamnet
+    // räknas, annars kapas "Base Set 2" av delsträngen "Base Set".
+    const stated = sets.filter(s => normText(s.name).length >= 5 &&
+      text.includes(" " + normText(s.name) + " "));
+    const longest = stated.length
+      ? Math.max(...stated.map(s => normText(s.name).length)) : 0;
+    const statedIds = new Set(stated
+      .filter(s => normText(s.name).length === longest).map(s => s.id));
+    for (const s of sets) {
+      if (!statedIds.has(s.id)) continue;
+      for (const [lid, name] of s.cards)
+        if (lidKey(lid) === lidKey(fm[1]) &&
+            text.includes(" " + normText(name) + " ")) add(s, lid, name);
+    }
     for (const s of sets) {
       if (s.official !== Number(fm[2])) continue;
       for (const [lid, name] of s.cards)
@@ -1252,7 +1268,7 @@ function resolveManualInput(input, sets){
     // (max 15 i setdb, t.ex. 1/30) — mest relevanta först, men inget
     // döljs av namnmatchningen.
     const score = h =>
-      (text.includes(" " + normText(h.set.name) + " ") ? 2 : 0) +
+      (statedIds.has(h.set.id) ? 2 : 0) +
       (text.includes(" " + normText(h.name) + " ") ? 1 : 0);
     return hits.sort((a, b) => score(b) - score(a));
   }

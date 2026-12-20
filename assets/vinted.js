@@ -455,11 +455,20 @@
         const cscore=h=>text.includes(" "+normText(h.name)+" ")?1:0;
         return hits.sort((a,b)=>cscore(b)-cscore(a));}}
     const fm=/\b([A-Za-z]{0,4}\d{1,3})\s*\/\s*(\d{2,3})\b/.exec(input);
-    if(fm){for(const s of sets){if(s.official!==Number(fm[2]))continue;
+    if(fm){
+      // Angivet set vinner över nämnaren (Robin 2026-12-20):
+      // "Charizard 4/102 Base Set 2" = Base Set 2 (4/130), utan
+      // setangivelse är 4/102 Base Set. Längsta setnamnet räknas.
+      const stated=sets.filter(s=>normText(s.name).length>=5&&
+        text.includes(" "+normText(s.name)+" "));
+      const longest=stated.length?Math.max(...stated.map(s=>normText(s.name).length)):0;
+      const statedIds=new Set(stated.filter(s=>normText(s.name).length===longest).map(s=>s.id));
+      for(const s of sets){if(!statedIds.has(s.id))continue;
+        for(const [lid,name] of s.cards)
+          if(lidKey(lid)===lidKey(fm[1])&&text.includes(" "+normText(name)+" "))add(s,lid,name);}
+      for(const s of sets){if(s.official!==Number(fm[2]))continue;
         for(const [lid,name] of s.cards)if(lidKey(lid)===lidKey(fm[1]))add(s,lid,name);}
-      // Alla alternativ med samma nummer/setstorlek listas numrerade
-      // (max 15 i setdb) — mest relevanta först, inget döljs.
-      const score=h=>(text.includes(" "+normText(h.set.name)+" ")?2:0)+
+      const score=h=>(statedIds.has(h.set.id)?2:0)+
         (text.includes(" "+normText(h.name)+" ")?1:0);
       return hits.sort((a,b)=>score(b)-score(a));}
     for(const s of [...sets].sort((a,b)=>normText(b.name).length-normText(a.name).length)){

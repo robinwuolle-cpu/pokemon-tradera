@@ -288,6 +288,50 @@ _NON_CARD_RE = re.compile(r"\b(topps|funko|figur|plush|gosedjur|"
                           r"pyjamas|t[ -]?shirt)\b", re.I)
 
 
+def _stated_sets(db, t):
+    """Set vars namn står i rubriken — bara det längsta namnet.
+
+    Robin 2026-12-20: utan angivet set är originalsetet standard
+    (Charizard 4/102 = Base Set), men står remake-setet i rubriken
+    gäller det (Charizard 4/102 Base Set 2 = Base Set 2, 4/130).
+    Längsta namnet måste vinna, annars kapas "Base Set 2" och
+    "Expedition Base Set" av delsträngen "Base Set"."""
+    present = [s for s in db["sets"]
+               if len(s["_name_norm"]) >= 5
+               and f" {s['_name_norm']} " in f" {t} "]
+    if not present:
+        return []
+    longest = max(len(s["_name_norm"]) for s in present)
+    return [s for s in present if len(s["_name_norm"]) == longest]
+
+
+def _setnamed(cand, db, t):
+    ids = {s["id"] for s in _stated_sets(db, t)}
+    return [c for c in cand if c[0]["id"] in ids]
+
+
+def _stated_set_card(title, db, t, tc):
+    """Angivet set + täljare + kortnamn vinner över fraktionens
+    nämnare: säljaren skriver ofta originalets nummer (4/102)
+    även för remake-trycket (Base Set 2:s Charizard är tryckt
+    4/130). Kräver att kortet med den täljaren i det angivna
+    setet heter det rubriken säger — annars ingen gissning."""
+    m = NUM_RE.search(title)
+    if not m:
+        return None
+    hits = [(s, lid, name) for s in _stated_sets(db, t)
+            for lid, name in s["cards"]
+            if lid_key(lid) == lid_key(m.group(1))
+            and _name_in_title(name, t, tc)
+            and not _affix_conflict(name, t)]
+    if len(hits) != 1:
+        return None
+    s, lid, name = hits[0]
+    return {"set": s, "localId": lid, "name": name,
+            "label": f"{lid}/{s['official']}" if s.get("official") else lid,
+            "method": "stated-set", "setname_matched": True}
+
+
 def _strict_name_lid(title, db, t):
     """Auto-dubbelkontroll namn+nummer (Robin 2026-12-18): rubrikens
     nummer (fraktion eller #nummer) + exakt ett kort i hela setdb
@@ -339,7 +383,7 @@ def _strict_name_lid(title, db, t):
             break
     # Samma kort kan finnas i flera set (nytryck): setnamn i rubriken
     # avgör, annars osäkert.
-    setnamed = [h for h in hits if f" {h[0]['_name_norm']} " in f" {t} "]
+    setnamed = _setnamed(hits, db, t)
     chosen = setnamed or hits
     if len(chosen) != 1:
         return None
@@ -436,6 +480,9 @@ def resolve_card(title, db):
     classic = _classic_reprint(title, db, t, tc)
     if classic:
         return classic
+    stated = _stated_set_card(title, db, t, tc)
+    if stated:
+        return stated
     cand, method, label = [], None, None
     hm = HNUM_RE.search(title)
     m = NUM_RE.search(title)
@@ -462,7 +509,8 @@ def resolve_card(title, db):
             if len(s["_name_norm"]) < 5 or f" {s['_name_norm']} " not in f" {t} ":
                 continue
             named = [(s, lid, n) for lid, n in s["cards"]
-                     if _name_in_title(n, t, tc)]
+                     if _name_in_title(n, t, tc)
+                     and not _affix_conflict(n, t)]
             if not named:
                 continue
             nums = {lid_key(x) for x in re.findall(r"#?\b(H?\d{1,3})\b", title, re.I)}
@@ -478,7 +526,7 @@ def resolve_card(title, db):
         # Namn+nummer-dubbelkontroll: exakt ett alternativ i hela
         # setdb matchar både namn och nummer -> auto (Robin).
         return _strict_name_lid(title, db, t)
-    setnamed = [c for c in cand if f" {c[0]['_name_norm']} " in f" {t} "]
+    setnamed = _setnamed(cand, db, t)
     chosen = setnamed or cand
     if len(chosen) != 1:
         return None

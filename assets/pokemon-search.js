@@ -160,6 +160,17 @@
     const scope = parsed.celeb30 ? ["30th", "30th-c"]
       : (parsed.celebrations25 && !parsed.classic)
         ? ["cel25", "cel25cc"] : null;
+    // Angivet set vinner över nämnaren (Robin 2026-12-20):
+    // "Charizard 4/102 Base Set 2" är Base Set 2 (tryckt 4/130),
+    // utan setangivelse är 4/102 Base Set. Bara längsta setnamnet
+    // i frågan räknas, annars kapas "Base Set 2" av "Base Set".
+    const statedNames = [...new Set(Object.values(index.cards)
+      .map(e => norm(e[1])))]
+      .filter(sn => sn.length >= 5 && (" " + qn + " ").includes(" " + sn + " "));
+    const longestStated = statedNames.length
+      ? Math.max(...statedNames.map(sn => sn.length)) : 0;
+    const statedSet = new Set(statedNames
+      .filter(sn => sn.length === longestStated));
     for (const [key, e] of Object.entries(index.cards)) {
       const [name, setName, label, idProduct, trendEur, avg30Eur,
              trendHoloEur, avg30HoloEur, cardImage] = e;
@@ -208,7 +219,8 @@
       } else {
         if (parsed.num != null && lidKey(lid) !== lidKey(parsed.num)) continue;
         if (parsed.denom != null && den != null &&
-            parseInt(den, 10) !== parseInt(parsed.denom, 10)) continue;
+            parseInt(den, 10) !== parseInt(parsed.denom, 10) &&
+            !statedSet.has(norm(setName))) continue;
       }
       const nn = norm(name);
       let score = 0;
@@ -227,7 +239,7 @@
       // Mewtwo som alternativ); exakt/fras/prefix-suffix krävs.
       if (scope && qn && score < 1) continue;
       const sn = norm(setName);
-      const setMatch = sn && (" " + qn + " ").includes(" " + sn + " ") ? 1 : 0;
+      const setMatch = statedSet.has(sn) ? 1 : 0;
       out.push({key, setId: key.split("|")[0], name, setName, label,
         idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
         cardImage, cardImageStandard: !!e[9], score, setMatch, original});

@@ -87,7 +87,7 @@ assert.deepEqual(M.moderationNotices(muted,{...muted,warningText:"Igen",warningC
 assert.match(read("assets/members.js"),/watchModeration\(\)/);
 assert.match(read("assets/members.js"),/window\.PokeNotices\.add\(n\.title, n\.body\)/);
 assert.match(read("assets/members.js"),/pokescalpergang-moderation-notice-v1-/);
-assert.match(read("sw.js"),/pokescalpergang-v133/);
+assert.match(read("sw.js"),/pokescalpergang-v134/);
 console.log("moderation notices OK");
 
 // Adminpanel borta (Robin 2026-12-20): död snapshot-lyssnare startas om,

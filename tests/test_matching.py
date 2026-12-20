@@ -870,6 +870,24 @@ for title in ["Charizard 4/102 Classic Collection",
     r = fetch.resolve_card(title, DB)
     check(f"classic tvetydig {title}",
           not r or r["method"] != "classic-reprint", r)
+
+# Originalsetet default, remake angivet (Robin 2026-12-20):
+# "Charizard 4/102" = Base Set, men "Charizard 4/102 Base Set 2"
+# är Base Set 2 (tryckt 4/130) — förut kapades det av delsträngen
+# "Base Set" och fick originalets pris. Längsta setnamnet vinner.
+for title, set_id, label in [
+        ("Charizard 4/102", "base1", "4/102"),
+        ("Charizard 4/102 Base Set holo", "base1", "4/102"),
+        ("Charizard 4/102 Base Set 2", "base4", "4/130"),
+        ("Charizard 4/130 Base Set 2", "base4", "4/130"),
+        ("Blastoise 2/102 Base Set 2", "base4", "2/130"),
+        ("Charizard 3/102 Legendary Collection", "lc", "3/110"),
+        ("Charizard #4 Base Set 2", "base4", "4/130")]:
+    r = fetch.resolve_card(title, DB)
+    check(f"angivet set {title}",
+          r and r["set"]["id"] == set_id and r["label"] == label, r)
+check("Mega Charizard Base Set 2 ej exakt",
+      fetch.resolve_card("Mega Charizard 4/102 Base Set 2", DB) is None)
 classic_cm = ({}, {908147: {"trend": 72.13, "avg30": 75.4},
                    908101: {"trend": 2.5, "avg30": 2.5},
                    908151: {"trend": 4, "avg30": 7}}, None,
