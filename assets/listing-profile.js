@@ -43,6 +43,53 @@
     return a ? a.textContent.trim() : "Till annonsen ↗";
   }
 
+  function setupShare(overlay, card, href) {
+    const button = overlay.querySelector("[data-profile-share]");
+    const copy = overlay.querySelector("[data-profile-share-copy]");
+    const status = overlay.querySelector("[data-profile-share-status]");
+    if (!isListingItem(href)) return;
+    const external = new URL(href);
+    if (!["http:", "https:"].includes(external.protocol) ||
+        external.username || external.password) return;
+    external.protocol = "https:";
+    external.search = "";
+    external.hash = "";
+    // Bygg länken från annonsens adress, aldrig från appens
+    // aktuella query/hash (som kan innehålla privat synkdata).
+    const url = new URL(deepLink(external.href), location.href).href;
+    const title = card.querySelector(".card-title-top a")?.textContent.trim()
+      || "Annons i PokéTradera";
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.textContent = "";
+      try {
+        if (typeof navigator.share === "function") {
+          try {
+            await navigator.share({title, url});
+            return;
+          } catch (error) {
+            if (error?.name === "AbortError") return;
+          }
+        }
+        try {
+          if (typeof navigator.clipboard?.writeText === "function") {
+            await navigator.clipboard.writeText(url);
+            status.textContent = "Länken kopierades.";
+            return;
+          }
+        } catch {}
+        copy.hidden = false;
+        copy.value = url;
+        status.textContent = "Markera och kopiera länken.";
+        copy.focus();
+        copy.select();
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   async function fillSold(overlay, card) {
     const slot = overlay.querySelector(".profile-sold");
     if (!slot) return;
@@ -131,8 +178,13 @@
          <div class="listing-profile-foot">
            <a class="bid-btn profile-go" data-profile-go
              href="${esc(href)}">${esc(goLabel(card))}</a>
+           <button type="button" class="profile-share" data-profile-share hidden>Dela</button>
+           <small class="profile-share-status" data-profile-share-status role="status"></small>
+           <input type="text" class="profile-share-copy" data-profile-share-copy
+             aria-label="Länk till annonsprofilen" readonly hidden>
          </div>
        </div>`;
+    setupShare(overlay, card, href);
     overlay.querySelector(".listing-profile-scroll").append(clone);
     document.body.append(overlay);
     document.body.classList.add("listing-profile-open");

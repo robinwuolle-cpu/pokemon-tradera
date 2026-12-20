@@ -537,6 +537,12 @@ body.listing-profile-open{overflow:hidden}
 .profile-sold{margin:10px 0}
 .listing-profile-foot{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg,#14161c)}
 .listing-profile-foot .profile-go{background:var(--gold);color:#14161c;box-shadow:0 6px 18px rgba(255,203,5,.22);display:flex;align-items:center;justify-content:center;min-height:56px;font-size:18px;font-weight:800;border-radius:14px;text-decoration:none}
+.listing-profile-foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.profile-share{min-width:76px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:none;color:var(--txt);font:inherit;font-weight:700;cursor:pointer}
+.profile-share:disabled{opacity:.55}
+.profile-share-status,.profile-share-copy{grid-column:1/-1;color:var(--txt)}
+.profile-share-status:empty{position:absolute;width:1px;height:1px;overflow:hidden}
+.profile-share-copy{min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
 
 /* POKÉX — samma panel- och sifferkort som Träffsäkerhet. */
 .pokex-panel .quick{grid-template-columns:repeat(2,minmax(0,1fr))}
