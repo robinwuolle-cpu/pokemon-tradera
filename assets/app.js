@@ -419,12 +419,11 @@ function checkFavoriteNotifications(){
     if (!seen || !favorites.length) continue;
     const hits = fresh.filter(c => isFavorite(c) && !isEndedCard(c));
     if (!hits.length) continue;
-    const box = $("favNotice");
-    box.hidden = false;
-    box.innerHTML = `★ <strong>${hits.length} ny${hits.length > 1 ? "a" : ""} favoritannons${hits.length > 1 ? "er" : ""}${MIX ? " på " + SOURCE_LABEL[source] : ""}:</strong> ` +
-      hits.map(c => `<a href="${esc(listingUrl(c))}">${esc(c.title)}</a>`).join(" · ") +
-      ` <button type="button" id="favNoticeClose">Stäng</button>`;
-    $("favNoticeClose").addEventListener("click", () => { box.hidden = true; });
+    // Alla notiser i 🔔-dropdownen högst upp (Robin 2026-12-20),
+    // en post per favoritannons med länk direkt till annonsen.
+    for (const c of hits)
+      showNotice("★ Ny favoritannons" +
+        (MIX ? " på " + SOURCE_LABEL[source] : ""), c.title, listingUrl(c));
     if (window.Notification && Notification.permission === "granted")
       new Notification("Ny favoritannons på " + SOURCE_LABEL[source],
         {body: hits.map(c => c.title).join("\n")});
@@ -684,6 +683,9 @@ function notifyOnce(key, title, body, url){
   try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified)); } catch {}
 }
 function showNotice(title, body, url, links){
+  // 🔔-menyn högst upp samlar alla notiser (assets/notice-menu.js);
+  // gamla rutan nedan är bara fallback om modulen saknas.
+  if (window.PokeNotices) { window.PokeNotices.add(title, body, url, links); return; }
   const box = $("favNotice");
   box.hidden = false;
   const row = document.createElement("div");

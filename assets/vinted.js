@@ -190,11 +190,8 @@
     if(seen&&favorites.length){
       const hits=fresh.filter(isFavorite);
       if(hits.length){
-        const box=$("favNotice"); box.hidden=false;
-        box.innerHTML=`★ <strong>${hits.length} ny${hits.length>1?"a":""} favoritannons${hits.length>1?"er":""} på Vinted:</strong> `+
-          hits.map(c=>`<a href="${esc(c.url)}">${esc(c.title)}</a>`).join(" · ")+
-          ` <button type="button" id="favNoticeClose">Stäng</button>`;
-        $("favNoticeClose").addEventListener("click",()=>{box.hidden=true;});
+        // Alla notiser i 🔔-dropdownen högst upp (Robin 2026-12-20).
+        for(const c of hits) showNotice("★ Ny favoritannons på Vinted",c.title,c.url);
         if(window.Notification&&Notification.permission==="granted")
           new Notification("Ny favoritannons på Vinted",{body:hits.map(c=>c.title).join("\n")});
       }
@@ -215,6 +212,7 @@
   const NOTIFIED_KEY="pokemon-tradera-notified-v1";
   const newDealEnabled=()=>{try{return localStorage.getItem(NEW_DEAL_KEY)!=="0";}catch{return true;}};
   function showNotice(title,body,url,links){
+    if(window.PokeNotices){window.PokeNotices.add(title,body,url,links);return;}
     const box=$("favNotice"); box.hidden=false;
     const row=document.createElement("div");
     // Robin 2026-12-19: länk på fyndnotifikationerna även i sidan.

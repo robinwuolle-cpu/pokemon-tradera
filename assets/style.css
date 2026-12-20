@@ -482,3 +482,25 @@ main{gap:18px;padding-bottom:32px}
 .badge-row-primary .time-badge{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .badge-row-primary button.badge.mark-star{flex:none;padding:3px 8px}
 .body>div.badge-row-secondary{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Notismeny 🔔 högst upp med dropdown (Robin 2026-12-20):
+   alla notiser samlas här i stället för rutan ovanför listan. */
+.notice-btn{position:relative;margin-left:auto;color:var(--dim);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font:inherit;font-size:16px;font-weight:600;background:var(--card);cursor:pointer}
+.notice-btn:hover,.notice-btn[aria-expanded=true]{color:var(--gold);border-color:var(--gold)}
+.notice-btn+.chat-btn{margin-left:0}
+.notice-unread{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 4px;border-radius:99px;background:#e5484d;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 1px 5px rgba(0,0,0,.5)}
+.notice-unread[hidden]{display:none}
+.notice-panel{position:fixed;top:calc(64px + env(safe-area-inset-top));right:10px;z-index:80;width:min(420px,calc(100vw - 20px));max-height:min(70vh,560px);overflow-y:auto;background:var(--card);border:1px solid var(--gold);border-radius:14px;box-shadow:0 16px 44px rgba(0,0,0,.55);padding:12px 14px}
+.notice-panel[hidden]{display:none}
+.notice-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.notice-clear{background:none;border:1px solid var(--line);color:var(--dim);border-radius:8px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.notice-clear:hover{color:var(--gold);border-color:var(--gold)}
+.notice-empty{color:var(--dim);margin:12px 0 4px}
+.notice-item{padding:10px 2px;border-bottom:1px solid var(--line)}
+.notice-item:last-child{border-bottom:none}
+.notice-item.unread{border-left:3px solid var(--gold);padding-left:9px}
+.notice-item-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.notice-time{color:var(--dim);font-size:12px;white-space:nowrap}
+.notice-body{margin-top:3px;overflow-wrap:anywhere}
+.notice-links{margin-top:5px}
+.notice-links a{color:#8ab8ff}
