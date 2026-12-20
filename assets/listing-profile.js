@@ -21,7 +21,7 @@
     c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   let profile = null; // {overlay, opener, original, syncTimer}
 
-  function closeProfile(fromPop) {
+  function closeProfile(fromPop, keepFocus) {
     if (!profile) return;
     clearInterval(profile.syncTimer);
     profile.overlay.remove();
@@ -30,7 +30,7 @@
     profile = null;
     if (!fromPop && history.state && history.state.listingProfile)
       history.back();
-    opener?.focus?.();
+    if (!keepFocus) opener?.focus?.();
   }
 
   function listingHref(card) {
@@ -163,23 +163,24 @@
       window.SoldArchive.rowsFor(cand), title);
   }
 
-  function openProfile(card, opener) {
-    closeProfile(true);
+  function openProfile(card, opener, opts = {}) {
+    closeProfile(true, !!opts.replace);
     const href = listingHref(card);
     if (!href) return;
     const clone = card.cloneNode(true);
     clone.classList.add("profile-card");
     clone.removeAttribute("data-watch");
     // Detaljerna alltid öppna i profilen; Visa mer-knappen behövs
-    // inte. Döda kontroller (märkning/skick/säljare/manuell/äger)
-    // tas bort — de bor på kortet i listan, profilen är läsning
-    // + vidare till annonsen. Bildpilarna behålls (bläddring) och
-    // bildtryck öppnar zoom-galleriet som förut.
+    // inte. Döda kontroller (märkning/säljare/manuell/äger)
+    // tas bort. Skick bedöms däremot BARA här i profilen
+    // (Robin 2026-12-20) — väljaren byggs nedan, och bedömt
+    // skick syns som badge på korten på samtliga sidor.
+    // Bildpilarna behålls (bläddring) och bildtryck öppnar
+    // zoom-galleriet som förut.
     clone.querySelector(".card-more-btn")?.remove();
     clone.querySelector(".card-details")?.removeAttribute("hidden");
     clone.querySelector(".star")?.remove();
     clone.querySelector(".marks")?.remove();
-    clone.querySelector(".condition-picker")?.remove();
     clone.querySelector(".sold-table-btn")?.remove();
     clone.querySelectorAll("[data-manual],[data-owned-key]," +
       "[data-mark],[data-star]").forEach(el => el.remove());
@@ -203,6 +204,40 @@
       if (/(^|\.)(tradera\.com|vinted\.[a-z]+)$/.test(
             new URL(a.href).hostname)) a.remove();
     });
+    // Skickväljaren: enda stället skicket bedöms. Icke-singel
+    // (bulk/box/...) har ingen skickbedömning, som förut.
+    if (card.dataset.conditionEligible && window.PokeCondition) {
+      const picker = document.createElement("label");
+      picker.className = "condition-picker profile-condition";
+      const current = card.dataset.conditionValue || "";
+      picker.innerHTML = `Bedöm skick:
+        <select data-profile-condition aria-label="Betygsätt skick">
+          <option value="">Ej bedömt</option>
+          ${window.PokeCondition.options.map(([v, label, f]) =>
+            `<option value="${esc(v)}"${v === current ? " selected" : ""}>` +
+            `${esc(label)} (${Math.round(f * 100)}%)</option>`).join("")}
+        </select>`;
+      const details0 = clone.querySelector(".card-details");
+      if (details0) details0.before(picker);
+      else clone.querySelector(".body")?.append(picker);
+      picker.querySelector("select").addEventListener("change", e => {
+        const key = card.dataset.key;
+        const scrollTop = profile?.overlay
+          .querySelector(".listing-profile-scroll")?.scrollTop || 0;
+        if (!window.PokeCondition.setByKey(key, e.target.value)) return;
+        // Listan är omritad med nytt skickpris/maxbud/badge —
+        // bygg om profilen från färska kortet (eller ur datan om
+        // kortet filtrerades bort) så siffrorna här stämmer.
+        const fresh = document.querySelector(
+          `article.card[data-key="${CSS.escape(key)}"]:not(.profile-card)`) ||
+          window.PokeListingCardByUrl?.(href);
+        if (fresh) {
+          openProfile(fresh, opener, {replace: true, scrollTop});
+          profile?.overlay.querySelector("[data-profile-condition]")
+            ?.focus();
+        }
+      });
+    }
     // Börstabellen direkt efter prissiffrorna, före detaljerna.
     const sold = document.createElement("div");
     sold.className = "profile-sold";
@@ -248,13 +283,18 @@
       }
     }, 800);
     profile = {overlay, opener, original: card, syncTimer};
-    try { history.pushState({listingProfile: true}, ""); } catch {}
+    if (opts.scrollTop)
+      overlay.querySelector(".listing-profile-scroll").scrollTop =
+        opts.scrollTop;
+    if (!opts.replace)
+      try { history.pushState({listingProfile: true}, ""); } catch {}
     overlay.querySelector(".listing-profile-close")
       .addEventListener("click", () => closeProfile(false));
     overlay.addEventListener("click", e => {
       if (e.target === overlay) closeProfile(false);
     });
-    overlay.querySelector(".listing-profile-close").focus();
+    if (!opts.replace)
+      overlay.querySelector(".listing-profile-close").focus();
     fillSold(overlay, card);
   }
 

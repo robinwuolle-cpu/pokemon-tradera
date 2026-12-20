@@ -544,6 +544,8 @@ body.listing-profile-open{overflow:hidden}
 .listing-profile .profile-gallery-controls .gallery-count{position:static;transform:none;background:none;white-space:normal;text-align:center;padding:0;overflow-wrap:anywhere;color:var(--dim)}
 .listing-profile .imgcredit{position:static;text-align:center;padding:6px 10px}
 .profile-sold{margin:10px 0}
+/* Skick bedöms bara i annonsprofilen (Robin 2026-12-20). */
+.profile-condition{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
 .listing-profile-foot{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg,#14161c)}
 .listing-profile-foot .profile-go{background:var(--gold);color:#14161c;box-shadow:0 6px 18px rgba(255,203,5,.22);display:flex;align-items:center;justify-content:center;min-height:56px;font-size:18px;font-weight:800;border-radius:14px;text-decoration:none}
 .listing-profile-foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}

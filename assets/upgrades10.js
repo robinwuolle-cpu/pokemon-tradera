@@ -10,8 +10,9 @@
     d.textContent = s ?? ""; return d.innerHTML.replace(/"/g, "&quot;"); };
   const load = (k, f) => { try { return JSON.parse(localStorage.getItem(k)) || f; }
     catch { return f; } };
-  const owned = () => window.PokeAccount.read("owned");
-  const saveOwned = list => window.PokeAccount.write("owned",list);
+  const owned = () => load(OWNED_KEY, []);
+  const saveOwned = list => { try {
+    localStorage.setItem(OWNED_KEY, JSON.stringify(list)); } catch {} };
 
   // --- Ingen sidzoom (Robin 2026-12-19) ------------------------------
   // Sidorna ska inte gå att zooma in/ut på — zoom finns bara i
@@ -334,7 +335,7 @@
         name: own.dataset.ownedName || "", setName: own.dataset.ownedSet || "",
         label: own.dataset.ownedLabel || "",
         idProduct: Number(own.dataset.ownedProduct) || null});
-      if(!saveOwned(list))return;
+      saveOwned(list);
       const now = i < 0;
       own.classList.toggle("active", now);
       own.setAttribute("aria-pressed", String(now));
@@ -402,11 +403,6 @@
   }
   document.getElementById("collectionBtn")?.addEventListener("click",
     showCollection);
-  let collectionUid="";
-  document.addEventListener("poke-account",()=>{
-    const next=window.PokeAccount.status().uid;
-    if(next!==collectionUid){collectionUid=next;document.querySelector(".collection-panel")?.remove();}
-  });
 
   // --- 10: exportera/dela intressanta --------------------------------
   function interestedList() {
@@ -604,21 +600,20 @@
       `<li><strong>Played (40%)</strong> — veck, skador, men hel.</li>` +
       `<li><strong>Poor (25%)</strong> — kraftigt skadad.</li></ul>` +
       `<div class="small">Procenten är appens skickfaktorer mot ` +
-      `standardpriset — sätt skick på kortet så räknas maxbudet om.</div>`));
+      `standardpriset — bedöm skick i annonsprofilen så räknas maxbudet om.</div>`));
 
   // 13 Prisbevakning per set + 15 delad bevakning
   const SETWATCH_KEY = "pokemon-setwatch-v1";
-  const setWatches = () => window.PokeAccount.read("watches");
-  const saveSetWatches = w => window.PokeAccount.write("watches",w);
+  const setWatches = () => load(SETWATCH_KEY, []);
+  const saveSetWatches = w => { try {
+    localStorage.setItem(SETWATCH_KEY, JSON.stringify(w)); } catch {} };
   async function checkSetWatches(showPanel) {
-    const uid=window.PokeAccount.status().uid;
     const watches = setWatches();
     if (!watches.length) return;
     const get = u => fetch(u, {cache: "no-store"})
       .then(r => r.ok ? r.json() : null).catch(() => null);
     const [today, vinted] = await Promise.all(
       [get("data/today.json"), get("data/vinted.json")]);
-    if(uid!==window.PokeAccount.status().uid)return;
     const cards = [...(today?.cards || []).map(c => ({...c, _src: "Tradera"})),
                    ...(vinted?.cards || []).map(c => ({...c, _src: "Vinted"}))];
     const normW = s => (s || "").toLowerCase();
@@ -667,7 +662,7 @@
   });
   // Delad bevakning: favoriter + setbevakningar i en länk.
   menuBtn("shareWatchBtn", "🔗 Dela bevakning")?.addEventListener("click", async () => {
-    const favs = window.PokeAccount.read("favorites");
+    const favs = load("pokemon-tradera-favorites-v1", []);
     const payload = {favorites: favs, setWatches: setWatches()};
     if (!favs.length && !payload.setWatches.length) {
       alert("Ingen bevakning att dela än — lägg till favorit (★) eller setbevakning först.");
@@ -687,16 +682,15 @@
     }
   });
   if (location.hash.startsWith("#bevakning=")) {
-    (async()=>{try {
-      await window.PokeAccount.whenReady();
-      if(!confirm("Importera favoriter och setbevakningar till ditt konto?"))return;
+    try {
       const p = JSON.parse(unb64url(location.hash.slice(11)));
-      const favs = window.PokeAccount.read("favorites");
+      const favs = load("pokemon-tradera-favorites-v1", []);
       const seen = new Set(favs.map(f => (f.keyword || "").toLowerCase()));
       for (const f of p.favorites || [])
         if (f && typeof f.keyword === "string" && !seen.has(f.keyword.toLowerCase()))
           favs.push({keyword: f.keyword.slice(0, 80)});
-      if(!window.PokeAccount.write("favorites",favs))return;
+      localStorage.setItem("pokemon-tradera-favorites-v1",
+        JSON.stringify(favs));
       const w = setWatches();
       const prof = window.poketraderaMembership?.().profile;
       const limit = ["premium", "admin", "owner"].includes(prof?.role) ? 50 : 3;
@@ -705,11 +699,11 @@
           w.push({set: sw.set.slice(0, 80),
                   maxSek: Number(sw.maxSek) > 0 ? Number(sw.maxSek) : null,
                   addedAt: Date.now()});
-      if(!saveSetWatches(w))return;
+      saveSetWatches(w);
       history.replaceState(null, "", location.pathname + location.search);
-      alert("Bevakning tillagd. Kontrollera synkstatus under Mitt konto.");
-    } catch(e) { alert(e.message || "Kunde inte importera bevakningen."); }
-    })();
+      alert("Bevakning importerad: favoriter + setbevakningar tillagda. Laddar om…");
+      location.reload();
+    } catch {}
   }
 
   // 14 Offline: banner + data cachas av service workern (sw.js).

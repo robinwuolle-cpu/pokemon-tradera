@@ -37,7 +37,7 @@ for (const page of ["index.html", "vinted.html", "mix.html"]) {
 }
 
 const sw = read("sw.js");
-check("SW v130", sw.includes("pokescalpergang-v130"));
+check("SW v131", sw.includes("pokescalpergang-v131"));
 check("SW skal cache-först (SWR)",
       sw.includes("caches.match(e.request)") &&
       sw.includes("ignoreSearch: true") &&

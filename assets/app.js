@@ -1052,6 +1052,18 @@ function setCondition(c, value){
   else { delete conditions[k]; tombstones.conditions.add(k); }
   saveConditions(); render(k);
 }
+// Skick bedöms bara i annonsprofilen (Robin 2026-12-20):
+// listing-profile.js bygger väljaren därifrån via denna brygga.
+// Bedömt skick syns som badge på korten på alla sidor
+// (Tradera/Vinted/Mix delar samma lagring per källa).
+window.PokeCondition = {
+  options: CONDITIONS,
+  setByKey(key, value){
+    const c = visibleCards().find(x => cardKey(x) === key);
+    if (c) setCondition(c, value);
+    return !!c;
+  },
+};
 function setMark(c, mark){
   const k = cardKey(c);
   if (marks[k] === mark) { delete marks[k]; delete markedCards[k];
@@ -1547,12 +1559,6 @@ function cardHtml(c, dupGroups){
     const markBadge = mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
     const markStar = `<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Sluta följa annonsen":"Följ annonsen"}" title="${mark==="interested"?"Följer — tryck för att sluta följa":"Följ annonsen"}">⭐ Följer</button>`;
     const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>` : "";
-    const condSelect = `<label class="condition-picker">Skick:
-          <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
-            <option value="">Ej bedömt</option>
-            ${CONDITIONS.map(([v,label,f]) => `<option value="${v}"${v===cond?" selected":""}>${label} (${Math.round(f*100)}%)</option>`).join("")}
-          </select>
-        </label>`;
     const markBtns = `<div class="marks">
           <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
         </div>`;
@@ -1568,7 +1574,7 @@ function cardHtml(c, dupGroups){
       Number.isInteger(cm.idProduct) && cm.name &&
       (cm.candidates === 1 || cm.productMatch === "verified-id" ||
        cm.productMatch === "manual");
-    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}"` : ""}>
+    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c) ? "" : ' data-condition-eligible="1"'}${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}"` : ""}>
       <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
@@ -1597,7 +1603,6 @@ function cardHtml(c, dupGroups){
         ${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
         ${shipLine}
         ${condLine}
-        ${isNonSingle(c) ? "" : condSelect}
         ${markBtns}
         ${upgradeActions(c)}
         <div class="links"><a href="${esc(priceChartingUrl(c))}" target="_blank" rel="noopener">PriceCharting ↗</a>
@@ -1846,11 +1851,6 @@ function render(keepKey){
   restoreAnchor(anchor);
   document.querySelectorAll("[data-seller]").forEach(b =>
     b.addEventListener("click", () => filterSeller(b.dataset.seller)));
-  document.querySelectorAll("[data-condition]").forEach(sel =>
-    sel.addEventListener("change", () => {
-      const c = visibleCards().find(x => cardKey(x) === sel.dataset.condition);
-      if (c) setCondition(c, sel.value);
-    }));
   document.querySelectorAll("[data-mark]").forEach(b =>
     b.addEventListener("click", () => {
       const c = visibleCards().find(x => cardKey(x) === b.dataset.key);

@@ -100,6 +100,14 @@
   const CONDITION_LABEL=Object.fromEntries(CONDITIONS.map(([v,l])=>[v,l]));
   const CONDITION_FACTOR=Object.fromEntries(CONDITIONS.map(([v,,f])=>[v,f]));
   const conditionOf=c=>CONDITION_LABEL[conditions[cardKey(c)]]?conditions[cardKey(c)]:"";
+  // Skick bedöms bara i annonsprofilen (Robin 2026-12-20), se app.js.
+  const setCondition=(c,value)=>{const k=cardKey(c);
+    if(CONDITION_LABEL[value]){conditions[k]=value;tombstones.conditions.delete(k);}
+    else{delete conditions[k];tombstones.conditions.add(k);}
+    saveConditions();render(k);};
+  window.PokeCondition={options:CONDITIONS,
+    setByKey(key,value){const c=visibleCards().find(x=>cardKey(x)===key);
+      if(c)setCondition(c,value);return !!c;}};
   const basePriceSek=c=>{const b=window.blendedValueSek?window.blendedValueSek(c):null;
     return b?b.value:c.normalPriceSek;};
   const effectivePriceSek=c=>{const base=basePriceSek(c);
@@ -639,7 +647,7 @@
         slides0=gallerySlides(c,sellerImg), img=slides0[0]?.src||null,
         sellerFirst=!!slides0[0]?.seller;
       const soldExact=cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&cm.name&&(cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual");
-      return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}"${soldExact?` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber||"")}" data-sold-set="${esc(cm.setId||"")}" data-sold-set-name="${esc(cm.setName||"")}"`:""}>
+      return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c)?"":' data-condition-eligible="1"'}${soldExact?` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber||"")}" data-sold-set="${esc(cm.setId||"")}" data-sold-set-name="${esc(cm.setName||"")}"`:""}>
         <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
         ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
@@ -657,11 +665,6 @@
           ${cmLine}${pcLine}${soldLine}${window.sellerFeedbackLine?window.sellerFeedbackLine(c):""}${window.sellerRiskLine?window.sellerRiskLine(c):""}
           <div class="small">🚚 Frakt: okänd — se annonsen</div>
           ${tot!=null?`<div class="small">Annonspris: ${format(c.currentPriceSek)} · Vinted-avgift: ${format(c.buyerProtectionSek)}</div>`:""}
-          ${isNonSingle(c)?"":`<label class="condition-picker">Skick:
-            <select data-condition="${esc(cardKey(c))}" aria-label="Betygsätt skick">
-              <option value="">Ej bedömt</option>
-              ${CONDITIONS.map(([v,label,f])=>`<option value="${v}"${v===cond?" selected":""}>${label} (${Math.round(f*100)}%)</option>`).join("")}
-            </select></label>`}
           <div class="marks">
             <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
           </div>
@@ -758,12 +761,6 @@
     restoreAnchor(anchor);
     const find=k=>visibleCards().find(x=>cardKey(x)===k);
     document.querySelectorAll("[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));
-    document.querySelectorAll("[data-condition]").forEach(sel=>sel.addEventListener("change",()=>{
-      const c=find(sel.dataset.condition); if(!c)return;
-      if(CONDITION_LABEL[sel.value]){conditions[cardKey(c)]=sel.value;
-        tombstones.conditions.delete(cardKey(c));}
-      else{delete conditions[cardKey(c)];tombstones.conditions.add(cardKey(c));}
-      saveConditions(); render(cardKey(c));}));
     document.querySelectorAll("[data-mark]").forEach(b=>b.addEventListener("click",()=>{
       const c=find(b.dataset.key); if(c)setMark(c,b.dataset.mark);}));
     document.querySelectorAll("[data-manual]").forEach(b=>b.addEventListener("click",()=>{
