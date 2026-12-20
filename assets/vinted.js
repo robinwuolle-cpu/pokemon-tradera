@@ -331,21 +331,27 @@
   }
   // 2 Samfrakt-panel även på Vinted: flera kort hos samma säljare,
   // totaler med EN frakt (okänd på Vinted, så EXKLUSIVE FRAKT).
-  function combinedPanel(list,title){
+  function combinedPanel(list,title,force){
     const exact=list.filter(c=>isMatched(c)&&effectivePriceSek(c));
-    if(exact.length<2)return "";
+    if(exact.length<2&&!force)return "";
     const value=exact.reduce((s,c)=>s+effectivePriceSek(c),0);
     const prices=exact.reduce((s,c)=>s+(totalSek(c)??c.currentPriceSek??0),0);
     const totalMax=Math.floor(value/1.35);
     const separate=exact.reduce((s,c)=>s+(maxPriceSek(c)||0),0);
+    // Varje kort redovisas som på startsidan (Robin 2026-12-20):
+    // kort utan exakt värde räknas öppet som ej medräknade.
+    const notCounted=list.length-exact.length;
+    const perCardProfit=exact.reduce((s,c)=>s+(potentialProfitSek(c)||0),0);
     return `<div class="panel"><strong>📦 Samfrakt — ${esc(title)}</strong>`+
       `<div class="quick"><div><span>Pris totalt inkl. avgift</span><strong>${kr(prices)}</strong></div>`+
       `<div><span>Värde totalt</span><strong>${kr(value)}</strong></div>`+
       `<div><span>Maxpris totalt 35% EXKL. FRAKT</span><strong>${kr(totalMax)}</strong></div>`+
       `<div><span>Potentiell vinst före frakt</span><strong>${kr(value-totalMax)}</strong></div></div>`+
-      `<div class="small">${exact.length} exakt matchade kort hos samma säljare · `+
+      `<div class="small">Räknat per kort som på startsidan: ${exact.length} av ${list.length} kvarvarande har exakt värde och räknas i totalsummorna`+
+      (notCounted?`; ${notCounted} utan exakt värde räknas inte i pengar men visas nedan`:"")+
+      `. Kortens egna maxpris summerar ${kr(separate)} och egen potentiell vinst före frakt ${kr(perCardProfit)}. `+
       `räkna EN frakt för alla (fråga säljaren om samfrakt) i stället för ${exact.length} separata`+
-      (separate?` · separata maxpris summerar ${kr(separate)}`:"")+`.</div></div>`;
+      `.</div></div>`;
   }
   // 6/7/8/4 hjälpare (speglar app.js).
   const ownedList=()=>store("pokemon-owned-v1",[]);
@@ -396,6 +402,8 @@
     return slides.length<2?"":`<button type="button" class="gallery-arrow prev" data-gallery-prev aria-label="Föregående bild">‹</button><button type="button" class="gallery-arrow next" data-gallery-next aria-label="Nästa bild">›</button><span class="gallery-count" data-gallery-count>1/${slides.length} · ${esc(slides[0].label)}</span>`; };
   const sellerKey=c=>c.sellerId!=null?"id:"+c.sellerId:
     c.seller?"name:"+c.seller.trim().toLowerCase():"";
+  let sellerRemainingMap=new Map();
+  const sellerRemainingCount=c=>sellerRemainingMap.get(sellerKey(c))||0;
   function fillSellers(){
     const counts=new Map();
     for(const c of cards){const k=sellerKey(c); if(!k)continue;
@@ -404,6 +412,7 @@
       .sort((a,b)=>b[1].n-a[1].n||a[1].name.localeCompare(b[1].name,"sv"));
     $("seller").innerHTML=`<option value="">Alla säljare (${counts.size})</option>`+
       opts.map(([k,e])=>`<option value="${esc(k)}">${esc(e.name)} (${e.n} st)</option>`).join("");
+    sellerRemainingMap=new Map([...counts.entries()].map(([k,e])=>[k,e.n]));
     $("seller").disabled=!counts.size;
   }
   // Säljarvy (Robin 2026-12-20): alla säljarens kvarvarande
@@ -416,7 +425,7 @@
     const sel=$("seller");
     if(key&&![...sel.options].some(o=>o.value===key)){
       const c=cards.find(x=>sellerKey(x)===key), o=document.createElement("option");
-      o.value=key; o.textContent=`${c?.seller||"Säljare"} (${c?.sellerCount??1} st)`; sel.appendChild(o);}
+      o.value=key; o.textContent=`${c?.seller||"Säljare"} (${c?sellerRemainingCount(c):1} kvar)`; sel.appendChild(o);}
     sel.value=key; view="all";
     document.querySelectorAll("[data-view]").forEach(x=>
       x.classList.toggle("active",x.dataset.view==="all"));
@@ -643,7 +652,7 @@
       // ograderat/Fast pris/Följer (Robin 2026-12-19 19:00).
       const sellerRow=c.seller
         ?`<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
-          (c.sellerCount>1?` · ${c.sellerCount} kvar · visa alla`:` · 1 annons`)+
+          (sellerRemainingCount(c)>1?` · ${sellerRemainingCount(c)} kvar · visa alla`:` · 1 annons`)+
           (sellerUrl?` · <a href="${esc(sellerUrl)}" aria-label="Alla säljarens Pokémonkort på Vinted">alla ↗</a>`:"")+`</div>`
         :sellerUrl?`<div class="small seller seller-row">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`:"";
       const profit=potentialProfitSek(c);
@@ -747,7 +756,7 @@
         return da-db||(potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity);},
       priceAsc:(a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12),
       priceDesc:(a,b)=>(totalSek(b)??b.currentPriceSek??-1)-(totalSek(a)??a.currentPriceSek??-1),
-      seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0))||
+      seller:(a,b)=>(sellerRemainingCount(b)-sellerRemainingCount(a))||
         (a.seller||"￿").localeCompare(b.seller||"￿","sv")};
     // "Högst potentiell vinst först": samma vinstsiffra som kortet
     // visar, högst först; kort utan vinst sist. Vinner över sortvalet.
@@ -767,7 +776,7 @@
     if(seller&&view==="all"){const name=list.find(c=>c.seller)?.seller||
         cards.find(c=>sellerKey(c)===seller)?.seller||"vald säljare";
       panels+=sellerRemainingPanel(list,name);
-      if(list.length)panels+=combinedPanel(list,name);}
+      if(list.length)panels+=combinedPanel(list,name,true);}
     else if(view==="interested"){ const bySeller=new Map();
       for(const c of list){ const k=sellerKey(c); if(!k)continue;
         if(!bySeller.has(k))bySeller.set(k,[]); bySeller.get(k).push(c); }
@@ -812,8 +821,12 @@
     view=b.dataset.view;shown=PAGE;
     document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x===b));
     render();}));
-  for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition","quickBuy","dupCheapest","hideOwned"])
-    $(id).addEventListener("input",()=>{shown=PAGE;render();});
+  for(const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","condition","quickBuy","dupCheapest","hideOwned"])
+    $(id).addEventListener("input",()=>{const sel=$("seller").value;
+      shown=sel&&view==="all"?Math.max(PAGE,cards.filter(c=>sellerKey(c)===sel).length):PAGE;render();});
+  // Säljare vald i menyn = samma säljarvy som tryck på namnet.
+  $("seller").addEventListener("input",()=>{const key=$("seller").value;
+    if(key)filterSeller(key);else{shown=PAGE;render();}});
   // Extern ändring: ersätt minnet med lagringen (union skulle
   // återuppliva avmarkeringar från andra vyn). Lokala ändringar
   // sparas alltid direkt, så inget osparat tappas.

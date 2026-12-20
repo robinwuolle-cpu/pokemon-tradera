@@ -971,7 +971,7 @@ function bidHistoryLine(c){
 // Säljarsamfrakt: flera kort hos samma säljare med EN frakt.
 // Antagnade som visas öppet: en frakt = högsta enskilda frakten
 // (kontrollera säljarens villkor — samfrakt är inte garanterad).
-function combinedShippingPanel(list, title){
+function combinedShippingPanel(list, title, force){
   // Samfrakt även i Mix (punkt 7): Vinted-kort räknas med (total
   // inkl. avgift, frakt okänd = EXKLUSIVE FRAKT), Tradera-kort
   // bara pågående. Gruppen är en säljare på EN källa — samfrakt
@@ -980,23 +980,35 @@ function combinedShippingPanel(list, title){
     effectivePriceSek(c) &&
     (isVinted(c) ? c.buyerTotalPriceSek != null
                  : new Date(c.endDate) > Date.now()));
-  if (exact.length < 2) return "";
+  if (exact.length < 2 && !force) return "";
   const value = exact.reduce((s,c) => s + effectivePriceSek(c), 0);
   const bids = exact.reduce((s,c) => s +
     ((isVinted(c) ? c.buyerTotalPriceSek : c.currentPriceSek) || 0), 0);
   const ships = exact.map(c => c.shippingSek).filter(v => v != null);
   const oneShip = ships.length ? Math.max(...ships) : null;
-  const totalMax = Math.floor(value / 1.35 - (oneShip || 0));
-  const profit = Math.round(value - totalMax - (oneShip || 0));
+  const totalMax = exact.length
+    ? Math.max(0, Math.floor(value / 1.35 - (oneShip || 0))) : 0;
+  const profit = exact.length
+    ? Math.round(value - totalMax - (oneShip || 0)) : 0;
   const separate = exact.reduce((s,c) => {
     const mb = maxBidFor(c); return s + (mb ? mb.mb : 0); }, 0);
+  // Varje kort redovisas (Robin 2026-12-20): totalsummorna
+  // byggs av samma siffror som korten visar på startsidan
+  // (effectivePriceSek/maxBidFor/potentialProfitSek), och kort
+  // utan exakt värde räknas öppet som ej medräknade i pengar
+  // i stället för att tyst försvinna ur uträkningen.
+  const notCounted = list.length - exact.length;
+  const perCardProfit = exact.reduce((s,c) =>
+    s + (potentialProfitSek(c) || 0), 0);
   return `<div class="panel"><strong>📦 Samfrakt — ${esc(title)}</strong>` +
     `<div class="quick">` +
     `<div><span>${exact.some(isVinted) ? "Pris totalt inkl. avgift" : "Nuvarande bud totalt"}</span><strong>${kr(bids)}</strong></div>` +
     `<div><span>Värde totalt</span><strong>${kr(value)}</strong></div>` +
     `<div><span>Maxbud totalt (35%)</span><strong>${kr(totalMax)}</strong></div>` +
     `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong></div></div>` +
-    `<div class="small">${exact.length} exakt matchade kort · räknar EN frakt` +
+    `<div class="small">Räknat per kort som på startsidan: ${exact.length} av ${list.length} kvarvarande har exakt värde och räknas i totalsummorna` +
+    (notCounted ? `; ${notCounted} utan exakt värde räknas inte i pengar men visas nedan` : "") +
+    `. Kortens egna maxbud summerar ${kr(separate)} och egen potentiell vinst ${kr(perCardProfit)}. Samfrakt räknar EN frakt` +
     (oneShip != null ? ` (${kr(oneShip)}, högsta enskilda)` : " (okänd — EXKLUSIVE FRAKT)") +
     ` i stället för ${exact.length} separata` +
     (separate && totalMax > separate
@@ -1135,18 +1147,40 @@ function sellerKey(c){
   // I mix-vyn är samma säljarnamn på Tradera och Vinted olika säljare.
   return base && MIX ? (c.source || "tradera") + "|" + base : base;
 }
+// Kvarvarande per säljare räknas live i klienten (Robin
+// 2026-12-20: uträkningarna i säljarvyn stämde inte). Serverns
+// sellerCount räknar hela dagens lista inklusive redan
+// avslutade, så kortet kunde säga "12 kvar" medan säljarvyn
+// visade färre. Samma urval som säljarvyn: visibleCards utan
+// avslutade. Cache byggs en gång per render, inte per kort.
+let sellerRemainingCache = null;
+function sellerRemainingCount(c){
+  if (!sellerRemainingCache) {
+    sellerRemainingCache = new Map();
+    for (const x of visibleCards()) {
+      if (isEndedCard(x)) continue;
+      const k = sellerKey(x);
+      if (k) sellerRemainingCache.set(k,
+        (sellerRemainingCache.get(k) || 0) + 1);
+    }
+  }
+  return sellerRemainingCache.get(sellerKey(c)) || 0;
+}
 function fillSellers(){
+  sellerRemainingCache = null;
   const counts = new Map();
   for (const c of cards) {
     const k = sellerKey(c);
     if (!k) continue;
     const e = counts.get(k) || {name: (c.seller || ("Säljare " + c.sellerId)) +
-      (MIX ? " (" + SOURCE_LABEL[c.source || "tradera"] + ")" : ""), n: 0};
-    e.n++; counts.set(k, e);
+      (MIX ? " (" + SOURCE_LABEL[c.source || "tradera"] + ")" : ""), n: 0, total: 0};
+    e.total++;
+    if (!isEndedCard(c)) e.n++;
+    counts.set(k, e);
   }
   // Bara säljare med minst 2 auktioner idag i listan (annars tusentals
   // rader); enstaka säljare nås via säljarnamnet på kortet/sökningen.
-  const opts = [...counts.entries()].filter(([,e]) => e.n >= 2)
+  const opts = [...counts.entries()].filter(([,e]) => e.total >= 2)
     .sort((a,b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name, "sv"));
   const prevSeller = $("seller").value;
   $("seller").innerHTML = `<option value="">Alla säljare (${counts.size})</option>` +
@@ -1173,7 +1207,7 @@ function filterSeller(key){
     const c = cards.find(x => sellerKey(x) === key);
     const o = document.createElement("option");
     o.value = key;
-    o.textContent = `${c?.seller || "Säljare"}${MIX && c ? " (" + SOURCE_LABEL[c.source || "tradera"] + ")" : ""} (${c?.sellerCount ?? 1} st)`;
+    o.textContent = `${c?.seller || "Säljare"}${MIX && c ? " (" + SOURCE_LABEL[c.source || "tradera"] + ")" : ""} (${c ? sellerRemainingCount(c) : 1} kvar)`;
     sel.appendChild(o);
   }
   sel.value = key;
@@ -1588,8 +1622,8 @@ function cardHtml(c, dupGroups){
     // på säljaren som förut; omdöme/risk under Visa mer.
     const sellerRow = c.seller
       ? `<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
-        (c.sellerCount > 1
-          ? ` · ${c.sellerCount} kvar · visa alla`
+        (sellerRemainingCount(c) > 1
+          ? ` · ${sellerRemainingCount(c)} kvar · visa alla`
           : ` · 1 ${isVinted(c) ? "annons" : "auktion idag"}`) +
         (sellerUrl ? ` · <a href="${esc(sellerUrl)}" aria-label="Alla säljarens Pokémonkort på Vinted">alla ↗</a>` : "") + `</div>`
       : sellerUrl
@@ -1685,6 +1719,7 @@ window.PokeListingCardByUrl = function(url){
   } catch { return null; }
 };
 function render(keepKey){
+  sellerRemainingCache = null;
   const anchor = captureAnchor(keepKey);
   const q = $("q").value.toLowerCase(), kind = $("kind").value,
         only = $("onlyMatched").checked, sort = $("sort").value,
@@ -1749,7 +1784,7 @@ function render(keepKey){
     priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
     // Gruppera samma säljare: flest auktioner idag först, sedan namn,
     // inom säljaren närmast sluttid (bra för samfrakt).
-    seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0)) ||
+    seller:(a,b)=>(sellerRemainingCount(b)-sellerRemainingCount(a)) ||
       (a.seller||"￿").localeCompare(b.seller||"￿", "sv") ||
       String(a.source||"").localeCompare(String(b.source||"")) ||
       endTime(a)-endTime(b),
@@ -1779,8 +1814,10 @@ function render(keepKey){
       dupGroups.get(c.cardmarket.idProduct)[0] === c);
   by.quick = (a,b) => ((priceRatio(a) ?? 9) - (priceRatio(b) ?? 9)) ||
     endTime(a) - endTime(b);
-  list.sort(quickBuy ? by.quick : profitFirst ? by.profit
-    : seller && view === "all" && sort === "deal" ? by.end
+  // Säljarvyn alltid närmast avslut först (Robin 2026-12-20),
+  // oavsett sorteringsval/fyndkryssrutor — panelen lovar det.
+  list.sort(seller && view === "all" ? by.end
+    : quickBuy ? by.quick : profitFirst ? by.profit
     : view === "all" ? by[sort]
     : view === "ended" ? (a,b)=>endTime(b)-endTime(a)
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
@@ -1839,7 +1876,7 @@ function render(keepKey){
       cards.find(c => sellerKey(c) === seller)?.seller || "vald säljare";
     panels += sellerRemainingPanel(list, name);
     if (list.length)
-      panels += combinedShippingPanel(list, name);
+      panels += combinedShippingPanel(list, name, true);
   }
   else if (view === "interested") {
     const bySeller = new Map();
@@ -2255,8 +2292,22 @@ window.addEventListener("focus", () => {
   // favoritträffar, prislarm och bud uppdateras utan omladdning.
   setInterval(loadData, 5 * 60 * 1000);
 })();
-for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","seller","condition","quickBuy","dupCheapest","hideOwned"])
-  $(id).addEventListener("input", () => { shown = PAGE; render(); });
+for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","condition","quickBuy","dupCheapest","hideOwned"])
+  $(id).addEventListener("input", () => {
+    const sel = $("seller").value;
+    shown = sel && view === "all"
+      ? Math.max(PAGE, visibleCards().filter(c =>
+          sellerKey(c) === sel && !isEndedCard(c)).length)
+      : PAGE;
+    render(); });
+// Säljare vald i menyn ger samma säljarvy som tryck på namnet:
+// alla kvarvarande samlade, närmast avslut först (Robin
+// 2026-12-20 — förut behöll menyvalet fyndsortering/filter).
+$("seller").addEventListener("input", () => {
+  const key = $("seller").value;
+  if (key) filterSeller(key);
+  else { shown = PAGE; render(); }
+});
 
 // Rättningssystemet: nya/godkända rättningar ritar om listan (grön
 // rättning börjar gälla för pris/maxbud), Ändra öppnar rätta-rutan.
