@@ -1,16 +1,16 @@
 {
- "generatedAt": "2026-12-19T22:42:33+01:00",
- "total": 4261,
- "visible": 3155,
- "minimal": 1106,
- "withFinalPrice": 4254,
- "pending": 7,
+ "generatedAt": "2026-12-20T01:54:37+01:00",
+ "total": 4282,
+ "visible": 3973,
+ "minimal": 309,
+ "withFinalPrice": 4282,
+ "pending": 0,
  "months": [
   {
    "month": "2026-12",
    "file": "data/sold-2026-12.json",
-   "count": 4261,
-   "withFinalPrice": 4254
+   "count": 4282,
+   "withFinalPrice": 4282
   }
  ]
 }
