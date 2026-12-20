@@ -670,12 +670,19 @@
       const blendSek = blendParts.length > 1
         ? Math.round(blendParts.reduce((a,b)=>a+b,0) / blendParts.length)
         : null;
+      // Båda priserna bara vid stor skillnad (>=1,5x, Robin
+      // 2026-12-20), annars bara snittetiketten.
+      const bigGap = pcSek != null && cmSek > 0 && pcSek > 0 &&
+        Math.max(cmSek, pcSek) / Math.min(cmSek, pcSek) >= 1.5;
       const blendLabel = blendSek != null
-        ? "snitt " + ["CM", ...(pcSek != null ? ["PC"] : []),
+        ? (bigGap ? "⚠️ stor skillnad — " : "") +
+          "snitt " + ["CM", ...(pcSek != null ? ["PC"] : []),
             ...(soldSek > 0 ? ["sålda"] : [])].join("+") +
-          ` · Cardmarket ${kr(cmSek)}` +
-          (pcSek != null ? ` · PriceCharting ${kr(pcSek)}` : "") +
-          (soldSek > 0 ? ` · Sålda ${kr(soldSek)} (${soldSt.count} sålda)` : "")
+          (bigGap
+            ? ` · Cardmarket ${kr(cmSek)} · PriceCharting ${kr(pcSek)}` +
+              (soldSek > 0
+                ? ` · Sålda ${kr(soldSek)} (${soldSt.count} sålda)` : "")
+            : soldSek > 0 ? ` · ${soldSt.count} sålda` : "")
         : null;
       let valueSek = blendSek ?? cmSek;
       let japaneseValue = false;

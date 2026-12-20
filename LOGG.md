@@ -981,3 +981,9 @@
 - Fix klient (app.js/vinted.js/style.css): manuell kopia uppdateras med foto/säljare/pris när annonsen syns i datan igen; platshållaren säger "🃏 Säljarfoto saknas" i stället för bara jokern. Ingen kortbild som reserv (Robins beslut 2026-12-19 står kvar).
 - Cache-bust ?v=20261220vintedbild (app/vinted/style på alla tre sidorna), SW v159.
 - Testat: test_vinted.py 35 OK (nya test_no_seller_photo_recovery: exakt-id-foton, ingen gissning utan id, förra fotot behålls, bildlös först + sellerImage satt), nya tests/test_no_seller_photo.js grön, node --check + py_compile gröna, headless mobilvy 390×844 platshållaren med text, inga JS-fel. Skärmbild: workspace/pokemon-tradera-vintedbild/vintedbild.png. Robins telefon + nästa Vinted-hämtning är slutbeviset; Gyarados-kopian får foto först när annonsen syns i datan igen.
+
+## 2026-12-20 – Muse: PC/CM båda bara vid stor skillnad (SW v160)
+- Robin 21:42: "När skillnaden på pricecharting och cardmarket skriv ut båda då" + 21:43 "Bara om skillnaden är förstor".
+- Värdeboxen (Tradera/Vinted/Mix + annonsprofilen via sold.js blended) och kortsöken (pokemon-search.js): Cardmarket- och PriceCharting-beloppen skrivs ut med "⚠️ stor skillnad" bara när det ena priset är minst 1,5x det andra (t.ex. Gyarados 8/110: Cardmarket 1 167 kr · PriceCharting 1 987 kr). Vid mindre skillnad står bara "snitt CM+PC" (plus antal sålda när sålda ingår). Japanskt snitt likadant. Värde/maxbud/vinst oförändrade — bara utskriften.
+- Cache-bust ?v=20261220pccmgap (sold/pokemon-search på alla fyra sidorna), SW v160.
+- Testat: nya tests/test_pc_cm_gap.js (stor skillnad båda beloppen + snittvärde, liten skillnad bara etikett, bust/SW) grön, node --check grön. Skärmbild: workspace/pokemon-tradera-pccm2/pccmgap.png. Robins telefon efter omladdning är slutbeviset.

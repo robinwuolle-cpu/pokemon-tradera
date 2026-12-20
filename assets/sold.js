@@ -11,6 +11,10 @@
     c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const kr = n => n == null || !Number.isFinite(n) ? "–"
     : Math.round(n).toLocaleString("sv-SE") + " kr";
+  // Stor skillnad PC/CM (Robin 2026-12-20): båda priserna
+  // skrivs ut bara när det ena är minst 1,5x det andra.
+  const bigGap = (a,b) => a > 0 && b > 0 &&
+    Math.max(a,b) / Math.min(a,b) >= 1.5;
   const norm = s => (s || "").normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, " ").trim();
@@ -345,9 +349,10 @@
         soldSek: null, soldCount: 0, japanese: true,
         label: pc.cmSek ? "japanskt snitt CM+PC"
           : "PriceCharting japanskt",
-        detail: pc.cmSek
-          ? `japanskt snitt Cardmarket ${kr(pc.cmSek)} · ` +
-            `PriceCharting ${kr(pc.pcSek)}`
+        detail: pc.cmSek && bigGap(pc.cmSek, pc.pcSek)
+          ? `⚠️ stor skillnad — japanskt snitt Cardmarket ` +
+            `${kr(pc.cmSek)} · PriceCharting ${kr(pc.pcSek)}`
+          : pc.cmSek ? "japanskt snitt CM+PC"
           : `PriceCharting japanskt ${kr(pc.pcSek)}`};
     }
     // Shadowless/1st edition: värdet är PriceChartings
@@ -389,15 +394,21 @@
     if (parts.length < 2) return null;
     const names = ["CM", ...(pc ? ["PC"] : []),
       ...(soldSek > 0 ? ["sålda"] : [])];
-    const detail = [`Cardmarket ${kr(c.normalPriceSek)}`,
-      ...(pc ? [`PriceCharting ${kr(pc.pcSek)}`] : []),
-      ...(soldSek > 0 ? [`Sålda ${kr(soldSek)} (${st.count} sålda)`] : [])]
-      .join(" · ");
+    const gap = pc && bigGap(c.normalPriceSek, pc.pcSek);
+    const detail = gap
+      ? "⚠️ stor skillnad — snitt " +
+        [`Cardmarket ${kr(c.normalPriceSek)}`,
+         `PriceCharting ${kr(pc.pcSek)}`,
+         ...(soldSek > 0
+           ? [`Sålda ${kr(soldSek)} (${st.count} sålda)`] : [])]
+        .join(" · ")
+      : "snitt " + names.join("+") +
+        (soldSek > 0 ? ` · ${st.count} sålda` : "");
     return {value: Math.round(parts.reduce((s,v)=>s+v,0) / parts.length),
       cmSek: c.normalPriceSek, pcSek: pc ? pc.pcSek : null,
       soldSek: soldSek > 0 ? soldSek : null,
-      soldCount: st ? st.count : 0,
-      label: "snitt " + names.join("+"), detail: "snitt " + detail};
+      soldCount: st ? st.count : 0, bigGap: !!gap,
+      label: "snitt " + names.join("+"), detail};
   }
   window.blendedValueSek = blended;
   function avgLine(c, show){
