@@ -1515,7 +1515,12 @@ def build_cards(listings, cm, rate, db):
                 match["priceUncertain"] = True
             if eur:
                 normal = round(eur * rate, 2)  # Ören spelar roll för billiga kort.
-                suspect = fetch.sanity_check(current, normal, None, None)
+                # Fast pris är säljarens påstående: långt under
+                # originalets värde + classic-nytryck med samma
+                # nummer = misstänkt nytryck (Misty 18/132).
+                suspect = fetch.classic_suspect(
+                    title, match, current, normal) or \
+                    fetch.sanity_check(current, normal, None, None)
                 if suspect:
                     suspect = suspect.replace("budet", "priset")
                     normal = None

@@ -1563,7 +1563,7 @@ function cardHtml(c, dupGroups){
       ((showPrice||c.priceUncertain) && cm.trendEur!=null?` · trend ${esc(cm.trendEur)} €`:"") +
       ((showPrice||c.priceUncertain) && cm.avg30Eur!=null?` · 30d ${esc(cm.avg30Eur)} €`:"") +
       (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxbud`:"") +
-      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${esc(cm.candidates)} varianter) — inget jämförelsepris`:"") +
+      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${esc(cm.reason||`${cm.candidates} varianter`)}) — inget jämförelsepris`:"") +
       (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
       (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +
       `</div>` : "";

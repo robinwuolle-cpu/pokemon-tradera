@@ -676,7 +676,7 @@
         ((show||c.priceUncertain)&&cm.avg30Eur!=null?` · 30d ${esc(cm.avg30Eur)} €`:"")+
         (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxpris`:"")+
         (cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
-          ?` · ⚠️ osäker matchning (${esc(cm.candidates)} varianter) — inget jämförelsepris`:"")+
+          ?` · ⚠️ osäker matchning (${esc(cm.reason||`${cm.candidates} varianter`)}) — inget jämförelsepris`:"")+
         (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"")+`</div>`:"";
       // PriceCharting-pris utskrivet likt sökfunktionen (Robin
       // 2026-12-19), bara vid exakt matchning — graderat exakt

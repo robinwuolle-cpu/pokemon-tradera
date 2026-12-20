@@ -1234,3 +1234,84 @@ check("XY66/XY69 i manual_index",
       xy_index.get("xyp|xy66", [None] * 4)[3] == 289723
       and xy_index.get("xyp|xy69", [None] * 4)[3] == 289780,
       {k: xy_index.get(k) for k in ("xyp|xy66", "xyp|xy69")})
+
+
+# Classic-nytryck utan nytrycksord i rubriken (Robin 2026-12-20:
+# "Misty 18/132" på Vinted blev Gym Heroes 598 kr mot pris 67 kr,
+# fotot visade 30th-nytrycket; "Inte bara Misty, alla" — allmänt
+# rubrikproblem). Nytrycket bär originalets tryckta nummer, så
+# utan setangivelse går original/nytryck inte att skilja åt:
+# osäker matchning med skäl och inget pris, för alla 55 classic-
+# original. Angivet originalset gäller; reverse/non-holo/1st
+# edition bevisar originalet (nytrycket är holo standardtryck).
+check("classic-original karta komplett",
+      len(fetch.CLASSIC_ORIGINALS) == 54 and all(
+          any(fetch.lid_key(lid) == k[1]
+              for lid, _n in DB["by_id"][k[0]]["cards"])
+          for k in fetch.CLASSIC_ORIGINALS),
+      sorted(fetch.CLASSIC_ORIGINALS))
+# Gym Heroes har två Misty (18/102): hela expansionen i ordning
+# så sekvensjusteringen verifierar 18-produkten som i riktig data.
+gym1_prods = [{"idProduct": 1000 + i, "name": f"{n} [x]",
+               "idExpansion": 1529}
+              for i, (_lid, n) in enumerate(DB["by_id"]["gym1"]["cards"])]
+ex1_prods = [{"idProduct": 2000 + i, "name": f"{n} [x]",
+              "idExpansion": 1539}
+             for i, (_lid, n) in enumerate(DB["by_id"]["ex1"]["cards"])]
+fetch._ALIGN_CACHE.clear()
+ambig_cm = ({}, {1017: {"trend": 52.79, "avg30": 34.28},
+                 12: {"trend": 140.0, "avg30": 139.0},
+                 13: {"trend": 350.0, "avg30": 351.0},
+                 2004: {"trend": 12.0, "avg30": 11.0,
+                      "trend-holo": 20.0, "avg30-holo": 19.0}},
+            None, {1529: gym1_prods,
+                   1548: [{"idProduct": 12, "name": "Scizor ex [x]",
+                           "idExpansion": 1548}],
+                   1523: [{"idProduct": 13, "name": "Charizard [x]",
+                           "idExpansion": 1523}],
+                   1539: ex1_prods})
+for title in ["Misty 18/132", "Scizor ex 108/115",
+              "Charizard 4/102", "Lugia 149/147 Holo"]:
+    m = fetch.match_by_number(title, ambig_cm, DB)
+    check(f"classic-tvetydig {title}",
+          m and m["confidence"] == "uncertain"
+          and m["avg30Eur"] is None
+          and "Classic Collection" in (m.get("reason") or ""), m)
+for title in ["Misty 18/132 Gym Heroes",
+              "Charizard 4/102 Base Set"]:
+    m = fetch.match_by_number(title, ambig_cm, DB)
+    check(f"classic-original angivet set {title}",
+          m and m["confidence"] == "exact"
+          and m["avg30Eur"] is not None, m)
+m = fetch.match_by_number("Delcatty 5/109 Reverse Holo", ambig_cm, DB)
+check("classic-original reverse bevisar originalet",
+      m and m["confidence"] == "exact" and m["avg30Eur"] == 19.0, m)
+# Gengar 94/165 är 151-kortet, inte Triumphant-originalet till
+# 30th-nytrycket — samma namn+nummer i fel set flaggas inte.
+check("Gengar 151 ej classic-original",
+      fetch.classic_counterpart(
+          {"setId": "sv03.5", "localId": "094"}) is None)
+# Nytrycksord löser nytrycket även när ikonen nämns i rubriken
+# ("Pikachu 30th Anniversary" gav två namnträffar) och när bara
+# Celebrations står.
+for title, set_id, lid in [
+        ("Pokémon Mew VMAX 114/264 – Fusion Strike – "
+         "Pikachu 30th Anniversary", "30th-c", "026"),
+        ("Charizard 4/102 Celebrations", "cel25cc", "CC002"),
+        ("Misty 18/132 30th", "30th-c", "005"),
+        ("Misty 18/132 Gym Heroes 30th", "30th-c", "005")]:
+    r = fetch.resolve_card(title, DB)
+    check(f"classic-nytrycksord {title}",
+          r and r["set"]["id"] == set_id and r["localId"] == lid, r)
+# Fast pris långt under originalets värde = misstänkt nytryck
+# även med angivet set; rimligt pris och reverse flaggas inte.
+misty_match = {"setId": "gym1", "localId": "18"}
+check("classic_suspect Misty 67 mot 598",
+      "Classic Collection" in (fetch.classic_suspect(
+          "Misty 18/132 Gym Heroes", misty_match, 67, 598) or ""))
+check("classic_suspect rimligt pris ej flaggat",
+      fetch.classic_suspect(
+          "Misty 18/132 Gym Heroes", misty_match, 400, 598) is None)
+check("classic_suspect reverse ej flaggat",
+      fetch.classic_suspect(
+          "Misty 18/132 Reverse Holo", misty_match, 67, 598) is None)

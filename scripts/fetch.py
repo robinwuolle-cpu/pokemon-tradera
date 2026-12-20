@@ -375,6 +375,15 @@ def _stated_set_card(title, db, t, tc):
             if lid_key(lid) == lid_key(m.group(1))
             and _name_in_title(name, t, tc)
             and not _affix_conflict(name, t)]
+    if len(hits) > 1:
+        # Flera namnträffar (t.ex. "Mew VMAX 114/264 Pikachu 30th
+        # Anniversary" — Pikachu är ikonen i rubriken): fraktionens
+        # täljare är originalets tryckta nummer och väljer rätt.
+        m0 = NUM_RE.search(title)
+        if m0:
+            hits = [h for h in hits
+                    if (PC_CLASSIC.get((h[0]["id"], lid_key(h[1])))
+                        or (None,))[0] == int(m0.group(1))]
     if len(hits) != 1:
         return None
     s, lid, name = hits[0]
@@ -471,6 +480,10 @@ def _classic_reprint(title, db, t, tc):
         targets = ["cel25cc"]
     elif classic:
         targets = ["30th-c", "cel25cc"]
+    elif celebr:
+        # "Charizard 4/102 Celebrations" utan classic collection:
+        # stämpeln är nytrycket, fraktionen originalets.
+        targets = ["cel25cc"]
     elif anniv:
         m = NUM_RE.search(title)
         if not m or int(m.group(2)) == 128:
@@ -487,6 +500,15 @@ def _classic_reprint(title, db, t, tc):
         # matchar annars varje rubrik och blockerar upplösningen.
         hits += [(s, lid, name) for lid, name in s["cards"]
                  if f" {_star_norm(norm(name))} " in f" {_star_norm(t)} "]
+    if len(hits) > 1:
+        # Flera namnträffar (t.ex. "Mew VMAX 114/264 Pikachu 30th
+        # Anniversary" — Pikachu är ikonen i rubriken): fraktionens
+        # täljare är originalets tryckta nummer och väljer rätt.
+        m0 = NUM_RE.search(title)
+        if m0:
+            hits = [h for h in hits
+                    if (PC_CLASSIC.get((h[0]["id"], lid_key(h[1])))
+                        or (None,))[0] == int(m0.group(1))]
     if len(hits) != 1:
         return None
     s, lid, name = hits[0]
@@ -837,6 +859,109 @@ def japanese_cm_product(prod, name, cm, db):
     return cands[0] if len(cands) == 1 else None
 
 
+# Originalkort som också finns som Classic Collection-nytryck
+# (30th-c/cel25cc, alla 55). Nytrycket bär originalets tryckta
+# nummer — bara Pikachu-30-ikonen/Celebrations-stämpeln skiljer —
+# och säljare skriver ofta inte 30th/Celebrations i rubriken
+# (Robin 2026-12-20: "Misty 18/132" på Vinted blev Gym Heroes
+# med värde 598 kr mot pris 67 kr; fotot visade 30th-nytrycket).
+# Allmänt rubrikproblem, inte bara Misty: utan setangivelse i
+# rubriken går original och nytryck inte att skilja åt, så
+# matchningen är osäker utan pris i stället för exakt fel.
+# Angivet originalset gäller (säljarens påstående), men ett
+# fast pris långt under originalets värde flaggas ändå som
+# misstänkt nytryck (classic_suspect). Nyckeln är originalets
+# (set-id, lid_key); värdet nytryckets setnamn.
+CLASSIC_ORIGINALS = {
+    ("base1", "4"): "30th/Celebrations Classic Collection",
+    ("ex1", "5"): "30th Classic Collection",
+    ("ex5", "11"): "30th Classic Collection",
+    ("bw10", "11"): "30th Classic Collection",
+    ("gym1", "18"): "30th Classic Collection",
+    ("ex7", "19"): "30th Classic Collection",
+    ("neo1", "25"): "30th Classic Collection",
+    ("sm9", "33"): "30th Classic Collection",
+    ("xy9", "41"): "30th Classic Collection",
+    ("dp6", "43"): "30th Classic Collection",
+    ("pl1", "47"): "30th Classic Collection",
+    ("swsh4", "50"): "30th Classic Collection",
+    ("sm4", "57"): "30th Classic Collection",
+    ("base1", "58"): "30th Classic Collection",
+    ("gym2", "69"): "30th Classic Collection",
+    ("bw6", "85"): "30th Classic Collection",
+    ("sm1", "89"): "30th Classic Collection",
+    ("hgss4", "94"): "30th Classic Collection",
+    ("hgss4", "99"): "30th Classic Collection",
+    ("hgss4", "100"): "30th Classic Collection",
+    ("bw3", "101"): "30th Classic Collection",
+    ("dp4", "106"): "30th Classic Collection",
+    ("xy5", "106"): "30th Classic Collection",
+    ("neo4", "106"): "30th Classic Collection",
+    ("ex10", "108"): "30th Classic Collection",
+    ("swsh8", "114"): "30th Classic Collection",
+    ("swsh9", "123"): "30th Classic Collection",
+    ("swsh1", "138"): "30th Classic Collection",
+    ("ecard2", "149"): "30th Classic Collection",
+    ("sv02", "203"): "30th Classic Collection",
+    ("base1", "2"): "Celebrations Classic Collection",
+    ("base1", "15"): "Celebrations Classic Collection",
+    ("base1", "73"): "Celebrations Classic Collection",
+    ("base5", "8"): "Celebrations Classic Collection",
+    ("base5", "15"): "Celebrations Classic Collection",
+    ("gym2", "15"): "Celebrations Classic Collection",
+    ("basep", "24"): "Celebrations Classic Collection",
+    ("neo1", "20"): "Celebrations Classic Collection",
+    ("neo3", "66"): "Celebrations Classic Collection",
+    ("ex4", "9"): "Celebrations Classic Collection",
+    ("ex7", "86"): "Celebrations Classic Collection",
+    ("ex12", "88"): "Celebrations Classic Collection",
+    ("ex15", "93"): "Celebrations Classic Collection",
+    ("pop5", "17"): "Celebrations Classic Collection",
+    ("dp4", "15"): "Celebrations Classic Collection",
+    ("pl2", "109"): "Celebrations Classic Collection",
+    ("pl3", "145"): "Celebrations Classic Collection",
+    ("hgss1", "107"): "Celebrations Classic Collection",
+    ("bw1", "113"): "Celebrations Classic Collection",
+    ("bw1", "114"): "Celebrations Classic Collection",
+    ("bw4", "54"): "Celebrations Classic Collection",
+    ("xy1", "97"): "Celebrations Classic Collection",
+    ("xy6", "76"): "Celebrations Classic Collection",
+    ("sm2", "60"): "Celebrations Classic Collection",
+}
+# Finish/variant som bara originalet har (nytrycket är holo
+# standardtryck): rubriken bevisar då originalet.
+_ORIGINAL_ONLY_RE = re.compile(
+    r"\b(reverse[\s-]*holo|non[\s-]*holo|1st edition|"
+    r"first edition|1:a upplagan|första upplagan|shadowless|"
+    r"stamped|staff|prerelease|pre-release)\b", re.I)
+
+
+def classic_counterpart(match):
+    """Nytryckets setnamn om matchningen är ett classic-original."""
+    if not match:
+        return None
+    return CLASSIC_ORIGINALS.get(
+        (match.get("setId"), lid_key(match.get("localId") or "")))
+
+
+def classic_suspect(title, match, current, normal_sek):
+    """Misstänkt nytryck: fast pris långt under originalets värde.
+
+    Bara för pris som är säljarens påstående (Vinted fast pris,
+    eller auktion som redan flaggats av sanity_check) — ett lågt
+    tidigt bud är normalt och flaggas aldrig här."""
+    alt = classic_counterpart(match)
+    if not alt or not current or not normal_sek or normal_sek < 100:
+        return None
+    if _ORIGINAL_ONLY_RE.search(title or ""):
+        return None
+    ratio = current / normal_sek
+    if ratio >= 1 / 3:
+        return None
+    return (f"priset är {ratio:.2f}x originalets värde — kan vara "
+            f"{alt}-nytryck utan att rubriken säger det")
+
+
 def match_by_number(title, cm, db):
     """Exakt Cardmarket-produkt via kortnummer/set. None om oidentifierat."""
     if not db:
@@ -868,10 +993,28 @@ def match_by_number(title, cm, db):
         return None
     s, price, by_exp = r["set"], cm[1], cm[3]
     match = {"name": r["name"], "setName": s["name"], "setId": s["id"],
+             "localId": r["localId"],
              "cardNumber": r["label"], "method": r["method"],
              "candidates": 1, "confidence": "uncertain",
              "trendEur": None, "avg30Eur": None, "trendRangeEur": None,
              "idProduct": None}
+    # Classic-tvetydighet avgörs av rubriken ensam och ska synas
+    # som skäl även om produkten/priset ändå inte kan verifieras.
+    classic_alt = CLASSIC_ORIGINALS.get((s["id"], lid_key(r["localId"])))
+    classic_reason = None
+    if classic_alt and not _ORIGINAL_ONLY_RE.search(title):
+        if REPRINT_RE.search(title) and s["id"] not in {
+                "cel25", "30th", "30th-c", "cel25cc"}:
+            classic_reason = (
+                f"Rubriken säger nytryck — kan vara {classic_alt} "
+                f"i stället för {s['name']}; samma tryckta nummer")
+        elif not r["setname_matched"]:
+            classic_reason = (
+                f"Kan vara {classic_alt}-nytryck — rubriken anger "
+                f"varken set ({s['name']}) eller nytryck; samma "
+                f"tryckta nummer")
+    if classic_reason:
+        match["reason"] = classic_reason
     expansion = cm_expansion(s, cm)
     if not expansion:
         if s["id"] == "30th":
@@ -911,7 +1054,8 @@ def match_by_number(title, cm, db):
     else:
         # ID-sortering är inte kortnummerordning (Aquapolis, Skyridge m.fl.).
         # Flera tryck med samma namn kräver en verifierad explicit koppling.
-        match["reason"] = "Flera tryck med samma namn – produkt-ID ej verifierat"
+        match["reason"] = classic_reason or \
+            "Flera tryck med samma namn – produkt-ID ej verifierat"
         return match
     if VARIANT_RE.search(title):
         exact = False  # shadowless/1st edition/stamped har eget pris
@@ -942,6 +1086,9 @@ def match_by_number(title, cm, db):
     if not r["setname_matched"] and not reprint_confirmed \
             and REPRINT_RE.search(title):
         exact = False  # t.ex. Classic Collection-nytryck av originalkort
+    if classic_reason:
+        exact = False
+        match["reason"] = classic_reason
     japanese = is_japanese_title(title)
     if FOREIGN_RE.search(title) and not japanese:
         exact = False  # Cardmarket-priset gäller västerländskt tryck
@@ -2085,6 +2232,8 @@ def build(items, cm=None, rate=11.0, db=None, pricing=None, shipping_map=None):
                     suspect = sanity_check(current, normal_sek,
                                            it.get("bidCount"), it.get("endDate"))
                 if suspect:
+                    suspect = classic_suspect(
+                        title, match, current, normal_sek) or suspect
                     normal_sek = diff_pct = None
         shipping_sek, pickup_only = parse_shipping(it)
         seller, seller_id = parse_seller(it)

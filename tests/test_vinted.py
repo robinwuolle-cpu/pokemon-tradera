@@ -306,23 +306,42 @@ class VintedTest(unittest.TestCase):
         product = {"idProduct":1,"name":"Charizard [Energy Burn | Fire Spin]","idExpansion":1523}
         cm = ({"charizard":[product]}, {1:{"avg30":100}}, None, {1523:[product]})
         db = fetch.load_setdb()
-        items = [{"id":"1","title":"Charizard 4/102","url":"https://www.vinted.se/items/1",
-                  "price":20.0,"currency":"EUR","catalogTotal":22,"catalogTotalCurrency":"EUR"},
+        # Angivet originalset: exakt. Utan setangivelse är
+        # Charizard 4/102 tvetydig mot Classic-nytrycken (samma
+        # tryckta nummer) och får inget pris — se test_matching.
+        items = [{"id":"1","title":"Charizard 4/102 Base Set","url":"https://www.vinted.se/items/1",
+                  "price":50.0,"currency":"EUR","catalogTotal":55,"catalogTotalCurrency":"EUR"},
                  {"id":"2","title":"Charizard 4/102 PSA 10","url":"https://www.vinted.se/items/2",
                   "price":100.0,"currency":"SEK"},
                  {"id":"3","title":"Charizard 1st edition 4/102","url":"https://www.vinted.se/items/3",
                   "price":50.0,"currency":"SEK"}]
         cards = {c["id"]:c for c in v.build_cards(items,cm,11,db)}
-        self.assertEqual(cards["1"]["currentPriceSek"],220)
+        self.assertEqual(cards["1"]["currentPriceSek"],550)
         self.assertEqual(cards["1"]["normalPriceSek"],1100)
-        self.assertEqual(cards["1"]["diffPct"],-78)
-        self.assertEqual(cards["1"]["buyerTotalPriceSek"],242)
+        self.assertEqual(cards["1"]["diffPct"],-45)
+        self.assertEqual(cards["1"]["buyerTotalPriceSek"],605)
         self.assertEqual(cards["1"]["maxTotalPriceExclShippingSek"],814)
         self.assertIsNone(cards["1"]["shippingSek"])
-        self.assertEqual(cards["1"]["buyerProtectionSek"],22)
+        self.assertEqual(cards["1"]["buyerProtectionSek"],55)
         for id in ["2","3"]:
             self.assertIsNone(cards[id]["normalPriceSek"])
             self.assertIsNone(cards[id]["maxPriceExclCostsSek"])
+        # Misty 18/132 (Robin 2026-12-20): utan set = osäker mot
+        # 30th-nytrycket; med Gym Heroes angivet men pris 67 kr
+        # mot värde ~598 kr = misstänkt nytryck, inget fyndpris.
+        gym1_prods = [{"idProduct":1000+i,"name":f"{n} [x]","idExpansion":1529}
+                      for i,(_lid,n) in enumerate(db["by_id"]["gym1"]["cards"])]
+        fetch._ALIGN_CACHE.clear()
+        cm2 = ({}, {1017:{"avg30":54.4}}, None, {1529:gym1_prods})
+        items2 = [{"id":"m1","title":"Misty 18/132","url":"https://www.vinted.se/items/m1",
+                   "price":56.59,"currency":"SEK"},
+                  {"id":"m2","title":"Misty 18/132 Gym Heroes","url":"https://www.vinted.se/items/m2",
+                   "price":56.59,"currency":"SEK"}]
+        cards2 = {c["id"]:c for c in v.build_cards(items2,cm2,11,db)}
+        self.assertEqual(cards2["m1"]["cardmarket"]["confidence"],"uncertain")
+        self.assertIsNone(cards2["m1"]["normalPriceSek"])
+        self.assertIn("Classic Collection", cards2["m2"]["suspect"] or "")
+        self.assertIsNone(cards2["m2"]["normalPriceSek"])
 
     def test_reprice_without_live_listing_fetch(self):
         prods=[{"idProduct":275071,"name":"Tyranitar","idExpansion":1537},
