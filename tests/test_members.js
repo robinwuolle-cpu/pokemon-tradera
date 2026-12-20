@@ -30,7 +30,7 @@ assert.equal(M.canChange(owner,member,"admin","invalid"),false);
 for(const page of ["index.html","vinted.html","mix.html"]){
   const html=read(page);
   assert.match(html,/assets\/members\.css\?v=20261220logout/);
-  assert.match(html,/assets\/members\.js\?v=20261220logout/);
+  assert.match(html,/assets\/members\.js\?v=20261220admin1234/);
   assert.match(html,/assets\/auth-chat\.js\?v=20261220logout/);
 }
 const rules=read("firestore.rules");
@@ -48,4 +48,23 @@ assert.match(read("assets/auth-chat.js"),/window\.poketraderaSignOut = signOutAc
 assert.match(read("assets/auth-chat.js"),/await fb\.signOut\(auth\)/);
 assert.match(read("assets/members.js"),/await window\.poketraderaSignOut\(\)/);
 assert.match(read("assets/members.js"),/logout\.disabled = logoutPending/);
+// Premium-förmån, statistik, mute
+assert.equal(M.isPremium(premium),true);
+assert.equal(M.isPremium(member),false);
+assert.equal(M.isPremium(owner),true);
+assert.equal(M.watchLimit(member),3);
+assert.equal(M.watchLimit(premium),50);
+const now=Date.now(), ts=ms=>({toMillis:()=>ms});
+assert.equal(M.isMuted({mutedUntil:ts(now+1000)},now),true);
+assert.equal(M.isMuted({mutedUntil:ts(now-1000)},now),false);
+assert.equal(M.isMuted(null,now),false);
+const st=M.memberStats([
+  {uid:"1",role:"owner",status:"active",lastSeen:ts(now-1000),firstSeen:ts(now-1000)},
+  {uid:"2",role:"premium",status:"active",lastSeen:ts(now-3600000),firstSeen:ts(now-30*86400000)},
+  {uid:"3",role:"member",status:"suspended",lastSeen:ts(now-30*86400000),firstSeen:ts(now-1000)},
+],{"2":{warningCount:2,mutedUntil:ts(now+1000)}},now);
+assert.deepEqual([st.total,st.online,st.active24h,st.new7d,st.premium,st.warned,st.muted,st.suspended],[3,1,2,2,1,1,1,1]);
+assert.match(rules,/match \/moderation\/\{uid\}/);
+assert.match(rules,/notMuted\(\)/);
+assert.match(read("assets/upgrades10.js"),/Premium ger upp till 50/);
 console.log("test_members OK (client permissions and wiring; rules require emulator)");

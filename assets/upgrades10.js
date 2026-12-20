@@ -641,6 +641,16 @@
     const set = prompt("Vilket set ska bevakas? (t.ex. Jungle, 151, Evolving Skies)\n" +
       "Lämna tomt för att se träffar för befintliga bevakningar.");
     if (set && set.trim()) {
+      // Premium-förmån: medlem 3 setbevakningar, premium/admin/ägare 50.
+      const prof = window.poketraderaMembership?.().profile;
+      const premium = ["premium", "admin", "owner"].includes(prof?.role);
+      const limit = premium ? 50 : 3;
+      if (setWatches().length >= limit) {
+        alert(premium
+          ? "Du har redan 50 setbevakningar (max)."
+          : "Medlemmar kan ha 3 setbevakningar. Premium ger upp till 50 — be admin om premium.");
+        return;
+      }
       const max = prompt("Maxpris i kr (tomt = alla priser):");
       const w = setWatches();
       w.push({set: set.trim(),
@@ -682,8 +692,10 @@
       localStorage.setItem("pokemon-tradera-favorites-v1",
         JSON.stringify(favs));
       const w = setWatches();
+      const prof = window.poketraderaMembership?.().profile;
+      const limit = ["premium", "admin", "owner"].includes(prof?.role) ? 50 : 3;
       for (const sw of p.setWatches || [])
-        if (sw && typeof sw.set === "string" && !w.some(x => x.set === sw.set))
+        if (w.length < limit && sw && typeof sw.set === "string" && !w.some(x => x.set === sw.set))
           w.push({set: sw.set.slice(0, 80),
                   maxSek: Number(sw.maxSek) > 0 ? Number(sw.maxSek) : null,
                   addedAt: Date.now()});

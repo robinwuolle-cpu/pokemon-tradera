@@ -44,6 +44,14 @@ service cloud.firestore {
     function owner() {
       return staff() && myRole() == 'owner';
     }
+    function moderationPath(uid) {
+      return /databases/$(database)/documents/moderation/$(uid);
+    }
+    function notMuted() {
+      return !exists(moderationPath(request.auth.uid))
+        || get(moderationPath(request.auth.uid)).data.get('mutedUntil', null) == null
+        || get(moderationPath(request.auth.uid)).data.mutedUntil <= request.time;
+    }
     function validProfile() {
       return request.resource.data.name is string
         && request.resource.data.name.size() <= 100
@@ -129,10 +137,35 @@ service cloud.firestore {
       allow delete: if staff();
     }
 
+    // Moderering: varning + mute (chatt/PM). Bara staff skriver, aldrig
+    // på sig själv, ägaren aldrig, admin bara av ägaren. Medlemmen läser
+    // sin egen varning/mute under Mitt konto.
+    match /moderation/{uid} {
+      allow get: if staff() || (signedIn() && request.auth.uid == uid);
+      allow list: if staff() && request.query.limit <= 100;
+      allow create, update: if staff() && request.auth.uid != uid
+        && exists(memberPath(uid))
+        && get(memberPath(uid)).data.get('role', 'member') != 'owner'
+        && (owner() || get(memberPath(uid)).data.get('role', 'member') != 'admin')
+        && request.resource.data.keys().hasOnly(
+             ['warningText', 'warningCount', 'mutedUntil', 'actorUid', 'ts'])
+        && request.resource.data.warningText is string
+        && request.resource.data.warningText.size() <= 300
+        && request.resource.data.warningCount is int
+        && request.resource.data.warningCount >= 0
+        && request.resource.data.warningCount <= 1000
+        && (request.resource.data.mutedUntil == null
+            || (request.resource.data.mutedUntil is timestamp
+                && request.resource.data.mutedUntil <= request.time + duration.value(30, 'd')))
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.ts == request.time;
+      allow delete: if false;
+    }
+
     // Allmän chatt.
     match /chatMessages/{id} {
       allow read: if activeMember();
-      allow create: if activeMember()
+      allow create: if activeMember() && notMuted()
         && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'ts'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string
@@ -149,7 +182,7 @@ service cloud.firestore {
     match /whispers/{id} {
       allow read: if activeMember()
         && request.auth.uid in resource.data.participants;
-      allow create: if activeMember()
+      allow create: if activeMember() && notMuted()
         && request.resource.data.keys().hasOnly(
              ['fromUid', 'fromName', 'toUid', 'toName', 'participants', 'text', 'ts'])
         && request.resource.data.fromUid == request.auth.uid

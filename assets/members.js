@@ -15,7 +15,36 @@
   const canChange = (actor, target, role, status) => canEdit(actor, target) &&
     allowedRoles(actor).includes(role) && ["active", "suspended"].includes(status) &&
     (roleOf(target) !== role || statusOf(target) !== status);
-  const api = {roleOf, statusOf, isStaff, canEdit, allowedRoles, canChange};
+  const isPremium = p => statusOf(p) === "active" &&
+    ["premium", "admin", "owner"].includes(roleOf(p));
+  // Premium-förmån: fler setbevakningar (medlem 3, premium/staff 50).
+  const watchLimit = p => isPremium(p) ? 50 : 3;
+  const tsMs = ts => { try { return ts?.toMillis?.() ?? (ts instanceof Date ? ts.getTime() : null); } catch { return null; } };
+  const isMuted = (mod, now = Date.now()) => {
+    const until = tsMs(mod?.mutedUntil);
+    return until != null && until > now;
+  };
+  function memberStats(records, moderation = {}, now = Date.now()) {
+    const day = 86400000;
+    const recent = (r, ms) => { const t = tsMs(r.lastSeen); return t != null && now - t < ms && t - now < 300000; };
+    return {
+      total: records.length,
+      owners: records.filter(r => roleOf(r) === "owner").length,
+      admins: records.filter(r => roleOf(r) === "admin").length,
+      premium: records.filter(r => roleOf(r) === "premium").length,
+      members: records.filter(r => roleOf(r) === "member").length,
+      suspended: records.filter(r => statusOf(r) === "suspended").length,
+      online: records.filter(r => { const t = tsMs(r.lastSeen);
+        return statusOf(r) === "active" && t != null && now - t < 300000 && t - now < 300000; }).length,
+      active24h: records.filter(r => recent(r, day)).length,
+      active7d: records.filter(r => recent(r, 7 * day)).length,
+      new7d: records.filter(r => { const t = tsMs(r.firstSeen); return t != null && now - t < 7 * day; }).length,
+      warned: records.filter(r => (moderation[r.uid]?.warningCount || 0) > 0).length,
+      muted: records.filter(r => isMuted(moderation[r.uid], now)).length,
+    };
+  }
+  const api = {roleOf, statusOf, isStaff, canEdit, allowedRoles, canChange,
+    isPremium, watchLimit, isMuted, memberStats};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
@@ -58,7 +87,7 @@
         <section id="memberDirectory">
           <div class="member-kpis" id="memberStats"></div>
           <div class="member-toolbar"><input type="search" id="memberSearch" placeholder="Sök namn eller UID" aria-label="Sök bland inlästa medlemmar">
-            <select id="memberFilter" aria-label="Filtrera medlemmar"><option value="">Alla roller</option><option value="owner">Ägare</option><option value="admin">Admin</option><option value="premium">Premium</option><option value="member">Medlem</option><option value="suspended">Avstängda</option></select>
+            <select id="memberFilter" aria-label="Filtrera medlemmar"><option value="">Alla roller</option><option value="owner">Ägare</option><option value="admin">Admin</option><option value="premium">Premium</option><option value="member">Medlem</option><option value="suspended">Avstängda</option><option value="warned">Varnade</option><option value="muted">Mutade</option></select>
             <button type="button" id="memberRefresh">Uppdatera</button></div>
           <div id="memberList" class="member-list"></div>
           <button type="button" id="memberMore" hidden>Visa fler medlemmar</button>
@@ -94,9 +123,10 @@
   let generation = 0, loading = false, writing = false, auditGeneration = 0;
   let openedAs = "", currentUid = "", noticeUnsub = null, noticeKey = "";
   let logoutPending = false, logoutError = "", accountSession = 0;
+  let moderation = {}, ownModeration = null, ownModUid = "";
 
   function clearDirectory() {
-    generation++; auditGeneration++; records = []; cursor = null; more = true;
+    generation++; auditGeneration++; records = []; moderation = {}; cursor = null; more = true;
     loading = false; writing = false; $("memberList").replaceChildren();
     $("memberStats").replaceChildren(); $("memberMore").hidden = true;
     $("memberAuditList").replaceChildren(); $("memberSearch").value = "";
@@ -119,6 +149,14 @@
     if (!u) return;
     card.append(el("h3", "", u.displayName || u.email || "Medlem"));
     card.append(el("p", "member-muted", m.verified ? ROLES[roleOf(m.profile)] : "Medlemsstatus väntar på servern"));
+    if (m.verified) card.append(el("p", "member-muted", isPremium(m.profile)
+      ? "⭐ Premium: upp till 50 setbevakningar."
+      : "Medlem: upp till 3 setbevakningar. Premium ger upp till 50."));
+    if (ownModeration?.warningText)
+      card.append(el("p", "member-error", "⚠️ Varning från admin: " + ownModeration.warningText));
+    if (isMuted(ownModeration))
+      card.append(el("p", "member-error", "🔇 Du är mutad i chatt/PM till " + fmt(ownModeration.mutedUntil) + "."));
+    loadOwnModeration(u.uid);
     const uid = el("code", "member-uid", u.uid);
     const copy = el("button", "", "Kopiera UID");
     copy.type = "button";
@@ -153,13 +191,57 @@
       card.append(error);
     }
   }
+  async function loadOwnModeration(uid) {
+    if (ownModUid === uid) return;
+    ownModUid = uid;
+    try {
+      const x = ctx(); if (!x?.db) return;
+      const snap = await x.fb.getDoc(x.fb.doc(x.db, "moderation", uid));
+      if (ownModUid !== uid || ctx()?.user?.uid !== uid) return;
+      ownModeration = snap.exists() ? snap.data() : null;
+      if (dialog.open && openedAs === "account") renderAccount();
+    } catch { ownModUid = ""; /* regler ej publicerade ännu */ }
+  }
+  async function moderate(r, kind) {
+    const a = actor(), x = ctx();
+    if (writing || loading || !canEdit(a, r)) return;
+    const cur = moderation[r.uid] || {};
+    let warningText = cur.warningText || "", warningCount = cur.warningCount || 0;
+    let mutedUntil = cur.mutedUntil || null;
+    if (kind === "warn") {
+      const text = prompt("Varning till " + (r.name || r.uid) + " (visas under Mitt konto):", warningText);
+      if (!text?.trim()) return;
+      warningText = text.trim().slice(0, 300); warningCount++;
+    } else if (kind === "mute") {
+      if (!confirm("Muta " + (r.name || r.uid) + " i chatt/PM i 24 timmar?")) return;
+      mutedUntil = new Date(Date.now() + 86400000);
+    } else if (kind === "unmute") {
+      if (!confirm("Ta bort mute för " + (r.name || r.uid) + "?")) return;
+      mutedUntil = null;
+    }
+    const g = generation; writing = true; renderDirectory(); msg("Sparar…");
+    try {
+      const {fb, db} = x;
+      const data = {warningText, warningCount, mutedUntil,
+        actorUid: a.uid, ts: fb.serverTimestamp()};
+      await fb.setDoc(fb.doc(db, "moderation", r.uid), data);
+      if (g !== generation) return;
+      moderation[r.uid] = {...data, ts: null};
+      msg(kind === "warn" ? "Varningen är sparad." : kind === "mute" ? "Medlemmen är mutad 24 timmar." : "Mute borttagen.");
+    } catch (e) { if (g === generation) msg(messageFor(e), true); }
+    finally { if (g === generation) { writing = false; renderDirectory(); } }
+  }
   function renderDirectory() {
     const a = actor();
     if (!isStaff(a)) return;
     const stats = $("memberStats");
+    const st = memberStats(records, moderation);
     const counts = [
-      ["Inlästa", records.length], ["Ägare / admin", records.filter(r=>["owner","admin"].includes(roleOf(r))).length],
-      ["Online", records.filter(online).length], ["Avstängda", records.filter(r=>statusOf(r)==="suspended").length],
+      ["Inlästa", st.total], ["Online", st.online],
+      ["Aktiva 24 h", st.active24h], ["Aktiva 7 d", st.active7d],
+      ["Nya 7 d", st.new7d], ["Premium", st.premium],
+      ["Ägare / admin", st.owners + st.admins], ["Medlemmar", st.members],
+      ["Varnade", st.warned], ["Mutade", st.muted], ["Avstängda", st.suspended],
     ];
     stats.replaceChildren(...counts.map(([label, count]) => {
       const card = el("div","member-kpi");
@@ -168,7 +250,9 @@
     }));
     const filter = $("memberFilter").value;
     const search = $("memberSearch").value.trim().toLocaleLowerCase("sv");
-    const visible = records.filter(r => (!filter || (filter === "suspended" ? statusOf(r) === filter : roleOf(r) === filter)) &&
+    const visible = records.filter(r => (!filter || (filter === "suspended" ? statusOf(r) === filter
+      : filter === "warned" ? (moderation[r.uid]?.warningCount || 0) > 0
+      : filter === "muted" ? isMuted(moderation[r.uid]) : roleOf(r) === filter)) &&
       (!search || (String(r.name || "")+" "+r.uid).toLocaleLowerCase("sv").includes(search)));
     const list = $("memberList");
     list.replaceChildren();
@@ -181,6 +265,9 @@
       chips.append(el("span","member-role role-"+roleOf(r),ROLES[roleOf(r)]),
         el("span","member-state "+(statusOf(r)==="suspended"?"suspended":online(r)?"online":""),
           statusOf(r)==="suspended"?"Avstängd":online(r)?"Online":"Offline"));
+      const mod = moderation[r.uid];
+      if (mod?.warningCount) chips.append(el("span","member-state suspended","⚠️ Varnad ×"+mod.warningCount));
+      if (isMuted(mod)) chips.append(el("span","member-state suspended","🔇 Mutad till "+fmt(mod.mutedUntil)));
       info.append(name,chips,el("small","member-muted","Senast aktiv: "+fmt(r.lastSeen)),
         el("small","member-muted","Registrerad: "+fmt(r.firstSeen)),
         el("small","member-uid",r.uid));
@@ -199,7 +286,12 @@
         change.disabled=writing; toggle.disabled=writing;
         change.addEventListener("click",()=>changeMember(r, select.value, statusOf(r)));
         toggle.addEventListener("click",()=>changeMember(r, roleOf(r),statusOf(r)==="active"?"suspended":"active"));
-        controls.append(select,change,toggle); row.append(controls);
+        const warn = el("button","","⚠️ Varna");
+        const mute = el("button","",isMuted(moderation[r.uid])?"Ta bort mute":"🔇 Mute 24 h");
+        warn.type=mute.type="button"; warn.disabled=mute.disabled=writing;
+        warn.addEventListener("click",()=>moderate(r,"warn"));
+        mute.addEventListener("click",()=>moderate(r,isMuted(moderation[r.uid])?"unmute":"mute"));
+        controls.append(select,change,toggle,warn,mute); row.append(controls);
       }
       list.append(row);
     }
@@ -220,6 +312,10 @@
       const snap=await fb.getDocsFromServer(fb.query(fb.collection(db,"users"),...constraints));
       if (g!==generation || !isStaff(actor())) return;
       records.push(...snap.docs.map(d=>({...d.data(), uid:d.id})));
+      try {
+        const mods = await fb.getDocsFromServer(fb.query(fb.collection(db,"moderation"),fb.limit(100)));
+        if (g===generation) for (const d of mods.docs) moderation[d.id]=d.data();
+      } catch { /* regler ej publicerade ännu */ }
       cursor=snap.docs.at(-1)||cursor;
       more=snap.docs.length===PAGE;
       msg(more ? "Visar "+records.length+" profiler. Läs in fler vid behov." : records.length+" profiler totalt.");
@@ -316,7 +412,7 @@
     const x=ctx(), uid=x?.user?.uid||"", a=actor();
     if (uid !== currentUid) {
       const wasSignedIn = !!currentUid;
-      currentUid = uid; accountSession++;
+      currentUid = uid; accountSession++; ownModeration = null; ownModUid = "";
       logoutPending = false; logoutError = "";
       if (dialog.open) dialog.close();
       $("memberAccount").replaceChildren();
