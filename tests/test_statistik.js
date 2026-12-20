@@ -1,4 +1,5 @@
-// Statistik egen flik/sida + realtidsticker (Robin 2026-12-20).
+// Statistik egen sida + realtidsticker (Robin 2026-12-20).
+// Ingen Statistik-flik: bara grafen bredvid 🔔 är ingången.
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -50,15 +51,17 @@ check("7 dagar mot veckan före", w && w.last.count === 140 && w.prev.count === 
 check("för kort historik ger null", ST.weekCompare(buckets.slice(0, 10), "2026-12-15") === null);
 check("veckopanel", ST.weekHtml(buckets, "2026-12-15").includes("Senaste 7 dagarna"));
 
-// Sidor/flikar: Statistik-flik överallt, ticker bredvid notiserna,
+// Sidor/flikar: ingen Statistik-flik någonstans (Robin:
+// "Ta bort den gröna statistik och ha bara grafen"),
+// ticker bredvid notiserna,
 // statistikpanelerna borta ur Avslutade (app.js).
 for (const page of ["index.html", "vinted.html", "mix.html", "statistik.html"]) {
   const html = fs.readFileSync(path.join(root, page), "utf8");
-  check(page + " har Statistik-flik", html.includes('href="statistik.html"'));
+  check(page + " ingen Statistik-flik", !html.includes(">Statistik</a>"));
   check(page + " har realtidsticker", html.includes("assets/market-ticker.js"));
 }
 const stat = fs.readFileSync(path.join(root, "statistik.html"), "utf8");
-check("statistik.html aktiv flik", stat.includes('href="statistik.html" aria-current="page"'));
+check("statistik.html ingen aktiv Statistik-flik", !stat.includes(">Statistik</a>"));
 check("statistik.html laddar statistik.js", stat.includes("assets/statistik.js"));
 const app = fs.readFileSync(path.join(root, "assets/app.js"), "utf8");
 check("inga statistikpaneler kvar i Avslutade",
@@ -67,7 +70,7 @@ check("inga statistikpaneler kvar i Avslutade",
 check("Avslutade länkar till Statistik", app.includes('href="statistik.html"'));
 check("#avslutade djup-länk", app.includes('location.hash === "#avslutade"'));
 const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-check("SW v147 + statistik i skalet", sw.includes("pokescalpergang-v147")
+check("SW v148 + statistik i skalet", sw.includes("pokescalpergang-v148")
   && sw.includes('"statistik.html"') && sw.includes("market-ticker.js"));
 
 // Ticker: röd/grön % + sparkline, tryck = statistik.html.

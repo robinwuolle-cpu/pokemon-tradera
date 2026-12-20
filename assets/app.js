@@ -1888,7 +1888,8 @@ function render(keepKey){
   let panels = "";
   if (view === "ended") {
     // Statistik (säljaktivitet, POKÉX, träffsäkerhet) har egen
-    // flik/sida sedan Robin 2026-12-20 — se statistik.html.
+    // sida sedan Robin 2026-12-20, utan egen flik — grafen
+    // bredvid 🔔 är ingången. Se statistik.html.
     // Här kvar: arkivinfo + tabell per kort + listan.
     if (soldIndex) {
       const older = (soldIndex.months || []).some(m => !soldLoadedMonths.has(m.month));
@@ -1903,7 +1904,7 @@ function render(keepKey){
         `i sökfältet (t.ex. Pikachu 6/12) eller tryck <strong>📊 Sålda för kortet</strong> ` +
         `på ett kort — tabellen med datum, slutpris och snitt visas överst här. ` +
         `Den finns också i kortsöken överst på sidan. ` +
-        `📊 <a href="statistik.html">Statistik (säljaktivitet, POKÉX, träffsäkerhet)</a> har egen flik.</div>` +
+        `📊 <a href="statistik.html">Statistik (säljaktivitet, POKÉX, träffsäkerhet)</a> öppnas via grafen uppe bredvid 🔔.</div>` +
         (older ? `<button type="button" id="loadOlderSold">Ladda äldre månad</button>` : "") +
         `</div>`;
     } else if (soldLoading)
