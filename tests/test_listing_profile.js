@@ -31,12 +31,12 @@ check("stängs med ✕/Escape/bakåt",
   prof.includes('"Escape"') && prof.includes("popstate"));
 for (const f of ["index.html", "vinted.html", "mix.html"])
   check(f + " laddar listing-profile",
-    read(f).includes("assets/listing-profile.js?v=20261220annonsprofil"));
+    read(f).includes("assets/listing-profile.js?v=20261220notisprofil"));
 for (const f of ["assets/app.js", "assets/vinted.js"])
   check(f + " sätter sold-attribut vid exakt matchning",
     read(f).includes("data-sold-id") && read(f).includes("soldExact"));
-check("SW v116 + profil i skalet",
-  read("sw.js").includes("pokescalpergang-v116") &&
+check("SW v117 + profil i skalet",
+  read("sw.js").includes("pokescalpergang-v117") &&
   read("sw.js").includes("assets/listing-profile.js"));
 console.log(fails ? `\n${fails} FAIL` : "\nlisting-profile OK");
 process.exit(fails ? 1 : 0);

@@ -40,7 +40,7 @@ for (const page of ["index.html", "vinted.html", "mix.html"]) {
   check(page + " sw cache-bust felsokning",
         html.includes("sw.js?v=20261219felsokning"));
 }
-check("SW v116", read("sw.js").includes("pokescalpergang-v116"));
+check("SW v117", read("sw.js").includes("pokescalpergang-v117"));
 
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("test_firebase_config OK");

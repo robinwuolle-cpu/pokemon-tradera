@@ -6,6 +6,15 @@
 // och först därifrån går man vidare med den stora
 // "Till annonsen"-knappen till Tradera/Vinted. Gäller
 // Tradera/Vinted/Mix (samma article.card på alla tre).
+// Även länkar UTANFÖR kortet — notiser i 🔔-dropdownen/fallback-
+// rutan, kortsökens annonstitlar, mobilnotisens djup-länk
+// (#annons=<url>) — öppnar profilen först (Robin 2026-12-20:
+// "Gäller det även länkarna i notifikationer?" — det gjorde det
+// inte, de gick direkt ut). Kortet byggs ur datan via
+// PokeListingCardByUrl även om det är paginerat/bortfiltrerat;
+// annons på andra fliken går via djup-länk till den sidan.
+// Bara annons som lämnat datan helt (avslutad/rotierad bort)
+// faller tillbaka på direktlänken — då finns ingen profil att visa.
 (() => {
   "use strict";
   const esc = s => String(s ?? "").replace(/[&<>"]/g,
@@ -158,6 +167,71 @@
       closeProfile(false);
   });
 
+  // --- Notis-/djup-länkar till profilen -------------------------
+  const isListingItem = u => {
+    try {
+      const url = new URL(u);
+      return /(^|\.)(tradera\.com|vinted\.[a-z]+)$/.test(url.hostname) &&
+        /^\/(item|items)\/\d+/.test(url.pathname);
+    } catch { return false; }
+  };
+  const sourceOf = u =>
+    /vinted\./.test(new URL(u).hostname) ? "vinted" : "tradera";
+  const pageSource = () =>
+    document.body?.dataset.source === "mix" ? "mix"
+    : /vinted\.html$/.test(location.pathname) ? "vinted" : "tradera";
+  const deepLink = u => (pageSource() === "mix" ? "mix.html"
+    : sourceOf(u) === "vinted" ? "vinted.html" : "index.html") +
+    "#annons=" + encodeURIComponent(u);
+  function cardByUrl(url) {
+    const path = new URL(url).pathname.replace(/\/+$/, "");
+    for (const card of document.querySelectorAll(
+        "#grid article.card:not(.profile-card)")) {
+      const a = card.querySelector(".card-title-top a, .bid-btn");
+      try {
+        if (a && new URL(a.href).pathname.replace(/\/+$/, "") === path)
+          return card;
+      } catch {}
+    }
+    return window.PokeListingCardByUrl
+      ? window.PokeListingCardByUrl(url) : null;
+  }
+  function openByUrl(url, opener, beforeOpen) {
+    const card = cardByUrl(url);
+    if (!card) return false;
+    if (beforeOpen) beforeOpen();
+    const panel = document.getElementById("noticePanel");
+    if (panel) panel.hidden = true;
+    document.getElementById("noticeBtn")
+      ?.setAttribute("aria-expanded", "false");
+    openProfile(card, opener || null);
+    return true;
+  }
+  // Mobilnotis (SW/Android) och notis på andra fliken landar som
+  // #annons=<annons-url>: öppna profilen när datan laddat; finns
+  // annonsen inte längre i datan går länken direkt som förut.
+  let dataReady = false;
+  function tryDeepLink(final) {
+    const m = /^#annons=(.+)$/.exec(location.hash || "");
+    if (!m) return;
+    let url;
+    try { url = decodeURIComponent(m[1]); } catch { return; }
+    if (!isListingItem(url)) return;
+    // Rensa #annons före openProfile pushar sin historikpost,
+    // annars skriver replaceState över den och bakåt stänger inte.
+    const opened = openByUrl(url, null, () => {
+      try { history.replaceState(null, "",
+        location.pathname + location.search); } catch {}
+    });
+    if (!opened && final) location.href = url;
+  }
+  window.addEventListener("poke-data-ready", () => {
+    dataReady = true;
+    tryDeepLink(true);
+  });
+  window.addEventListener("hashchange", () => tryDeepLink(dataReady));
+  tryDeepLink(false);
+
   // Fånga tryck på kortet innan länken/galleriet hinner agera:
   // rubrik, bild, säljarfoto-öppna och Till annonsen/Tradera/
   // Vinted-länken öppnar profilen i stället för att lämna appen.
@@ -165,6 +239,21 @@
   // säljare, skick och PriceCharting/Cardmarket rörs inte.
   document.addEventListener("click", e => {
     if (e.target.closest(".listing-profile")) return;
+    // Annonslänk utanför ett kort (notis i dropdownen, kortsök,
+    // fallback-rutan): profilen först, inte direkt ut.
+    const outside = e.target.closest("a");
+    if (outside && !outside.closest("article.card") &&
+        isListingItem(outside.href)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (openByUrl(outside.href, outside)) return;
+      const here = pageSource();
+      if (here !== "mix" && here !== sourceOf(outside.href))
+        location.href = deepLink(outside.href);
+      else if (dataReady) location.href = outside.href;
+      else location.hash = "annons=" + encodeURIComponent(outside.href);
+      return;
+    }
     const card = e.target.closest("article.card");
     if (!card) return;
     if (e.target.closest("[data-gallery-prev],[data-gallery-next]," +

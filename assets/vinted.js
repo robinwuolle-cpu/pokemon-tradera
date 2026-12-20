@@ -562,64 +562,8 @@
       if(el){window.scrollBy(0,el.getBoundingClientRect().top-a.top);return;}
     }
   }
-  function render(keepKey){
-    const anchor=captureAnchor(keepKey);
-    const q=$("q").value.toLowerCase(),kind=$("kind").value,only=$("onlyMatched").checked,
-      sort=$("sort").value,hideOver=$("hideOverMaxbid").checked,
-      profitFirst=$("profitFirst").checked,
-      seller=$("seller").value,condition=$("condition").value,
-      quickBuy=$("quickBuy")?.checked,dupCheapest=$("dupCheapest")?.checked,
-      hideOwned=$("hideOwned")?.checked;
-    updateCounts();
-    let list=visibleCards().filter(c=>
-      (view==="all"?markOf(c)!=="uninterested"
-        :view==="mismatched"?!!(c.suspect||manualOf(c))
-        :view==="favorites"?isFavorite(c)
-        :markOf(c)===view)&&
-      (!q||c.title.toLowerCase().includes(q)||(c.seller||"").toLowerCase().includes(q)||
-        normText([c.cardmarket?.name,c.cardmarket?.setName].filter(Boolean).join(" ")).includes(normText(q)))&&
-      (!kind||(kind==="nonsingle"?isNonSingle(c):kind==="lot"?c.kind==="lot":catOf(c)===kind||c.kind===kind))&&(!seller||sellerKey(c)===seller)&&
-      (!condition||(condition==="unrated"?!conditionOf(c):conditionOf(c)===condition))&&
-      (!only||isMatched(c))&&
-      (!hideOver||!(maxPriceSek(c)!=null&&totalSek(c)!=null&&totalSek(c)>maxPriceSek(c)))&&
-      (!quickBuy||(priceRatio(c)!=null&&priceRatio(c)<0.5))&&
-      (!hideOwned||!isOwned(c)));
-    const by={
-      deal:(a,b)=>{const da=isMatched(a)?effDiffPct(a):null,db=isMatched(b)?effDiffPct(b):null;
-        if(da==null&&db==null)return 0; if(da==null)return 1; if(db==null)return -1;
-        return da-db||(potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity);},
-      priceAsc:(a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12),
-      priceDesc:(a,b)=>(totalSek(b)??b.currentPriceSek??-1)-(totalSek(a)??a.currentPriceSek??-1),
-      seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0))||
-        (a.seller||"￿").localeCompare(b.seller||"￿","sv")};
-    // "Högst potentiell vinst först": samma vinstsiffra som kortet
-    // visar, högst först; kort utan vinst sist. Vinner över sortvalet.
-    by.profit=(a,b)=>((potentialProfitSek(b)??-Infinity)-
-      (potentialProfitSek(a)??-Infinity))||by.deal(a,b);
-    const dupGroups=new Map();
-    for(const c of list){ if(!isMatched(c)||!c.cardmarket?.idProduct)continue;
-      const k=c.cardmarket.idProduct;
-      if(!dupGroups.has(k))dupGroups.set(k,[]); dupGroups.get(k).push(c); }
-    for(const g of dupGroups.values())
-      g.sort((a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12));
-    if(dupCheapest)list=list.filter(c=>!isMatched(c)||!c.cardmarket?.idProduct||
-      dupGroups.get(c.cardmarket.idProduct)[0]===c);
-    by.quick=(a,b)=>((priceRatio(a)??9)-(priceRatio(b)??9))||by.deal(a,b);
-    list.sort(quickBuy?by.quick:profitFirst?by.profit:(by[sort]||by.deal));
-    let panels="";
-    if(seller&&list.length)panels+=combinedPanel(list,list.find(c=>c.seller)?.seller||"vald säljare");
-    else if(view==="interested"){ const bySeller=new Map();
-      for(const c of list){ const k=sellerKey(c); if(!k)continue;
-        if(!bySeller.has(k))bySeller.set(k,[]); bySeller.get(k).push(c); }
-      for(const g of bySeller.values())if(g.length>=2)
-        panels+=combinedPanel(g,g.find(c=>c.seller)?.seller||"säljare"); }
-    const total=list.length; list=list.slice(0,shown);
-    const favChips=view==="favorites"
-      ?`<div class="fav-chips"><strong>Favoritsökord:</strong> `+
-        (favorites.length?favorites.map((f,i)=>
-          `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
-          :"inga än — tryck på stjärnan på en annonsbild")+`</div>`:"";
-    $("grid").innerHTML=panels+favChips+(total?list.map(c=>{
+  // Kortets HTML (utbruten ur render 2026-12-20, se app.js).
+  function cardHtml(c,dupGroups){
       const cm=c.cardmarket,show=isMatched(c),cond=conditionOf(c),
         eff=effectivePriceSek(c),diffPct=effDiffPct(c),tot=totalSek(c),mp=maxPriceSek(c);
       const diff=(!show||diffPct==null)?"":
@@ -714,7 +658,78 @@
           <a href="${esc(cardmarketUrl(c))}" target="_blank" rel="noopener">Cardmarket ↗</a></div>
           </div>
         </div></article>`;
-    }).join("")+(total>list.length
+  }
+  // Notislänk -> annonsprofil (se app.js PokeListingCardByUrl).
+  window.PokeListingCardByUrl=function(url){
+    try{
+      const u=new URL(url),path=u.pathname.replace(/\/+$/ ,"");
+      const id=(path.match(/\/items\/(\d+)/)||[])[1];
+      const c=visibleCards().find(x=>(id&&String(x.id)===id)||
+        (()=>{try{return new URL(x.url).pathname.replace(/\/+$/ ,"")===path;}catch{return false;}})());
+      if(!c)return null;
+      const t=document.createElement("template");
+      t.innerHTML=cardHtml(c,new Map()).trim();
+      return t.content.firstElementChild;
+    }catch{return null;}
+  };
+  function render(keepKey){
+    const anchor=captureAnchor(keepKey);
+    const q=$("q").value.toLowerCase(),kind=$("kind").value,only=$("onlyMatched").checked,
+      sort=$("sort").value,hideOver=$("hideOverMaxbid").checked,
+      profitFirst=$("profitFirst").checked,
+      seller=$("seller").value,condition=$("condition").value,
+      quickBuy=$("quickBuy")?.checked,dupCheapest=$("dupCheapest")?.checked,
+      hideOwned=$("hideOwned")?.checked;
+    updateCounts();
+    let list=visibleCards().filter(c=>
+      (view==="all"?markOf(c)!=="uninterested"
+        :view==="mismatched"?!!(c.suspect||manualOf(c))
+        :view==="favorites"?isFavorite(c)
+        :markOf(c)===view)&&
+      (!q||c.title.toLowerCase().includes(q)||(c.seller||"").toLowerCase().includes(q)||
+        normText([c.cardmarket?.name,c.cardmarket?.setName].filter(Boolean).join(" ")).includes(normText(q)))&&
+      (!kind||(kind==="nonsingle"?isNonSingle(c):kind==="lot"?c.kind==="lot":catOf(c)===kind||c.kind===kind))&&(!seller||sellerKey(c)===seller)&&
+      (!condition||(condition==="unrated"?!conditionOf(c):conditionOf(c)===condition))&&
+      (!only||isMatched(c))&&
+      (!hideOver||!(maxPriceSek(c)!=null&&totalSek(c)!=null&&totalSek(c)>maxPriceSek(c)))&&
+      (!quickBuy||(priceRatio(c)!=null&&priceRatio(c)<0.5))&&
+      (!hideOwned||!isOwned(c)));
+    const by={
+      deal:(a,b)=>{const da=isMatched(a)?effDiffPct(a):null,db=isMatched(b)?effDiffPct(b):null;
+        if(da==null&&db==null)return 0; if(da==null)return 1; if(db==null)return -1;
+        return da-db||(potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity);},
+      priceAsc:(a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12),
+      priceDesc:(a,b)=>(totalSek(b)??b.currentPriceSek??-1)-(totalSek(a)??a.currentPriceSek??-1),
+      seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0))||
+        (a.seller||"￿").localeCompare(b.seller||"￿","sv")};
+    // "Högst potentiell vinst först": samma vinstsiffra som kortet
+    // visar, högst först; kort utan vinst sist. Vinner över sortvalet.
+    by.profit=(a,b)=>((potentialProfitSek(b)??-Infinity)-
+      (potentialProfitSek(a)??-Infinity))||by.deal(a,b);
+    const dupGroups=new Map();
+    for(const c of list){ if(!isMatched(c)||!c.cardmarket?.idProduct)continue;
+      const k=c.cardmarket.idProduct;
+      if(!dupGroups.has(k))dupGroups.set(k,[]); dupGroups.get(k).push(c); }
+    for(const g of dupGroups.values())
+      g.sort((a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12));
+    if(dupCheapest)list=list.filter(c=>!isMatched(c)||!c.cardmarket?.idProduct||
+      dupGroups.get(c.cardmarket.idProduct)[0]===c);
+    by.quick=(a,b)=>((priceRatio(a)??9)-(priceRatio(b)??9))||by.deal(a,b);
+    list.sort(quickBuy?by.quick:profitFirst?by.profit:(by[sort]||by.deal));
+    let panels="";
+    if(seller&&list.length)panels+=combinedPanel(list,list.find(c=>c.seller)?.seller||"vald säljare");
+    else if(view==="interested"){ const bySeller=new Map();
+      for(const c of list){ const k=sellerKey(c); if(!k)continue;
+        if(!bySeller.has(k))bySeller.set(k,[]); bySeller.get(k).push(c); }
+      for(const g of bySeller.values())if(g.length>=2)
+        panels+=combinedPanel(g,g.find(c=>c.seller)?.seller||"säljare"); }
+    const total=list.length; list=list.slice(0,shown);
+    const favChips=view==="favorites"
+      ?`<div class="fav-chips"><strong>Favoritsökord:</strong> `+
+        (favorites.length?favorites.map((f,i)=>
+          `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
+          :"inga än — tryck på stjärnan på en annonsbild")+`</div>`:"";
+    $("grid").innerHTML=panels+favChips+(total?list.map(c=>cardHtml(c,dupGroups)).join("")+(total>list.length
       ?`<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>`:"")
     :`<div class="empty">${view==="interested"?"Inga intressanta kort än — tryck ⭐ Följer på ett kort så hamnar det här."
         :view==="uninterested"?"Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."

@@ -11,6 +11,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
@@ -79,7 +80,12 @@ public class PollJobService extends JobService {
             p.getStringSet("seenVinted", new HashSet<>()),
             p.getBoolean("seededVinted", false));
 
-        for (PollLogic.Note n : r.notes) Notify.show(ctx, n.key, n.title, n.body, n.url);
+        // Annonsprofilen i appen först (Robin 2026-12-20): notisen
+        // öppnar djup-länken #annons=<url>, inte annonsen direkt.
+        // Kräver ny APK för bakgrundsnotiserna; sidnotiserna går
+        // via android-bridge.js och fungerar med befintlig APK.
+        for (PollLogic.Note n : r.notes)
+            Notify.show(ctx, n.key, n.title, n.body, profileUrl(n.url));
 
         // Begränsa lagringen: behåll senaste ~5000 id:n / 1000 nycklar.
         p.edit()
@@ -89,6 +95,19 @@ public class PollJobService extends JobService {
             .putBoolean("seededTradera", r.seededTradera)
             .putBoolean("seededVinted", r.seededVinted)
             .apply();
+    }
+
+    static String profileUrl(String url) {
+        try {
+            URL u = new URL(url);
+            String host = u.getHost();
+            if ((host.endsWith("tradera.com") || host.contains("vinted."))
+                    && u.getPath().matches("/(item|items)/\\d+.*"))
+                return SITE + (host.contains("vinted.")
+                        ? "vinted.html" : "index.html")
+                        + "#annons=" + URLEncoder.encode(url, "UTF-8");
+        } catch (Exception ignored) {}
+        return url;
     }
 
     private static Set<String> cap(Set<String> in, int max) {

@@ -2,7 +2,7 @@
 // alltid färskt från nätet — cacha aldrig priser/bud.
 // OBS: riktig push med stängd app kräver en push-server; den här
 // workern visar notiser som sidan själv triggar medan den är öppen.
-const CACHE = "pokescalpergang-v116";
+const CACHE = "pokescalpergang-v117";
 const SHELL = ["index.html", "vinted.html", "mix.html", "assets/style.css",
   "assets/category.js", "assets/corrections.js", "assets/android-bridge.js", "assets/app.js", "assets/vinted.js", "assets/firebase-config.js", "assets/auth-chat.js", "assets/scroll-arrows.js", "assets/menu-panel.js", "assets/stale-refresh.js", "assets/proxy-config.js", "assets/realtime-bids.js", "assets/pricecharting.js", "assets/pokemon-search.js", "assets/card-scan.js", "assets/sold.js", "assets/upgrades10.js", "assets/listing-profile.js", "assets/icon.svg?v=20261217pokeball2",
   "assets/icon-maskable.svg?v=20261217pokeball2", "assets/favicon.svg?v=20261217pokeball2",
@@ -63,10 +63,29 @@ self.addEventListener("fetch", e => {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || "index.html";
+  // Annonslänk: annonsprofilen i appen först (Robin 2026-12-20),
+  // via #annons=<url> som listing-profile.js öppnar när datan
+  // laddat (direktlänk bara om annonsen lämnat datan).
+  let target = url;
+  try {
+    const u = new URL(url);
+    if (/(^|\.)(tradera\.com|vinted\.[a-z]+)$/.test(u.hostname) &&
+        /^\/(item|items)\/\d+/.test(u.pathname))
+      target = new URL((/vinted\./.test(u.hostname)
+        ? "vinted.html" : "index.html") +
+        "#annons=" + encodeURIComponent(url), self.registration.scope).href;
+  } catch {}
   e.waitUntil(clients.matchAll({type: "window"}).then(list => {
-    // Annonslänk (Tradera) öppnas direkt; annars fokusera appen.
-    if (/^https?:/.test(url)) return clients.openWindow(url);
-    for (const client of list) if ("focus" in client) return client.focus();
-    return clients.openWindow(url);
+    for (const client of list) {
+      try {
+        if (new URL(client.url).origin === self.location.origin &&
+            "focus" in client) {
+          if (target !== url && "navigate" in client)
+            return client.navigate(target).then(c => c && c.focus());
+          return client.focus();
+        }
+      } catch {}
+    }
+    return clients.openWindow(target);
   }));
 });

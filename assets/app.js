@@ -1373,172 +1373,10 @@ function restoreAnchor(a){
     if (el){ window.scrollBy(0, el.getBoundingClientRect().top - a.top); return; }
   }
 }
-function render(keepKey){
-  const anchor = captureAnchor(keepKey);
-  const q = $("q").value.toLowerCase(), kind = $("kind").value,
-        only = $("onlyMatched").checked, sort = $("sort").value,
-        hideOver = $("hideOverMaxbid").checked,
-        profitFirst = $("profitFirst").checked,
-        seller = $("seller").value, condition = $("condition").value,
-        quickBuy = $("quickBuy")?.checked, dupCheapest = $("dupCheapest")?.checked,
-        hideOwned = $("hideOwned")?.checked;
-  updateMarkCounts();
-  const allVisible = visibleCards();
-  // Dygnsskifte/gammal data: alla Tradera-auktioner i datan har
-  // slutat (t.ex. datan från igår 23:24, nu efter midnatt och
-  // nästa serverhämtning har inte landat). Då är listan tom för
-  // att inget pågår — inte för att filtret är fel. Säg det rakt
-  // i tomläget i stället för "Inga kort matchar filtret."
-  const activeCount = allVisible.filter(c => !isEndedCard(c)).length;
-  const allEnded = cards.length > 0 && activeCount === 0;
-  const sourceList = view === "ended" ? endedMergedList(allVisible) : allVisible;
-  let list = sourceList.filter(c =>
-    // Huvudlistan döljer ointressanta och alla avslutade (avslutade
-    // syns bara i Avslutade-arkivet); märkta vyer visar bara sina egna.
-    (view === "all" ? markOf(c) !== "uninterested" && !isEndedCard(c)
-      : view === "ended" ? isEndedCard(c)
-      : view === "mismatched" ? !!(c.suspect || manualOf(c))
-      : view === "favorites" ? isFavorite(c) && !isEndedCard(c)
-      : markOf(c) === view && !isEndedCard(c)) &&
-    (!q || c.title.toLowerCase().includes(q) ||
-      (c.seller || "").toLowerCase().includes(q) ||
-      normText([c.cardmarket?.name, c.cardmarket?.setName]
-        .filter(Boolean).join(" ")).includes(normText(q))) &&
-    (!kind || (kind === "nonsingle" ? isNonSingle(c)
-      : kind === "lot" ? c.kind === "lot"
-      : catOf(c) === kind || c.kind === kind)) &&
-    (!seller || sellerKey(c) === seller) &&
-    (!condition || (condition === "unrated" ? !conditionOf(c)
-      : conditionOf(c) === condition)) &&
-    (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)) &&
-    // Dölj annonser som äter upp maxbudet: budet redan över maxbudet
-    // ELLER frakten äter hela 35 %-marginalen (maxbud saknas trots
-    // exakt matchning). Tidigare kollades bara bud > maxbud, så
-    // frakt-ätarna (maxBidSek=null i datan) blev kvar och kryssrutan
-    // såg verkningslös ut.
-    (!hideOver || !(verifiedComparison(c) &&
-      (!maxBidFor(c) || (c.currentPriceSek != null &&
-        c.currentPriceSek > maxBidFor(c).mb)))) &&
-    (!quickBuy || (priceRatio(c) != null && priceRatio(c) < 0.5)) &&
-    (!hideOwned || !isOwned(c)));
-  const by = {
-    // Fyndsortering (standard): exakt matchade störst underpris
-    // först, lika underpris högst potentiell vinst, sedan slutar
-    // snart; osäkra/graderade utan jämförelse sist i sluttidsordning.
-    deal:(a,b)=>{
-      const da=verifiedComparison(a)?effectiveDiffPct(a):null,
-            db=verifiedComparison(b)?effectiveDiffPct(b):null;
-      if(da==null&&db==null)return endTime(a)-endTime(b);
-      if(da==null)return 1; if(db==null)return -1;
-      return da-db || (potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity)
-        || endTime(a)-endTime(b); },
-    end:(a,b)=>endTime(a)-endTime(b),
-    priceAsc:(a,b)=>(a.currentPriceSek??1e12)-(b.currentPriceSek??1e12),
-    priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
-    // Gruppera samma säljare: flest auktioner idag först, sedan namn,
-    // inom säljaren närmast sluttid (bra för samfrakt).
-    seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0)) ||
-      (a.seller||"￿").localeCompare(b.seller||"￿", "sv") ||
-      String(a.source||"").localeCompare(String(b.source||"")) ||
-      endTime(a)-endTime(b),
-  };
-  // "Högst potentiell vinst först": sortera på samma vinstsiffra som
-  // kortet visar, högst först; kort utan vinst (osäker matchning m.m.)
-  // hamnar sist, lika vinst i sluttidsordning. Kryssrutan vinner över
-  // sorteringsvalet och gäller alla vyer.
-  by.profit = (a,b)=>((potentialProfitSek(b) ?? -Infinity) -
-      (potentialProfitSek(a) ?? -Infinity)) ||
-    endTime(a)-endTime(b);
-  // Märkta listor alltid i sluttidsordning (närmast sluttid först),
-  // oavsett vald sortering — det är bevakningslistan inför avslut.
-  // Avslutade: senaste avslutade först.
-  // 9 Dubletter: samma exakt matchade produkt i flera annonser.
-  const dupGroups = new Map();
-  for (const c of list) {
-    if (!verifiedComparison(c) || !c.cardmarket?.idProduct) continue;
-    const k = c.cardmarket.idProduct;
-    if (!dupGroups.has(k)) dupGroups.set(k, []);
-    dupGroups.get(k).push(c);
-  }
-  for (const group of dupGroups.values())
-    group.sort((a,b) => (a.currentPriceSek ?? 1e12) - (b.currentPriceSek ?? 1e12));
-  if (dupCheapest)
-    list = list.filter(c => !verifiedComparison(c) || !c.cardmarket?.idProduct ||
-      dupGroups.get(c.cardmarket.idProduct)[0] === c);
-  by.quick = (a,b) => ((priceRatio(a) ?? 9) - (priceRatio(b) ?? 9)) ||
-    endTime(a) - endTime(b);
-  list.sort(quickBuy ? by.quick : profitFirst ? by.profit
-    : view === "all" ? by[sort]
-    : view === "ended" ? (a,b)=>endTime(b)-endTime(a)
-    : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
-  const total = list.length;
-  // Paneler ovanför listan: samfrakt (vald säljare / intressanta hos
-  // samma säljare) och träffsäkerhet i Avslutade.
-  let panels = "";
-  if (view === "ended") {
-    panels += endedStatsPanel(list);
-    if (soldIndex) {
-      const older = (soldIndex.months || []).some(m => !soldLoadedMonths.has(m.month));
-      panels += `<div class="panel"><strong>🏁 Sålda-arkiv</strong>` +
-        `<div class="small">${soldIndex.visible ?? soldIndex.total} sålda med bud visas · ` +
-        (soldIndex.minimal ? `${soldIndex.minimal} äldre utan titel/bild berikas från Tradera och visas när de är klara · ` : "") +
-        `${soldIndex.withFinalPrice} med faktiskt slutpris` +
-        (soldIndex.pending ? ` · ${soldIndex.pending} väntar på slutpris` : "") +
-        ` · visar ${soldArchive.length} laddade (senaste månaden först). ` +
-        `Sökfältet söker i laddade arkivet.</div>` +
-        `<div class="small">📊 <strong>Tabell per kort:</strong> sök kortnamn + nummer ` +
-        `i sökfältet (t.ex. Pikachu 6/12) eller tryck <strong>📊 Sålda för kortet</strong> ` +
-        `på ett kort — tabellen med datum, slutpris och snitt visas överst här. ` +
-        `Den finns också i kortsöken överst på sidan.</div>` +
-        (older ? `<button type="button" id="loadOlderSold">Ladda äldre månad</button>` : "") +
-        `</div>`;
-    } else if (soldLoading)
-      panels += `<div class="panel"><div class="small">Laddar sålda-arkivet…</div></div>`;
-    // Per kort (t.ex. sök Pikachu 6/12): tabell datum/slutpris/bud/
-    // säljare/mot värde + snittvärde, bara verifierade i snittet.
-    if (q && window.SoldArchive && soldArchive.length) {
-      const groups = new Map();
-      for (const r of soldArchive) {
-        const cm = r.cardmarket || {};
-        if (!cm.idProduct || !cm.name) continue;
-        const label = `${cm.name} ${cm.cardNumber || ""} ${cm.setName || ""}`;
-        if (!normText(label).includes(normText(q)) &&
-            !r.title.toLowerCase().includes(q)) continue;
-        if (!groups.has(cm.idProduct))
-          groups.set(cm.idProduct, {cand:{name:cm.name, label:cm.cardNumber,
-            setId:cm.setId, idProduct:cm.idProduct}, title:
-            `${cm.name} ${cm.cardNumber || ""} · ${cm.setName || ""}`});
-      }
-      for (const g of [...groups.values()].slice(0, 3)) {
-        const rows = window.SoldArchive.rowsFor(g.cand);
-        if (rows.length)
-          panels += `<div class="panel sold-table-panel" id="soldTablePanel">${window.SoldArchive.tableHtml(rows, g.title)}</div>`;
-      }
-    }
-  }
-  if (seller && list.length)
-    panels += combinedShippingPanel(list,
-      list.find(c => c.seller)?.seller || "vald säljare");
-  else if (view === "interested") {
-    const bySeller = new Map();
-    for (const c of list) {
-      const k = sellerKey(c); if (!k) continue;
-      if (!bySeller.has(k)) bySeller.set(k, []);
-      bySeller.get(k).push(c);
-    }
-    for (const group of bySeller.values())
-      if (group.length >= 2)
-        panels += combinedShippingPanel(group,
-          group.find(c => c.seller)?.seller || "säljare");
-  }
-  list = list.slice(0, shown);
-  const favChips = view === "favorites"
-    ? `<div class="fav-chips"><strong>Favoritsökord:</strong> ` +
-      (favorites.length ? favorites.map((f,i) =>
-        `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
-        : "inga än — tryck på stjärnan på en annonsbild") + `</div>`
-    : "";
-  $("grid").innerHTML = panels + favChips + (total ? list.map(c => {
+// Kortets HTML (utbruten ur render 2026-12-20 så annonsprofilen
+// kan byggas även för kort utanför visade listan, t.ex. från en
+// notislänk — samma mall/priser som i listan, ingen kopia).
+function cardHtml(c, dupGroups){
     const cm = c.cardmarket;
     // Jämförelsepris/% bara vid exakt matchning, ograderat och ej flaggat.
     // Osäker/flaggad/förseglad/graderad: inget pris som ser exakt ut.
@@ -1740,7 +1578,194 @@ function render(keepKey){
           ? `<button type="button" class="sold-table-btn" data-sold-card="${esc(cm.name + " " + (cm.cardNumber || ""))}">📊 Sålda för kortet — tabell</button>` : ""}</div>
         </div>
       </div></article>`;
-  }).join("") + (total > list.length
+}
+// Notislänk -> annonsprofil: hitta annonsen i datan (även
+// paginerad/bortfiltrerad/avslutad i arkivet) och bygg kortet.
+window.PokeListingCardByUrl = function(url){
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/+$/, "");
+    const id = (path.match(/\/(?:item|items)\/(\d+)/) || [])[1];
+    const source = /vinted\./.test(u.hostname) ? "vinted" : "tradera";
+    const pool = [...visibleCards()];
+    try { for (const c of endedMergedList(visibleCards()))
+      if (!pool.some(x => cardKey(x) === cardKey(c))) pool.push(c); } catch {}
+    const c = pool.find(x => (x.source || "tradera") === source &&
+      ((id && String(x.id) === id) ||
+       (() => { try { return new URL(listingUrl(x)).pathname
+         .replace(/\/+$/, "") === path; } catch { return false; } })()));
+    if (!c) return null;
+    const t = document.createElement("template");
+    t.innerHTML = cardHtml(c, new Map()).trim();
+    return t.content.firstElementChild;
+  } catch { return null; }
+};
+function render(keepKey){
+  const anchor = captureAnchor(keepKey);
+  const q = $("q").value.toLowerCase(), kind = $("kind").value,
+        only = $("onlyMatched").checked, sort = $("sort").value,
+        hideOver = $("hideOverMaxbid").checked,
+        profitFirst = $("profitFirst").checked,
+        seller = $("seller").value, condition = $("condition").value,
+        quickBuy = $("quickBuy")?.checked, dupCheapest = $("dupCheapest")?.checked,
+        hideOwned = $("hideOwned")?.checked;
+  updateMarkCounts();
+  const allVisible = visibleCards();
+  // Dygnsskifte/gammal data: alla Tradera-auktioner i datan har
+  // slutat (t.ex. datan från igår 23:24, nu efter midnatt och
+  // nästa serverhämtning har inte landat). Då är listan tom för
+  // att inget pågår — inte för att filtret är fel. Säg det rakt
+  // i tomläget i stället för "Inga kort matchar filtret."
+  const activeCount = allVisible.filter(c => !isEndedCard(c)).length;
+  const allEnded = cards.length > 0 && activeCount === 0;
+  const sourceList = view === "ended" ? endedMergedList(allVisible) : allVisible;
+  let list = sourceList.filter(c =>
+    // Huvudlistan döljer ointressanta och alla avslutade (avslutade
+    // syns bara i Avslutade-arkivet); märkta vyer visar bara sina egna.
+    (view === "all" ? markOf(c) !== "uninterested" && !isEndedCard(c)
+      : view === "ended" ? isEndedCard(c)
+      : view === "mismatched" ? !!(c.suspect || manualOf(c))
+      : view === "favorites" ? isFavorite(c) && !isEndedCard(c)
+      : markOf(c) === view && !isEndedCard(c)) &&
+    (!q || c.title.toLowerCase().includes(q) ||
+      (c.seller || "").toLowerCase().includes(q) ||
+      normText([c.cardmarket?.name, c.cardmarket?.setName]
+        .filter(Boolean).join(" ")).includes(normText(q))) &&
+    (!kind || (kind === "nonsingle" ? isNonSingle(c)
+      : kind === "lot" ? c.kind === "lot"
+      : catOf(c) === kind || c.kind === kind)) &&
+    (!seller || sellerKey(c) === seller) &&
+    (!condition || (condition === "unrated" ? !conditionOf(c)
+      : conditionOf(c) === condition)) &&
+    (!only || (verifiedComparison(c) && c.normalPriceSek != null && !c.suspect)) &&
+    // Dölj annonser som äter upp maxbudet: budet redan över maxbudet
+    // ELLER frakten äter hela 35 %-marginalen (maxbud saknas trots
+    // exakt matchning). Tidigare kollades bara bud > maxbud, så
+    // frakt-ätarna (maxBidSek=null i datan) blev kvar och kryssrutan
+    // såg verkningslös ut.
+    (!hideOver || !(verifiedComparison(c) &&
+      (!maxBidFor(c) || (c.currentPriceSek != null &&
+        c.currentPriceSek > maxBidFor(c).mb)))) &&
+    (!quickBuy || (priceRatio(c) != null && priceRatio(c) < 0.5)) &&
+    (!hideOwned || !isOwned(c)));
+  const by = {
+    // Fyndsortering (standard): exakt matchade störst underpris
+    // först, lika underpris högst potentiell vinst, sedan slutar
+    // snart; osäkra/graderade utan jämförelse sist i sluttidsordning.
+    deal:(a,b)=>{
+      const da=verifiedComparison(a)?effectiveDiffPct(a):null,
+            db=verifiedComparison(b)?effectiveDiffPct(b):null;
+      if(da==null&&db==null)return endTime(a)-endTime(b);
+      if(da==null)return 1; if(db==null)return -1;
+      return da-db || (potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity)
+        || endTime(a)-endTime(b); },
+    end:(a,b)=>endTime(a)-endTime(b),
+    priceAsc:(a,b)=>(a.currentPriceSek??1e12)-(b.currentPriceSek??1e12),
+    priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
+    // Gruppera samma säljare: flest auktioner idag först, sedan namn,
+    // inom säljaren närmast sluttid (bra för samfrakt).
+    seller:(a,b)=>((b.sellerCount??0)-(a.sellerCount??0)) ||
+      (a.seller||"￿").localeCompare(b.seller||"￿", "sv") ||
+      String(a.source||"").localeCompare(String(b.source||"")) ||
+      endTime(a)-endTime(b),
+  };
+  // "Högst potentiell vinst först": sortera på samma vinstsiffra som
+  // kortet visar, högst först; kort utan vinst (osäker matchning m.m.)
+  // hamnar sist, lika vinst i sluttidsordning. Kryssrutan vinner över
+  // sorteringsvalet och gäller alla vyer.
+  by.profit = (a,b)=>((potentialProfitSek(b) ?? -Infinity) -
+      (potentialProfitSek(a) ?? -Infinity)) ||
+    endTime(a)-endTime(b);
+  // Märkta listor alltid i sluttidsordning (närmast sluttid först),
+  // oavsett vald sortering — det är bevakningslistan inför avslut.
+  // Avslutade: senaste avslutade först.
+  // 9 Dubletter: samma exakt matchade produkt i flera annonser.
+  const dupGroups = new Map();
+  for (const c of list) {
+    if (!verifiedComparison(c) || !c.cardmarket?.idProduct) continue;
+    const k = c.cardmarket.idProduct;
+    if (!dupGroups.has(k)) dupGroups.set(k, []);
+    dupGroups.get(k).push(c);
+  }
+  for (const group of dupGroups.values())
+    group.sort((a,b) => (a.currentPriceSek ?? 1e12) - (b.currentPriceSek ?? 1e12));
+  if (dupCheapest)
+    list = list.filter(c => !verifiedComparison(c) || !c.cardmarket?.idProduct ||
+      dupGroups.get(c.cardmarket.idProduct)[0] === c);
+  by.quick = (a,b) => ((priceRatio(a) ?? 9) - (priceRatio(b) ?? 9)) ||
+    endTime(a) - endTime(b);
+  list.sort(quickBuy ? by.quick : profitFirst ? by.profit
+    : view === "all" ? by[sort]
+    : view === "ended" ? (a,b)=>endTime(b)-endTime(a)
+    : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
+  const total = list.length;
+  // Paneler ovanför listan: samfrakt (vald säljare / intressanta hos
+  // samma säljare) och träffsäkerhet i Avslutade.
+  let panels = "";
+  if (view === "ended") {
+    panels += endedStatsPanel(list);
+    if (soldIndex) {
+      const older = (soldIndex.months || []).some(m => !soldLoadedMonths.has(m.month));
+      panels += `<div class="panel"><strong>🏁 Sålda-arkiv</strong>` +
+        `<div class="small">${soldIndex.visible ?? soldIndex.total} sålda med bud visas · ` +
+        (soldIndex.minimal ? `${soldIndex.minimal} äldre utan titel/bild berikas från Tradera och visas när de är klara · ` : "") +
+        `${soldIndex.withFinalPrice} med faktiskt slutpris` +
+        (soldIndex.pending ? ` · ${soldIndex.pending} väntar på slutpris` : "") +
+        ` · visar ${soldArchive.length} laddade (senaste månaden först). ` +
+        `Sökfältet söker i laddade arkivet.</div>` +
+        `<div class="small">📊 <strong>Tabell per kort:</strong> sök kortnamn + nummer ` +
+        `i sökfältet (t.ex. Pikachu 6/12) eller tryck <strong>📊 Sålda för kortet</strong> ` +
+        `på ett kort — tabellen med datum, slutpris och snitt visas överst här. ` +
+        `Den finns också i kortsöken överst på sidan.</div>` +
+        (older ? `<button type="button" id="loadOlderSold">Ladda äldre månad</button>` : "") +
+        `</div>`;
+    } else if (soldLoading)
+      panels += `<div class="panel"><div class="small">Laddar sålda-arkivet…</div></div>`;
+    // Per kort (t.ex. sök Pikachu 6/12): tabell datum/slutpris/bud/
+    // säljare/mot värde + snittvärde, bara verifierade i snittet.
+    if (q && window.SoldArchive && soldArchive.length) {
+      const groups = new Map();
+      for (const r of soldArchive) {
+        const cm = r.cardmarket || {};
+        if (!cm.idProduct || !cm.name) continue;
+        const label = `${cm.name} ${cm.cardNumber || ""} ${cm.setName || ""}`;
+        if (!normText(label).includes(normText(q)) &&
+            !r.title.toLowerCase().includes(q)) continue;
+        if (!groups.has(cm.idProduct))
+          groups.set(cm.idProduct, {cand:{name:cm.name, label:cm.cardNumber,
+            setId:cm.setId, idProduct:cm.idProduct}, title:
+            `${cm.name} ${cm.cardNumber || ""} · ${cm.setName || ""}`});
+      }
+      for (const g of [...groups.values()].slice(0, 3)) {
+        const rows = window.SoldArchive.rowsFor(g.cand);
+        if (rows.length)
+          panels += `<div class="panel sold-table-panel" id="soldTablePanel">${window.SoldArchive.tableHtml(rows, g.title)}</div>`;
+      }
+    }
+  }
+  if (seller && list.length)
+    panels += combinedShippingPanel(list,
+      list.find(c => c.seller)?.seller || "vald säljare");
+  else if (view === "interested") {
+    const bySeller = new Map();
+    for (const c of list) {
+      const k = sellerKey(c); if (!k) continue;
+      if (!bySeller.has(k)) bySeller.set(k, []);
+      bySeller.get(k).push(c);
+    }
+    for (const group of bySeller.values())
+      if (group.length >= 2)
+        panels += combinedShippingPanel(group,
+          group.find(c => c.seller)?.seller || "säljare");
+  }
+  list = list.slice(0, shown);
+  const favChips = view === "favorites"
+    ? `<div class="fav-chips"><strong>Favoritsökord:</strong> ` +
+      (favorites.length ? favorites.map((f,i) =>
+        `<button type="button" class="chip" data-fav-remove="${i}" title="Ta bort sökordet">★ ${esc(f.keyword)} ✕</button>`).join("")
+        : "inga än — tryck på stjärnan på en annonsbild") + `</div>`
+    : "";
+  $("grid").innerHTML = panels + favChips + (total ? list.map(c => cardHtml(c, dupGroups)).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
     : `<div class="empty">${view === "interested"
         ? "Inga intressanta kort än — tryck ⭐ Följer bredvid tiden på ett kort så hamnar det här, i sluttidsordning."

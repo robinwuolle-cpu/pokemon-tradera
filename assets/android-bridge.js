@@ -11,8 +11,25 @@
   if (!bridge) return;
 
   window.__psgAndroid = true;
+  // Annonslänk i notisen: annonsprofilen i appen först (Robin
+  // 2026-12-20) — skicka djup-länk #annons=<url> till appen i
+  // stället för annonsen direkt. Fungerar med befintlig APK:
+  // MainActivity laddar URL:en i WebViewn.
+  function profileUrl(url) {
+    try {
+      var u = new URL(url);
+      if (!/(^|\.)(tradera\.com|vinted\.[a-z]+)$/.test(u.hostname) ||
+          !/^\/(item|items)\/\d+/.test(u.pathname)) return url;
+      var dir = location.pathname.replace(/[^/]*$/, "");
+      var page = /mix\.html$/.test(location.pathname) ? "mix.html"
+        : /vinted\./.test(u.hostname) ? "vinted.html" : "index.html";
+      return location.origin + dir + page +
+        "#annons=" + encodeURIComponent(url);
+    } catch (e) { return url; }
+  }
   window.__psgNotify = function (title, body, url) {
-    try { bridge.notify(String(title || ""), String(body || ""), String(url || "")); return true; }
+    try { bridge.notify(String(title || ""), String(body || ""),
+      profileUrl(String(url || ""))); return true; }
     catch (e) { return false; }
   };
 
