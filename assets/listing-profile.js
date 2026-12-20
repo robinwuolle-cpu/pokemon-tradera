@@ -30,7 +30,7 @@
     profile = null;
     if (!fromPop && history.state && history.state.listingProfile)
       history.back();
-    if (!keepFocus) opener?.focus?.();
+    if (!keepFocus) opener?.focus?.({preventScroll: true});
   }
 
   function listingHref(card) {

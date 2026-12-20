@@ -490,6 +490,14 @@ def _classic_reprint(title, db, t, tc):
     if len(hits) != 1:
         return None
     s, lid, name = hits[0]
+    # Fraktion med classic-setets egen nämnare (Pikachu 10/30 på
+    # Vinted) anger nytryckets nummer: täljaren måste vara kortets
+    # eget nummer (Pikachu 014/30), annars är det ett annat kort
+    # och namnet ensamt får inte ge exakt pris (Robin 2026-12-20).
+    m = NUM_RE.search(title)
+    if (m and s.get("official") and int(m.group(2)) == s["official"]
+            and lid.isdigit() and int(m.group(1)) != int(lid)):
+        return None
     return {"set": s, "localId": lid, "name": name,
             "label": f"{lid}/{s['official']}" if s.get("official") else lid,
             "method": "classic-reprint", "setname_matched": True}

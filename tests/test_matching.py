@@ -863,6 +863,19 @@ for title, set_id, lid in [
     r = fetch.resolve_card(title, DB)
     check(f"classic-reprint {title}",
           r and r["set"]["id"] == set_id and r["localId"] == lid, r)
+# Vinted 2026-12-20: "Pikachu 10/30- 30th Celebration" matchades
+# exakt mot Classic-Pikachu 014/30 (395 kr mot 15 kr pris) för att
+# namnet var unikt i classic-setet. Nämnaren 30 är classic-setets
+# egen, så täljaren måste vara kortets nummer; 14/30 är rätt.
+for title in ["Pikachu 10/30- 30th Celebration",
+              "Pikachu 16/30- 30th Celebration",
+              "Pikachu 30/30- 30th Celebration"]:
+    r = fetch.resolve_card(title, DB)
+    check(f"classic fel nummer {title}",
+          not r or r["method"] != "classic-reprint", r)
+r = fetch.resolve_card("Pikachu 14/30 30th Celebration", DB)
+check("classic rätt nummer Pikachu 14/30",
+      r and r["set"]["id"] == "30th-c" and r["localId"] == "014", r)
 # Ensamt "Classic Collection" med Charizard i båda classic-seten
 # och Darkrai & Cresselia LEGEND med två halvor: ingen gissning.
 for title in ["Charizard 4/102 Classic Collection",
