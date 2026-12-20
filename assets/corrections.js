@@ -1,21 +1,32 @@
-// Rättningssystem för osäker matchning (Robins beställning 2026-12-19):
-// När någon rättar en osäker/felaktig matchning delas rättningen med
-// alla inloggade via Firestore (matchCorrections). Kortnumret står i
-// GUL text tills fler än 5 andra har godkänt rättningen; då blir
-// texten GRÖN, rättningen används för pris/maxbud hos alla, det finns
-// ett Ändra-alternativ, och personen som rättade får 1 poäng per
-// godkänd rättning (poängen räknas ur gröna rättningar, så den kan
-// aldrig dubbelräknas). Egen rättning kan man inte godkänna själv.
-// Gul (ej godkänd) rättning visas men styr aldrig priset hos andra —
-// bara egen lokal rättning och grön rättning räknas, som förut med
-// osäker matchning: inget gissat pris.
+// Rättningssystem för osäker matchning (Robin 2026-12-19, roller
+// 2026-12-20): medlemmar och uppåt kan göra en manuell matchning;
+// den delas via Firestore (matchCorrections) med kortnumret i GUL
+// text tills en PREMIUM-medlem eller högre (premium/admin/ägare)
+// accepterar den. Då blir texten GRÖN, rättningen används för
+// pris/maxbud hos alla, det finns ett Ändra-alternativ, och den som
+// rättade får 1 poäng (räknas ur gröna rättningar, dubbelräknas
+// aldrig). Egen rättning kan man inte acceptera själv. Äldre gröna
+// rättningar (>5 godkännanden, gamla regeln) förblir gröna. Gul
+// rättning styr aldrig priset hos andra — inget gissat pris.
+//
+// Flaggning (Robin 2026-12-20): medlemmar och uppåt kan flagga en
+// matchning som felaktig (matchFlags). Flaggan ändrar ingenting
+// förrän ADMIN eller ägare granskat och accepterat den; då döljs
+// pris/maxbud för den matchningen hos alla tills någon rättar den
+// (ny accepterad rättning med annat kortnummer går före flaggan).
+// Avvisad flagga lämnar matchningen orörd.
 (function () {
-  const GREEN_AFTER = 5; // fler än 5 godkännanden = grön
+  const GREEN_AFTER = 5; // äldre regel: fler än 5 godkännanden = grön
+  const ROLE_LABEL = {member: "Medlem", premium: "Premium",
+                      admin: "Admin", owner: "Ägare"};
+  const isPremiumRole = role => ["premium", "admin", "owner"].includes(role);
+  const isStaffRole = role => ["admin", "owner"].includes(role);
   const esc = s => String(s ?? "").replace(/[&<>"']/g,
     c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const approvalsOf = corr =>
     Array.isArray(corr && corr.approvals) ? corr.approvals : [];
-  const isGreen = corr => approvalsOf(corr).length > GREEN_AFTER;
+  const isGreen = corr => !!(corr && corr.acceptedByUid) ||
+    approvalsOf(corr).length > GREEN_AFTER;
   const docId = (source, itemId) =>
     String(source || "tradera") + "_" +
     String(itemId).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120);
@@ -29,52 +40,132 @@
     return out;
   }
 
-  // Badge med kortnumret i gul/grön text + godkänn/ändra-knappar.
-  // key = sidans kortnyckel (för Ändra-händelsen), meUid = inloggad.
-  function badgeHtml(corr, key, meUid, points) {
+  // Badge med kortnumret i gul/grön text + acceptera/ändra-knappar.
+  // key = sidans kortnyckel (för Ändra-händelsen), meUid = inloggad,
+  // myRole = min serverbekräftade roll (member/premium/admin/owner).
+  function badgeHtml(corr, key, meUid, points, myRole) {
     if (!corr || !corr.label) return "";
     const green = isGreen(corr);
     const n = approvalsOf(corr).length;
     const own = !!meUid && corr.byUid === meUid;
-    const approved = !!meUid && approvalsOf(corr).includes(meUid);
     const who = esc(corr.byName || "någon");
     const num = `<span class="correction-number ${green ? "green" : "yellow"}">${esc(corr.label)}</span>`;
     let html;
     if (green) {
       const total = points && corr.byUid ? (points[corr.byUid] || 0) : 1;
-      html = `<span class="badge correction correction-green" title="Rättningen är godkänd av fler än ${GREEN_AFTER} och används för pris/maxbud">✅ Rättat kortnummer: ${num} · godkänd av ${n} · av ${who} · +1 poäng (totalt ${total} poäng)</span>`;
+      const acceptedBy = corr.acceptedByUid
+        ? `accepterad av ${esc(corr.acceptedByName || "premium")}` +
+          (ROLE_LABEL[corr.acceptedRole] ? ` (${ROLE_LABEL[corr.acceptedRole]})` : "")
+        : `godkänd av ${n}`;
+      html = `<span class="badge correction correction-green" title="Rättningen är accepterad av premium eller högre och används för pris/maxbud">✅ Rättat kortnummer: ${num} · ${acceptedBy} · av ${who} · +1 poäng (totalt ${total} poäng)</span>`;
     } else {
-      html = `<span class="badge correction correction-yellow" title="Rättning som väntar på godkännanden — kortnumret blir grönt när fler än ${GREEN_AFTER} godkänt">✏️ Rättat kortnummer: ${num} · av ${who} · ${n}/${GREEN_AFTER + 1} godkännanden</span>`;
+      html = `<span class="badge correction correction-yellow" title="Manuell matchning som väntar på acceptans av en premium-medlem eller högre — först då blir den grön och styr pris/maxbud hos alla">✏️ Rättat kortnummer: ${num} · av ${who} · väntar på acceptans av premium+</span>`;
     }
-    if (!own && meUid && !approved && !green)
-      html += `<button type="button" class="badge correction-approve" data-correction-approve="${esc(docId(corr.source, corr.itemId))}" title="Godkänn rättningen — vid fler än ${GREEN_AFTER} godkännanden blir den grön och ${who} får 1 poäng">👍 Godkänn rättning</button>`;
-    if (approved && !green)
-      html += `<span class="badge correction-approved">Du har godkänt ✓</span>`;
+    if (!own && meUid && !green && isPremiumRole(myRole))
+      html += `<button type="button" class="badge correction-approve" data-correction-approve="${esc(docId(corr.source, corr.itemId))}" title="Acceptera rättningen som ${ROLE_LABEL[myRole] || "premium"} — den blir grön, styr pris/maxbud hos alla och ${who} får 1 poäng">👍 Acceptera rättning (premium+)</button>`;
     if (green || own)
-      html += `<button type="button" class="badge correction-change" data-correction-change="${esc(key)}" title="Föreslå en annan rättning — godkännandena nollställs">Ändra rättning</button>`;
+      html += `<button type="button" class="badge correction-change" data-correction-change="${esc(key)}" title="Föreslå en annan rättning — den måste accepteras av premium+ på nytt">Ändra rättning</button>`;
     return html;
   }
 
-  const api = {GREEN_AFTER, approvalsOf, isGreen, docId, pointsByUid, badgeHtml,
-               _setForTest(list, uid) { byKey = {}; points = pointsByUid(list);
+  // Flagg-badge + knappar. canFlag = kortet har en exakt matchning
+  // att flagga. Flaggan i sig ändrar inget pris — först när admin/
+  // ägare accepterat den döljs pris/maxbud (flagBlocks nedan).
+  function flagHtml(flag, key, meUid, myRole, canFlag, card) {
+    const staff = isStaffRole(myRole);
+    if (!flag) {
+      if (!canFlag || !meUid || !card) return "";
+      return `<button type="button" class="badge match-flag" data-match-flag="${esc(docId(card.source, card.id))}" data-flag-source="${esc(card.source || "tradera")}" data-flag-item="${esc(card.id)}" data-flag-title="${esc(String(card.title || "").slice(0, 200))}" data-flag-url="${esc(card.url || "")}" data-flag-match-name="${esc(card.matchName || "")}" data-flag-match-label="${esc(card.matchLabel || "")}" title="Flagga matchningen som felaktig — en admin granskar och accepterar eller avvisar flaggan">🚩 Flagga felaktig matchning</button>`;
+    }
+    const id = esc(docId(flag.source, flag.itemId));
+    const by = esc(flag.flaggedByName || "någon");
+    if (flag.status === "pending") {
+      let html = `<span class="badge match-flag-pending" title="Flaggan väntar på granskning av admin eller ägare — pris/maxbud ändras först om flaggan accepteras">🚩 Flaggad som felaktig av ${by} · väntar på admin-granskning</span>`;
+      if (staff)
+        html += `<button type="button" class="badge match-flag-accept" data-match-flag-review="accepted" data-flag-id="${id}" title="Acceptera flaggan: matchningen markeras felaktig och pris/maxbud döljs hos alla">✅ Godkänn flagga (admin)</button>` +
+          `<button type="button" class="badge match-flag-reject" data-match-flag-review="rejected" data-flag-id="${id}" title="Avvisa flaggan: matchningen lämnas orörd">Avvisa flagga</button>`;
+      return html;
+    }
+    if (flag.status === "accepted") {
+      let html = `<span class="badge match-flag-accepted" title="En admin har granskat och accepterat flaggan — inget pris/maxbud för den här matchningen. Rätta med ⚠️ så kan premium+ acceptera en ny matchning.">🚫 Felaktig matchning — godkänd av admin${flag.reviewedByName ? " (" + esc(flag.reviewedByName) + ")" : ""}</span>`;
+      if (staff)
+        html += `<button type="button" class="badge match-flag-reject" data-match-flag-review="rejected" data-flag-id="${id}" title="Ångra: avvisa flaggan så matchningen gäller igen">Ångra flagga</button>`;
+      return html;
+    }
+    // Avvisad: matchningen orörd; den som vill kan flagga på nytt.
+    let html = `<span class="badge match-flag-rejected" title="En admin granskade flaggan och avvisade den — matchningen gäller som förut">🚩 Flagga avvisad av admin</span>`;
+    if (canFlag && meUid && card)
+      html += flagHtml(null, key, meUid, myRole, canFlag, card)
+        .replace("🚩 Flagga felaktig matchning", "🚩 Flagga igen");
+    return html;
+  }
+
+  // Accepterad flagga spärrar pris/maxbud bara för matchningen den
+  // flaggades mot (namn+nummer). En ny accepterad rättning med annat
+  // kortnummer går alltså före flaggan.
+  function flagBlocks(flag, cm) {
+    if (!flag || flag.status !== "accepted") return false;
+    if (!flag.matchLabel && !flag.matchName) return true;
+    if (!cm) return true;
+    const labelOk = !flag.matchLabel ||
+      String(cm.cardNumber || "") === String(flag.matchLabel);
+    const nameOk = !flag.matchName ||
+      String(cm.name || "").toLowerCase() ===
+        String(flag.matchName).toLowerCase();
+    return labelOk && nameOk;
+  }
+
+  let byKey = {};        // docId -> rättning
+  let flagsByKey = {};   // docId -> matchningsflagga
+  let points = {};       // uid -> poäng
+  let meUid = null;
+  let myRole = "member";
+  const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
+               approvalsOf, isGreen, docId, pointsByUid, badgeHtml,
+               flagHtml, flagBlocks,
+               _setForTest(list, uid, role, flags) { byKey = {};
+                 points = pointsByUid(list);
                  for (const c of list) byKey[docId(c.source, c.itemId)] = c;
-                 meUid = uid || null; }};
+                 flagsByKey = {};
+                 for (const f of flags || [])
+                   flagsByKey[docId(f.source, f.itemId)] = f;
+                 meUid = uid || null; myRole = role || "member"; }};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
-  let byKey = {};        // docId -> rättning
-  let points = {};       // uid -> poäng
-  let meUid = null;
-  let unsub = null;
+  let unsubs = [];
   let lastSig = "";
+  // Min roll läses ur den serverbekräftade medlemsprofilen; okänd/
+  // overifierad = medlem (premium/admin-knappar visas först när
+  // servern bekräftat rollen, reglerna styr ändå på riktigt).
+  function readRole() {
+    try {
+      const m = window.poketraderaMembership?.() || {};
+      myRole = m.verified && ROLE_LABEL[m.profile?.role]
+        ? m.profile.role : "member";
+    } catch { myRole = "member"; }
+    return myRole;
+  }
 
   api.get = (source, itemId) => byKey[docId(source, itemId)] || null;
   api.meUid = () => meUid;
+  api.myRole = () => readRole();
   api.pointsFor = uid => points[uid] || 0;
   api.badgeFor = (source, itemId, key) => {
     const corr = api.get(source, itemId);
-    return corr ? badgeHtml(corr, key, meUid, points) : "";
+    return corr ? badgeHtml(corr, key, meUid, points, readRole()) : "";
   };
+  api.flagFor = (source, itemId) =>
+    flagsByKey[docId(source, itemId)] || null;
+  api.flagBadgeFor = (source, itemId, key, canFlag, card) =>
+    flagHtml(api.flagFor(source, itemId), key, meUid, readRole(),
+             canFlag, card);
+  // Spärrar accepterad flagga pris/maxbud för kortets matchning?
+  api.flagBlocksCard = (source, itemId, cm) =>
+    flagBlocks(api.flagFor(source, itemId), cm);
+  // Väntande flaggor till adminpanelens granskningskö.
+  api.pendingFlags = () => Object.values(flagsByKey)
+    .filter(f => f.status === "pending");
   // Grön rättning som manuell-matchningspost (pris/maxbud hos alla).
   api.greenEntry = (source, itemId) => {
     const corr = api.get(source, itemId);
@@ -109,38 +200,107 @@
       byUid: ctx.user.uid,
       byName: String(ctx.user.displayName || ctx.user.email || "Okänd").slice(0, 100),
       approvals: [],
+      acceptedByUid: null, acceptedByName: null, acceptedRole: null,
       ts: serverTimestamp(),
     });
   };
 
+  // Acceptera manuell matchning: bara premium/admin/ägare, aldrig
+  // egen. Reglerna kontrollerar rollen server-side.
   api.approve = async id => {
     const ctx = fbCtx();
     if (!ctx || !ctx.db || !ctx.user) throw new Error("inte inloggad");
+    if (!isPremiumRole(readRole()))
+      throw new Error("bara premium-medlemmar eller högre kan acceptera en manuell matchning");
     const corr = byKey[id];
     if (corr && corr.byUid === ctx.user.uid)
-      throw new Error("egen rättning kan inte godkännas av dig själv");
-    const {doc, updateDoc, arrayUnion} = ctx.fb;
-    await updateDoc(doc(ctx.db, "matchCorrections", id),
-      {approvals: arrayUnion(ctx.user.uid)});
+      throw new Error("egen rättning kan inte accepteras av dig själv");
+    const {doc, updateDoc} = ctx.fb;
+    await updateDoc(doc(ctx.db, "matchCorrections", id), {
+      acceptedByUid: ctx.user.uid,
+      acceptedByName: String(ctx.user.displayName || ctx.user.email || "Okänd").slice(0, 100),
+      acceptedRole: myRole,
+    });
   };
 
+  // Flagga matchning som felaktig (medlem+). Ändrar inget pris —
+  // admin/ägare granskar sedan (reviewFlag).
+  api.flag = async card => {
+    const ctx = fbCtx();
+    if (!ctx || !ctx.db || !ctx.user) throw new Error("inte inloggad");
+    const id = docId(card.source, card.id);
+    const existing = flagsByKey[id];
+    if (existing && existing.status !== "rejected")
+      throw new Error(existing.status === "accepted"
+        ? "matchningen är redan godkänt felaktig av admin"
+        : "matchningen är redan flaggad och väntar på admin-granskning");
+    const {doc, setDoc, serverTimestamp} = ctx.fb;
+    await setDoc(doc(ctx.db, "matchFlags", id), {
+      source: String(card.source || "tradera"),
+      itemId: String(card.id),
+      title: String(card.title || "").slice(0, 200),
+      url: /^https:\/\//i.test(card.url || "")
+        ? String(card.url).slice(0, 500) : "",
+      matchName: String(card.matchName || "").slice(0, 100),
+      matchLabel: String(card.matchLabel || "").slice(0, 30),
+      flaggedByUid: ctx.user.uid,
+      flaggedByName: String(ctx.user.displayName || ctx.user.email || "Okänd").slice(0, 100),
+      status: "pending",
+      reviewedByUid: null, reviewedByName: null,
+      ts: serverTimestamp(), reviewedTs: null,
+    });
+  };
+
+  // Admin/ägare granskar flagga: accepted = matchningen felaktig
+  // (pris/maxbud döljs), rejected = matchningen gäller som förut.
+  api.reviewFlag = async (id, status) => {
+    const ctx = fbCtx();
+    if (!ctx || !ctx.db || !ctx.user) throw new Error("inte inloggad");
+    if (!isStaffRole(readRole()))
+      throw new Error("bara admin eller ägare kan granska matchningsflaggor");
+    if (!["accepted", "rejected"].includes(status))
+      throw new Error("okänt granskningsbeslut");
+    const {doc, updateDoc, serverTimestamp} = ctx.fb;
+    await updateDoc(doc(ctx.db, "matchFlags", id), {
+      status,
+      reviewedByUid: ctx.user.uid,
+      reviewedByName: String(ctx.user.displayName || ctx.user.email || "Okänd").slice(0, 100),
+      reviewedTs: serverTimestamp(),
+    });
+  };
+
+  function emitIfChanged() {
+    const sig = Object.values(byKey).map(c =>
+        docId(c.source, c.itemId) + ":" + c.label + ":" +
+        (c.acceptedByUid || "") + ":" + approvalsOf(c).length + ":" +
+        c.trendEur + ":" + c.name).sort().join("|") + "#" +
+      Object.values(flagsByKey).map(f =>
+        docId(f.source, f.itemId) + ":" + f.status + ":" +
+        (f.reviewedByUid || "")).sort().join("|") + "#" + readRole();
+    if (sig !== lastSig) {
+      lastSig = sig;
+      document.dispatchEvent(new CustomEvent("poketradera-corrections"));
+    }
+  }
   function subscribe() {
     const ctx = fbCtx();
-    if (unsub) { try { unsub(); } catch {} unsub = null; }
+    for (const u of unsubs) { try { u(); } catch {} }
+    unsubs = [];
     if (!ctx || !ctx.db || !ctx.user) {
-      byKey = {}; points = {}; meUid = null; lastSig = "";
+      byKey = {}; flagsByKey = {}; points = {}; meUid = null; lastSig = "";
       document.dispatchEvent(new CustomEvent("poketradera-corrections"));
       return;
     }
     meUid = ctx.user.uid;
     const {collection, query, limit, onSnapshot} = ctx.fb;
-    unsub = onSnapshot(
+    unsubs.push(onSnapshot(
       query(collection(ctx.db, "matchCorrections"), limit(1000)),
       snap => {
         // Sanera vid läsning: en rättning skriven direkt mot
         // Firestore (kringgår publish) får aldrig bära payload
         // i prisfält/bild som sedan renderas hos alla.
         const num = v => (typeof v === "number" && isFinite(v)) ? v : null;
+        const str = (v, n) => typeof v === "string" ? v.slice(0, n) : null;
         const list = snap.docs.map(d => d.data()).map(c => ({
           ...c,
           idProduct: num(c.idProduct), trendEur: num(c.trendEur),
@@ -148,27 +308,54 @@
           avg30HoloEur: num(c.avg30HoloEur),
           cardImage: /^https?:\/\//i.test(c.cardImage || "") ? c.cardImage : null,
           approvals: Array.isArray(c.approvals) ? c.approvals.filter(x => typeof x === "string") : [],
+          acceptedByUid: str(c.acceptedByUid, 128),
+          acceptedByName: str(c.acceptedByName, 100),
+          acceptedRole: ROLE_LABEL[c.acceptedRole] ? c.acceptedRole : null,
         }));
         byKey = {};
         for (const c of list) byKey[docId(c.source, c.itemId)] = c;
         points = pointsByUid(list);
-        const sig = list.map(c =>
-          docId(c.source, c.itemId) + ":" + c.label + ":" +
-          approvalsOf(c).length + ":" + c.trendEur + ":" + c.name)
-          .sort().join("|");
-        if (sig !== lastSig) {
-          lastSig = sig;
-          document.dispatchEvent(new CustomEvent("poketradera-corrections"));
-        }
+        emitIfChanged();
       },
-      () => { /* regler ej publicerade än: tyst, lokalt fungerar */ });
+      () => { /* regler ej publicerade än: tyst, lokalt fungerar */ }));
+    unsubs.push(onSnapshot(
+      query(collection(ctx.db, "matchFlags"), limit(1000)),
+      snap => {
+        const str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+        flagsByKey = {};
+        for (const d of snap.docs) {
+          const f = d.data();
+          if (!["pending", "accepted", "rejected"].includes(f.status))
+            continue;
+          const flag = {
+            source: f.source === "vinted" ? "vinted" : "tradera",
+            itemId: str(f.itemId, 40), title: str(f.title, 200),
+            url: /^https:\/\//i.test(f.url || "") ? str(f.url, 500) : "",
+            matchName: str(f.matchName, 100),
+            matchLabel: str(f.matchLabel, 30),
+            flaggedByUid: str(f.flaggedByUid, 128),
+            flaggedByName: str(f.flaggedByName, 100),
+            status: f.status,
+            reviewedByUid: str(f.reviewedByUid, 128) || null,
+            reviewedByName: str(f.reviewedByName, 100) || null,
+          };
+          flagsByKey[docId(flag.source, flag.itemId)] = flag;
+        }
+        emitIfChanged();
+      },
+      () => { /* regler ej publicerade än: flaggor avstängda tyst */ }));
   }
   document.addEventListener("poketradera-auth", subscribe);
+  // Rollen kan bekräftas/ändras efter inloggning: rita om så
+  // premium-/admin-knapparna dyker upp utan omladdning.
+  document.addEventListener("poketradera-member", emitIfChanged);
   // auth-chat kan ha hunnit logga in före den här modulen laddades.
   subscribe();
 
-  // Godkänn-knappen sköts här; Ändra öppnar sidans rätta-ruta via
-  // händelse (app.js/vinted.js lyssnar med kortnyckeln).
+  // Acceptera/flagga/granska sköts här; Ändra öppnar sidans
+  // rätta-ruta via händelse (app.js/vinted.js lyssnar med nyckeln).
+  const rulesHint = ". Firestore-reglerna kan behöva publiceras om " +
+    "(se firestore.rules i repot) för premium-acceptans/flaggor.";
   document.addEventListener("click", async e => {
     const approveBtn = e.target.closest("[data-correction-approve]");
     if (approveBtn) {
@@ -176,8 +363,42 @@
       try { await api.approve(approveBtn.dataset.correctionApprove); }
       catch (err) {
         approveBtn.disabled = false;
-        alert("Kunde inte godkänna rättningen: " + (err.message || err) +
-          ". Firestore-reglerna för rättningar kan behöva publiceras (se firestore.rules i repot).");
+        alert("Kunde inte acceptera rättningen: " + (err.message || err) + rulesHint);
+      }
+      return;
+    }
+    const flagBtn = e.target.closest("[data-match-flag]");
+    if (flagBtn) {
+      if (!confirm("Flagga matchningen som felaktig? En admin granskar " +
+          "flaggan och accepterar eller avvisar den. Pris/maxbud ändras " +
+          "först om flaggan accepteras.")) return;
+      flagBtn.disabled = true;
+      try {
+        await api.flag({
+          source: flagBtn.dataset.flagSource, id: flagBtn.dataset.flagItem,
+          title: flagBtn.dataset.flagTitle, url: flagBtn.dataset.flagUrl,
+          matchName: flagBtn.dataset.flagMatchName,
+          matchLabel: flagBtn.dataset.flagMatchLabel,
+        });
+      } catch (err) {
+        flagBtn.disabled = false;
+        alert("Kunde inte flagga matchningen: " + (err.message || err) + rulesHint);
+      }
+      return;
+    }
+    const reviewBtn = e.target.closest("[data-match-flag-review]");
+    if (reviewBtn) {
+      const accept = reviewBtn.dataset.matchFlagReview === "accepted";
+      if (!confirm(accept
+          ? "Godkänn flaggan? Matchningen markeras felaktig och pris/maxbud döljs hos alla tills den rättas."
+          : "Avvisa flaggan? Matchningen gäller som förut.")) return;
+      reviewBtn.disabled = true;
+      try {
+        await api.reviewFlag(reviewBtn.dataset.flagId,
+                             reviewBtn.dataset.matchFlagReview);
+      } catch (err) {
+        reviewBtn.disabled = false;
+        alert("Kunde inte granska flaggan: " + (err.message || err) + rulesHint);
       }
       return;
     }

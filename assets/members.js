@@ -101,6 +101,7 @@
       <section id="memberAdmin" hidden>
         <div class="member-tabs" role="group" aria-label="Adminpanelens avsnitt">
           <button type="button" data-member-tab="directory">Medlemmar</button>
+          <button type="button" data-member-tab="flags">Matchningsflaggor</button>
           <button type="button" data-member-tab="notice">Systemnotis</button>
           <button type="button" data-member-tab="audit">Logg & drift</button>
         </div>
@@ -113,6 +114,10 @@
           <div id="memberList" class="member-list"></div>
           <button type="button" id="memberMore" hidden>Visa fler medlemmar</button>
           <p class="member-muted">Sökning och statistik gäller inlästa profiler. Äldre konton kan sakna registreringsdatum.</p>
+        </section>
+        <section id="memberFlags" hidden>
+          <p class="member-muted">Medlemmar flaggar felaktiga matchningar; admin/ägare granskar här. Godkänd flagga döljer pris/maxbud för matchningen hos alla tills den rättas och premium+ accepterar en ny matchning. Avvisad flagga lämnar matchningen orörd.</p>
+          <div id="memberFlagList" class="member-list"></div>
         </section>
         <section id="memberNotice" class="member-card" hidden>
           <h3>Skicka systemnotis</h3>
@@ -186,8 +191,8 @@
     const since=m.profile?.firstSeen ? fmt(m.profile.firstSeen) : (u.metadata?.creationTime ? new Date(u.metadata.creationTime).toLocaleDateString("sv-SE") : "Okänt");
     card.append(el("p","member-muted","Medlem sedan: "+since));
     if (m.verified) card.append(el("p", "member-muted", isPremium(m.profile)
-      ? "⭐ Premium: upp till 50 setbevakningar."
-      : "Medlem: upp till 3 setbevakningar. Premium ger upp till 50."));
+      ? "⭐ Premium: upp till 50 setbevakningar och kan acceptera manuella matchningar."
+      : "Medlem: upp till 3 setbevakningar, kan göra manuella matchningar och flagga felaktiga matchningar. Premium ger upp till 50 setbevakningar och kan acceptera matchningar."));
     const modBox=el("div","account-moderation");
     card.append(modBox);
     paintOwnModeration();
@@ -394,6 +399,65 @@
     finally { if(g===generation){writing=false;renderDirectory();} }
   }
 
+  // Granskningskö för matchningsflaggor (Robin 2026-12-20):
+  // väntande flaggor ur corrections.js, godkänn/avvisa direkt här.
+  function renderFlags() {
+    const list = $("memberFlagList");
+    if (!list) return;
+    const flags = window.PokeCorrections?.pendingFlags?.() || [];
+    const tab = dialog.querySelector('[data-member-tab="flags"]');
+    if (tab) tab.textContent = "Matchningsflaggor" +
+      (flags.length ? " (" + flags.length + ")" : "");
+    list.replaceChildren();
+    if (!flags.length) {
+      list.append(el("p", "member-muted",
+        "Inga väntande matchningsflaggor."));
+      return;
+    }
+    for (const f of flags) {
+      const row = el("article", "member-row");
+      const info = el("div", "member-info");
+      info.append(el("strong", "member-name", f.title || "Annons " + f.itemId));
+      const chips = el("div", "member-chips");
+      chips.append(el("span", "member-role",
+        (f.source === "vinted" ? "Vinted" : "Tradera") + " · matchad: " +
+        [f.matchName, f.matchLabel].filter(Boolean).join(" ")));
+      info.append(chips,
+        el("small", "member-muted",
+           "Flaggad av " + (f.flaggedByName || "okänd")));
+      if (/^https:\/\//i.test(f.url || "")) {
+        const a = el("a", "", "Till annonsen ↗");
+        a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        info.append(a);
+      }
+      row.append(info);
+      const controls = el("div", "member-actions");
+      const accept = el("button", "member-primary", "✅ Godkänn flagga");
+      const reject = el("button", "", "Avvisa flagga");
+      accept.type = reject.type = "button";
+      accept.disabled = reject.disabled = writing;
+      const review = async status => {
+        if (writing || !window.PokeCorrections?.reviewFlag) return;
+        if (!confirm(status === "accepted"
+            ? "Godkänn flaggan? Pris/maxbud döljs för matchningen hos alla tills den rättas."
+            : "Avvisa flaggan? Matchningen gäller som förut.")) return;
+        writing = true; renderFlags(); msg("Sparar…");
+        try {
+          await window.PokeCorrections.reviewFlag(
+            window.PokeCorrections.docId(f.source, f.itemId), status);
+          msg(status === "accepted"
+            ? "Flaggan är godkänd — matchningen är markerad felaktig."
+            : "Flaggan är avvisad — matchningen gäller som förut.");
+        } catch (e) { msg(messageFor(e), true); }
+        finally { writing = false; renderFlags(); }
+      };
+      accept.addEventListener("click", () => review("accepted"));
+      reject.addEventListener("click", () => review("rejected"));
+      controls.append(accept, reject);
+      row.append(controls);
+      list.append(row);
+    }
+  }
   async function loadAudit() {
     if (!isStaff(actor())) return;
     const g=++auditGeneration, x=ctx();
@@ -492,7 +556,8 @@
   }
   function setTab(tab) {
     activeTab=tab;
-    for(const [name,id] of [["directory","memberDirectory"],["notice","memberNotice"],["audit","memberAudit"]]) $(id).hidden=name!==tab;
+    for(const [name,id] of [["directory","memberDirectory"],["flags","memberFlags"],["notice","memberNotice"],["audit","memberAudit"]]) $(id).hidden=name!==tab;
+    if(tab==="flags")renderFlags();
     dialog.querySelectorAll("[data-member-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.memberTab===tab)));
     if(tab==="audit")loadAudit();
   }
@@ -538,6 +603,9 @@
   $("memberAuditRefresh").addEventListener("click",loadAudit);
   $("memberNoticeForm").addEventListener("submit",e=>{e.preventDefault();editNotice(false);});
   $("memberNoticeClear").addEventListener("click",()=>editNotice(true));
+  document.addEventListener("poketradera-corrections",()=>{
+    if(dialog.open&&openedAs==="admin")renderFlags();
+  });
   document.addEventListener("poketradera-auth",sync);
   document.addEventListener("poketradera-member",sync);
   // Synka knapparna varje gång menyn öppnas / appen återkommer, så en

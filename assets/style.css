@@ -35,7 +35,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:
 button.badge{cursor:pointer;background:none;font:inherit}
 button.badge.suspect:hover,button.badge.manual:hover{filter:brightness(1.4)}
 .badge.manual{color:var(--gold);border-color:var(--gold)}
-/* Rättningssystem: kortnumret gult tills fler än 5 godkänt, då grönt. */
+/* Rättningssystem: kortnumret gult tills premium+ accepterat, då grönt. */
 .badge.correction-yellow{color:var(--gold);border-color:var(--gold)}
 .badge.correction-green{color:var(--good);border-color:var(--good)}
 .correction-number{font-weight:700}
@@ -44,6 +44,15 @@ button.badge.suspect:hover,button.badge.manual:hover{filter:brightness(1.4)}
 button.badge.correction-approve{color:var(--gold);border-color:var(--gold)}
 button.badge.correction-approve:hover,button.badge.correction-change:hover{filter:brightness(1.4)}
 .badge.correction-approved{color:var(--good);border-color:var(--good)}
+/* Matchningsflaggor: medlem flaggar, admin granskar. */
+button.badge.match-flag{color:var(--dim)}
+button.badge.match-flag:hover{filter:brightness(1.4)}
+.badge.match-flag-pending{color:var(--gold);border-color:var(--gold)}
+.badge.match-flag-accepted{color:var(--bad);border-color:var(--bad)}
+.badge.match-flag-rejected{color:var(--dim)}
+button.badge.match-flag-accept{color:var(--good);border-color:var(--good)}
+button.badge.match-flag-reject{color:var(--dim)}
+button.badge.match-flag-accept:hover,button.badge.match-flag-reject:hover{filter:brightness(1.4)}
 .prices{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
 .now{font-size:22px;font-weight:700}.normal{color:var(--dim);text-align:right}
 .diff{font-weight:700}.diff.good{color:var(--good)}.diff.bad{color:var(--bad)}

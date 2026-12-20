@@ -41,6 +41,11 @@ service cloud.firestore {
       return activeMember() && exists(memberPath(request.auth.uid))
         && myRole() in ['owner', 'admin'];
     }
+    function premiumPlus() {
+      // Premium-medlem eller högre (premium/admin/ägare).
+      return activeMember() && exists(memberPath(request.auth.uid))
+        && myRole() in ['premium', 'admin', 'owner'];
+    }
     function owner() {
       return staff() && myRole() == 'owner';
     }
@@ -201,20 +206,23 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Rättningssystem för osäker matchning: en rättning per annons,
-    // kortnumret gult tills fler än 5 andra godkänt, då grönt och
-    // rättaren får 1 poäng (räknas klient-side ur gröna rättningar).
-    // Godkänna: bara lägga till sitt eget uid i approvals, aldrig
-    // egen rättning. Ändra rättning: bara egen, eller grön rättning
-    // (fler än 5 godkännanden) — då nollställs godkännandena och den
-    // som ändrar blir ny rättare.
+    // Rättningssystem för osäker matchning (Robin 2026-12-19/20):
+    // medlemmar och uppåt gör manuell matchning (kortnumret gult),
+    // PREMIUM-medlem eller högre accepterar den (grön, styr
+    // pris/maxbud, rättaren får 1 poäng räknat klient-side).
+    // Egen rättning kan aldrig accepteras av en själv. Ändra
+    // rättning: bara egen, eller accepterad/grön rättning — då
+    // nollställs acceptansen och den som ändrar blir ny rättare.
+    // Äldre approvals-fältet behålls för gamla gröna rättningar
+    // (>5 godkännanden) men nya godkännanden skrivs inte längre.
     match /matchCorrections/{id} {
       function validCorrection() {
         return request.resource.data.keys().hasOnly(
              ['source', 'itemId', 'title', 'input', 'name', 'setName',
               'setId', 'label', 'idProduct', 'trendEur', 'avg30Eur',
               'trendHoloEur', 'avg30HoloEur', 'cardImage',
-              'cardImageStandard', 'byUid', 'byName', 'approvals', 'ts'])
+              'cardImageStandard', 'byUid', 'byName', 'approvals',
+              'acceptedByUid', 'acceptedByName', 'acceptedRole', 'ts'])
           && request.resource.data.source in ['tradera', 'vinted']
           && request.resource.data.itemId is string
           && request.resource.data.itemId.size() <= 40
@@ -243,27 +251,92 @@ service cloud.firestore {
               || (request.resource.data.cardImage is string
                   && request.resource.data.cardImage.size() <= 500))
           && request.resource.data.approvals == []
+          && request.resource.data.acceptedByUid == null
+          && request.resource.data.acceptedByName == null
+          && request.resource.data.acceptedRole == null
           && request.resource.data.ts == request.time;
       }
       allow read: if activeMember();
       allow create: if activeMember() && validCorrection();
       allow update: if activeMember() && (
-        // Godkännande: bara approvals ändras, eget uid läggs till,
-        // aldrig på egen rättning, aldrig dubbelt.
-        (request.resource.data.diff(resource.data)
-           .affectedKeys().hasOnly(['approvals'])
+        // Acceptans: bara premium+, bara acceptansfälten ändras,
+        // aldrig egen rättning, aldrig redan accepterad, och
+        // rollen som skrivs måste vara den egna serverrollen.
+        (premiumPlus()
+         && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['acceptedByUid', 'acceptedByName', 'acceptedRole'])
          && resource.data.byUid != request.auth.uid
-         && !(request.auth.uid in resource.data.approvals)
-         && request.resource.data.approvals.size()
-              == resource.data.approvals.size() + 1
-         && request.auth.uid in request.resource.data.approvals
-         && request.resource.data.approvals.hasAll(resource.data.approvals))
-        // Ändrad rättning: egen, eller grön (fler än 5 godkännanden).
+         && resource.data.get('acceptedByUid', null) == null
+         && request.resource.data.acceptedByUid == request.auth.uid
+         && request.resource.data.acceptedByName is string
+         && request.resource.data.acceptedByName.size() <= 100
+         && ownName(request.resource.data.acceptedByName)
+         && request.resource.data.acceptedRole == myRole())
+        // Ändrad rättning: egen, eller accepterad/grön rättning.
         || (validCorrection()
             && (resource.data.byUid == request.auth.uid
+                || resource.data.get('acceptedByUid', null) != null
                 || resource.data.approvals.size() > 5))
       );
       allow delete: if activeMember() && resource.data.byUid == request.auth.uid;
+    }
+
+    // Flaggning av felaktig matchning (Robin 2026-12-20): medlemmar
+    // och uppåt flaggar, ADMIN eller ägare granskar och accepterar
+    // eller avvisar. Accepterad flagga döljer pris/maxbud för den
+    // matchningen hos alla (klienten); avvisad lämnar den orörd och
+    // kan flaggas på nytt. Bara staff kan ändra granskningsbeslutet.
+    match /matchFlags/{id} {
+      function validFlag() {
+        return request.resource.data.keys().hasOnly(
+             ['source', 'itemId', 'title', 'url', 'matchName',
+              'matchLabel', 'flaggedByUid', 'flaggedByName', 'status',
+              'reviewedByUid', 'reviewedByName', 'ts', 'reviewedTs'])
+          && request.resource.data.source in ['tradera', 'vinted']
+          && request.resource.data.itemId is string
+          && request.resource.data.itemId.size() > 0
+          && request.resource.data.itemId.size() <= 40
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 200
+          && request.resource.data.url is string
+          && request.resource.data.url.size() <= 500
+          && (request.resource.data.url == ''
+              || request.resource.data.url.matches('https://.*'))
+          && request.resource.data.matchName is string
+          && request.resource.data.matchName.size() <= 100
+          && request.resource.data.matchLabel is string
+          && request.resource.data.matchLabel.size() <= 30
+          && request.resource.data.flaggedByUid == request.auth.uid
+          && request.resource.data.flaggedByName is string
+          && request.resource.data.flaggedByName.size() <= 100
+          && ownName(request.resource.data.flaggedByName)
+          && request.resource.data.status == 'pending'
+          && request.resource.data.reviewedByUid == null
+          && request.resource.data.reviewedByName == null
+          && request.resource.data.ts == request.time
+          && request.resource.data.reviewedTs == null;
+      }
+      allow read: if activeMember();
+      allow create: if activeMember() && validFlag();
+      allow update: if activeMember() && (
+        // Granskning: bara admin/ägare, bara beslutsfälten.
+        (staff()
+         && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'reviewedByUid', 'reviewedByName',
+                        'reviewedTs'])
+         && request.resource.data.status in ['accepted', 'rejected']
+         && request.resource.data.status != resource.data.status
+         && request.resource.data.reviewedByUid == request.auth.uid
+         && request.resource.data.reviewedByName is string
+         && request.resource.data.reviewedByName.size() <= 100
+         && ownName(request.resource.data.reviewedByName)
+         && request.resource.data.reviewedTs == request.time)
+        // Flagga på nytt efter avvisning (ny flaggare, pending igen).
+        || (validFlag() && resource.data.status == 'rejected')
+      );
+      allow delete: if staff()
+        || (activeMember() && resource.data.flaggedByUid == request.auth.uid
+            && resource.data.status == 'pending');
     }
 
     // Privat kontodata: även admin/ägare får endast läsa sin egen data.

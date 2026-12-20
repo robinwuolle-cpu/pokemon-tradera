@@ -253,8 +253,9 @@ manualMatches = MIX
      ...prefixStore(loadStore(VINTED_MANUAL_KEY), "vinted")}
   : loadStore(MANUAL_KEY);
 function manualOf(c){
-  // Egen lokal rättning gäller direkt; andras rättning gäller för
-  // pris/maxbud först när den är grön (fler än 5 godkännanden).
+  // Egen lokal rättning gäller direkt för en själv; delad rättning
+  // gäller för pris/maxbud hos alla först när premium+ accepterat
+  // den (grön).
   return manualMatches[cardKey(c)] ||
     (window.PokeCorrections
       ? window.PokeCorrections.greenEntry(c.source || "tradera", c.id) : null);
@@ -262,6 +263,29 @@ function manualOf(c){
 function correctionBadge(c){
   return window.PokeCorrections
     ? window.PokeCorrections.badgeFor(c.source || "tradera", c.id, cardKey(c)) : "";
+}
+// Flaggning av felaktig matchning (Robin 2026-12-20): medlem+
+// flaggar exakt matchning, admin/ägare granskar. Accepterad flagga
+// spärrar pris/maxbud för just den matchningen.
+function exactMatch(c){
+  const cm = c.cardmarket;
+  return !!cm && cm.confidence === "exact" &&
+    Number.isInteger(cm.idProduct) &&
+    (cm.candidates === 1 || cm.productMatch === "verified-id" ||
+     cm.productMatch === "manual") && !isNonSingle(c);
+}
+function flagBlocked(c){
+  return !!(window.PokeCorrections &&
+    window.PokeCorrections.flagBlocksCard(c.source || "tradera", c.id,
+                                         c.cardmarket));
+}
+function flagBadge(c){
+  if (!window.PokeCorrections) return "";
+  const cm = c.cardmarket;
+  return window.PokeCorrections.flagBadgeFor(c.source || "tradera", c.id,
+    cardKey(c), exactMatch(c), {source: c.source || "tradera", id: c.id,
+      title: c.title, url: listingUrl(c),
+      matchName: cm?.name || "", matchLabel: cm?.cardNumber || ""});
 }
 function saveManual(){
   syncStoresFromStorage();
@@ -357,9 +381,11 @@ function applyAllManual(){
 // tillstånd getts. Allt sparas i localStorage per enhet.
 const FAV_KEY = "pokemon-tradera-favorites-v1";
 const SEEN_KEY = "pokemon-tradera-seen-ids-v1";
-let favorites = window.PokeAccount.read("favorites");
+let favorites = [];
+try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { favorites = []; }
 function saveFavorites(){
-  if(!window.PokeAccount.write("favorites",favorites))favorites=window.PokeAccount.read("favorites");
+  syncStoresFromStorage();
+  safeSetStore(FAV_KEY, favorites);
 }
 function favoriteKeyword(c){
   const cm = c.cardmarket;
@@ -378,7 +404,6 @@ function isFavorite(c){
   return favorites.some(f => keywordMatches(f.keyword, c));
 }
 function toggleFavorite(c){
-  favorites=window.PokeAccount.read("favorites");
   const keyword = favoriteKeyword(c);
   const i = favorites.findIndex(f =>
     normText(f.keyword) === normText(keyword));
@@ -415,7 +440,7 @@ function checkFavoriteNotifications(){
       JSON.stringify([...new Set([...(seen || []), ...ids])].slice(-5000))); }
     catch {}
     if (seen) freshGroups.push({source, fresh, total: group.length});
-    if (!seen || !favorites.length || !window.PokeAccount.pref("favoriteMatches")) continue;
+    if (!seen || !favorites.length) continue;
     const hits = fresh.filter(c => isFavorite(c) && !isEndedCard(c));
     if (!hits.length) continue;
     // Alla notiser i 🔔-dropdownen högst upp (Robin 2026-12-20),
@@ -485,7 +510,15 @@ function syncStoresFromStorage(){
     conditions, tombstones.conditions);
   manualMatches = mergeStored(load(MANUAL_KEY, VINTED_MANUAL_KEY),
     manualMatches, tombstones.manual);
-  favorites = window.PokeAccount.read("favorites");
+  let storedFav = [];
+  try { storedFav = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch {}
+  const seenKw = new Set();
+  favorites = [...storedFav, ...favorites].filter(f => {
+    if (!f || !f.keyword) return false;
+    const k = normText(f.keyword);
+    if (tombstones.favorites.has(k) || seenKw.has(k)) return false;
+    seenKw.add(k); return true;
+  });
 }
 // Skickjusterat marknadspris: trendpris x skickfaktor när betyg satt,
 // annars trendpriset som det är. Maxbud/vinst räknas på detta pris.
@@ -597,8 +630,6 @@ async function parseSyncCode(code){
 }
 async function importSyncCode(code){
   const d = await parseSyncCode(code);
-  await window.PokeAccount.whenReady();
-  favorites=window.PokeAccount.read("favorites");
   const imp = MIX
     ? {marks:prefixStore(d.marks || {}, "tradera"),
        markedCards:prefixStore(d.markedCards || {}, "tradera"),
@@ -617,7 +648,7 @@ async function importSyncCode(code){
   const seenKw = new Set(favorites.map(f => normText(f.keyword)));
   for (const f of d.favorites || [])
     if (f && f.keyword && !seenKw.has(normText(f.keyword))) favorites.push(f);
-  saveFavorites(); saveMarks(); saveConditions(); saveManual();
+  saveMarks(); saveConditions(); saveFavorites(); saveManual();
   applyAllManual(); render();
   return Object.keys(d.marks || {}).length;
 }
@@ -700,7 +731,7 @@ function showNotice(title, body, url, links){
 // Prislarm: favoritannons vars nuvarande bud ligger under maxbudet
 // för 35% profit. Kollas vid laddning och varje datauppdatering.
 function checkPriceAlarms(){
-  if (!window.PokeAccount.pref("priceAlarms") || !favorites.length) return;
+  if (!favorites.length) return;
   for (const c of cards) {
     if (isEndedCard(c) || !isFavorite(c)) continue;
     const mb = maxBidFor(c);
@@ -731,7 +762,8 @@ const NEW_DEAL_MIN_VALUE_SEK = 500;
 const NEW_DEAL_MAX_RATIO = 0.10;
 const NEW_DEAL_KEY = "pokemon-newdeal-notify-v1";
 function newDealEnabled(){
-  return window.PokeAccount.pref("newDeals");
+  try { return localStorage.getItem(NEW_DEAL_KEY) !== "0"; }
+  catch { return true; }
 }
 function isNewDeal(c){
   if (isEndedCard(c) || markOf(c) === "uninterested") return false;
@@ -774,8 +806,8 @@ function checkNewDealNotifications(freshGroups){
   if (!box) return;
   box.checked = newDealEnabled();
   box.addEventListener("change", () => {
-    const prefs=window.PokeAccount.read("preferences");
-    if(!window.PokeAccount.write("preferences",{...prefs,newDeals:box.checked}))box.checked=newDealEnabled();
+    try { localStorage.setItem(NEW_DEAL_KEY, box.checked ? "1" : "0"); }
+    catch {}
     if (box.checked && window.Notification &&
         Notification.permission === "default")
       Notification.requestPermission().catch(() => {});
@@ -783,7 +815,6 @@ function checkNewDealNotifications(freshGroups){
 })();
 // Intresserade med ≤5 min kvar: notis en gång per annons.
 function checkEndingSoonNotifications(){
-  if(!window.PokeAccount.pref("endingSoon"))return;
   const now = Date.now();
   for (const c of visibleCards()) {
     if (markOf(c) !== "interested") continue;
@@ -802,7 +833,7 @@ document.addEventListener("visibilitychange", () => {
 
 // --- Robins 10 uppdateringar: delade hjälpare -----------------------
 // 7 Samling: ägda kort per produkt (delas alla vyer via localStorage).
-function ownedList(){ return window.PokeAccount.read("owned"); }
+function ownedList(){ try{return JSON.parse(localStorage.getItem("pokemon-owned-v1"))||[];}catch{return [];} }
 function ownedKey(c){ const cm=c.cardmarket;
   return cm&&cm.idProduct?"p:"+cm.idProduct:
     [cm?.name||c.title,cm?.setName||"",cm?.cardNumber||""].join("|"); }
@@ -1119,7 +1150,7 @@ function filterSeller(key){
 function verifiedComparison(c) {
   const cm=c.cardmarket;
   return !!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
-    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !isNonSingle(c) && !c.suspect && !c.priceUncertain && !cm.priceUncertain;
+    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !isNonSingle(c) && !c.suspect && !c.priceUncertain && !cm.priceUncertain && !flagBlocked(c);
 }
 // --- Manuell ommatchning -------------------------------------------------
 // Inmatning: "4/102", "Base Set 4", "Charizard 4/102", "SVP 85",
@@ -1443,7 +1474,9 @@ function cardHtml(c, dupGroups){
     // annonspriset ensamt.
     const priceComparable = !isVinted(c) || c.buyerTotalPriceSek != null;
     const underMax = mb && priceComparable && !endedPendingFinal && nowPrice != null && nowPrice <= mb;
-    const noMaxReason = showPrice && c.shippingSek != null
+    const noMaxReason = flagBlocked(c)
+      ? "felaktig matchning godkänd av admin — tryck ⚠️ för att rätta"
+      : showPrice && c.shippingSek != null
       ? "frakten äter 35% marginal"
       : c.kind === "graded" ? "graderat — jämförs ej mot löst pris"
       : c.kind === "sealed" ? "förseglat — jämförs ej mot löst pris"
@@ -1530,6 +1563,7 @@ function cardHtml(c, dupGroups){
       ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
     const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     const corrBadge = correctionBadge(c);
+    const flgBadge = flagBadge(c);
     const soldExact = cm && cm.confidence === "exact" &&
       Number.isInteger(cm.idProduct) && cm.name &&
       (cm.candidates === 1 || cm.productMatch === "verified-id" ||
@@ -1541,7 +1575,7 @@ function cardHtml(c, dupGroups){
         <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`
           : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markStar}</div>
         ${sellerRow}
-        ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||(watch&&msLeft>0)||c.suspect||manualOf(c)||(cm&&cm.confidence==="uncertain")?`<div class="badge-row-secondary">${corrBadge}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
+        ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||flgBadge||(watch&&msLeft>0)||c.suspect||manualOf(c)||flagBlocked(c)||(cm&&cm.confidence==="uncertain")?`<div class="badge-row-secondary">${corrBadge}${flgBadge}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:flagBlocked(c)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Matchningen är godkänt felaktig av admin — tryck för att skriva in rätt kortnummer/set; premium+ accepterar den nya matchningen">⚠️ rätta matchningen</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickGrid}
         <div class="links">${mb && underMax && !isEnded
@@ -1617,7 +1651,8 @@ function render(keepKey){
     // syns bara i Avslutade-arkivet); märkta vyer visar bara sina egna.
     (view === "all" ? markOf(c) !== "uninterested" && !isEndedCard(c)
       : view === "ended" ? isEndedCard(c)
-      : view === "mismatched" ? !!(c.suspect || manualOf(c))
+      : view === "mismatched" ? !!(c.suspect || manualOf(c) ||
+          window.PokeCorrections?.flagFor(c.source || "tradera", c.id))
       : view === "favorites" ? isFavorite(c) && !isEndedCard(c)
       : markOf(c) === view && !isEndedCard(c)) &&
     (!q || c.title.toLowerCase().includes(q) ||
@@ -2125,7 +2160,8 @@ function reloadStoresFromStorage(){
   markedCards = load(MARKED_CARDS_KEY, VINTED_MARKED_KEY);
   conditions = load(CONDITIONS_KEY, VINTED_CONDITIONS_KEY);
   manualMatches = load(MANUAL_KEY, VINTED_MANUAL_KEY);
-  favorites = window.PokeAccount.read("favorites");
+  try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; }
+  catch { favorites = []; }
 }
 window.addEventListener("storage", e => {
   if (!e.key || e.key.startsWith("pokemon-")) {
@@ -2134,11 +2170,6 @@ window.addEventListener("storage", e => {
 });
 window.addEventListener("focus", () => {
   reloadStoresFromStorage(); render();
-});
-document.addEventListener("poke-account",()=>{
-  favorites=window.PokeAccount.read("favorites");
-  const box=$("newDealNotify");if(box){box.checked=newDealEnabled();box.disabled=!window.PokeAccount.status().ready;}
-  render();
 });
 // Synklänk (#sync=...): importera direkt och rensa hash så koden
 // inte ligger kvar i adressfältet/historiken.
