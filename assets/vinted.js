@@ -10,7 +10,7 @@
   const catOf=c=>window.PokeCategory?.categoryOf(c)||c.kind;
   const isNonSingle=c=>!!window.PokeCategory?.isNonSingle(c);
   const kindLabel=c=>window.PokeCategory?.label(c)||KIND[c.kind]||"Osäkert";
-  const METHOD = {"promo-code":"promo",number:"nummer/set",promo:"promo","set+number":"set+nummer","set+name":"set+namn", "name+number":"namn+nummer",name:"namn",manual:"manuellt av dig"};
+  const METHOD = {"promo-code":"promo",number:"nummer/set",promo:"promo","set+number":"set+nummer","set+name":"set+namn", "name+number":"namn+nummer","japanese-promo":"japansk promo",name:"namn",manual:"manuellt av dig"};
   const kr = n => n == null || !Number.isFinite(n) ? "–" : Math.round(n).toLocaleString("sv-SE") + " kr";
   const format = (n, currency="SEK") => typeof n === "number" && Number.isFinite(n)
     ? new Intl.NumberFormat("sv-SE",{style:"currency",currency,maximumFractionDigits:2}).format(n) : "–";
@@ -114,6 +114,14 @@
     return base==null?null:(conditionOf(c)?Math.round(base*CONDITION_FACTOR[conditionOf(c)]):base);};
   const totalSek=c=>Number.isFinite(c.buyerTotalPriceSek)&&c.buyerTotalPriceSek>=c.currentPriceSek?c.buyerTotalPriceSek:null;
   const isMatched=c=>{const cm=c.cardmarket;
+    // Japanskt: exakt identitet + japanskt värde (blendedValueSek
+    // ur japanska källor) räcker, Cardmarket-produkt kan saknas.
+    if(window.pcIsJapanese&&window.pcIsJapanese(c))
+      return c.kind==="ungraded"&&!isNonSingle(c)&&!c.suspect&&
+        !c.priceUncertain&&!(cm&&cm.priceUncertain)&&!flagBlocked(c)&&
+        ((cm&&cm.language==="ja"&&cm.confidence==="exact"&&cm.candidates===1)||
+         (window.pcJapaneseEntry&&!!window.pcJapaneseEntry(c)))&&
+        Number.isFinite(basePriceSek(c));
     return !!cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&
       (cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual")&&
       c.kind==="ungraded"&&!isNonSingle(c)&&!c.suspect&&!c.priceUncertain&&!cm.priceUncertain&&Number.isFinite(c.normalPriceSek)&&!flagBlocked(c);};
@@ -639,10 +647,12 @@
       // PriceCharting-pris utskrivet likt sökfunktionen (Robin
       // 2026-12-19), bara vid exakt matchning — graderat exakt
       // får också raden (Grade 9/PSA 10 är relevanta där).
-      const pcShow=show||(!!cm&&cm.confidence==="exact"&&
+      const pcShow=show||(c.kind==="graded"&&!isNonSingle(c)&&!c.suspect&&
+        ((!!cm&&cm.confidence==="exact"&&
         Number.isInteger(cm.idProduct)&&
         (cm.candidates===1||cm.productMatch==="verified-id"||
-         cm.productMatch==="manual")&&c.kind==="graded"&&!isNonSingle(c)&&!c.suspect);
+         cm.productMatch==="manual"))||
+         (window.pcIsJapanese&&window.pcIsJapanese(c))));
       const pcLine=window.pcPriceLine?window.pcPriceLine(c,pcShow):"";
       // Sålda-snitt (Tradera-arkivet) likt Cardmarket/PriceCharting.
       const soldLine=window.SoldArchive?.avgLine?window.SoldArchive.avgLine(c,show):"";

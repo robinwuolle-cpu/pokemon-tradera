@@ -140,6 +140,8 @@
       denom: frac ? frac[2] : null,
       promo: promo ? promo[1].toUpperCase() : null,
       japanesePromo,
+      japanese: !!japanesePromo ||
+        /\b(japanese|japansk\w*)\b/i.test(q),
       variant, variantLabel, classic, celeb30, celebrations25,
       clean, raw: q.trim()};
   }
@@ -470,6 +472,25 @@
   // PriceCharting är länken till produkten/sökningen.
   function pcLine(cand, parsed) {
     const pc = cache.pc;
+    if (parsed && parsed.japanese && !parsed.japanesePromo) {
+      const e = pc && pc.japanesePrices
+        ? pc.japanesePrices[cand.key] : null;
+      if (!e || !e.p || e.p[0] == null)
+        return "inget hämtat japanskt pris ännu för det här kortet " +
+          `<span class="poke-search-meta">(japanska konsolen ` +
+          `hämtas när japansk annons väntar)</span>`;
+      const usd = n => n == null ? null
+        : "$" + n.toLocaleString("en-US",
+            {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      const sek = pc.usdSek ? ` (≈${kr(e.p[0] * pc.usdSek)})` : "";
+      const grades = [e.p[1] != null ? `Grade 9 ${usd(e.p[1])}` : null,
+        e.p[2] != null ? `PSA 10 ${usd(e.p[2])}` : null]
+        .filter(Boolean).join(" · ");
+      return `japanskt ograderad <strong>${usd(e.p[0])}</strong>${sek}` +
+        (grades ? ` · ${grades}` : "") +
+        ` <span class="poke-search-meta">hämtat ${esc(e.d || "")}` +
+        (pc.usdSek ? ` · 1 $ = ${pc.usdSek} kr` : "") + `</span>`;
+    }
     const base = pc && pc.prices ? pc.prices[cand.key] : null;
     // Variant i sökningen (reverse holo m.fl., Robin 2026-12-20:
     // "Ditto 63/113 Reverse Holo"): variantpriset hämtas separat
@@ -656,7 +677,17 @@
           (pcSek != null ? ` · PriceCharting ${kr(pcSek)}` : "") +
           (soldSek > 0 ? ` · Sålda ${kr(soldSek)} (${soldSt.count} sålda)` : "")
         : null;
-      const valueSek = blendSek ?? cmSek;
+      let valueSek = blendSek ?? cmSek;
+      let japaneseValue = false;
+      if (parsed.japanese && !parsed.japanesePromo) {
+        // Japansk sökning: värdet är japanska PriceCharting-
+        // priset — engelska Cardmarket/PC/sålda visas aldrig.
+        const e = cache.pc && cache.pc.japanesePrices
+          ? cache.pc.japanesePrices[cand.key] : null;
+        valueSek = e && e.p && e.p[0] != null && cache.pc.usdSek
+          ? Math.round(e.p[0] * cache.pc.usdSek) : null;
+        japaneseValue = true;
+      }
       const cmCard = {title: `${cand.name} ${
           candClassic && parsed.num != null && parsed.denom != null
             ? `${parsed.num}/${parsed.denom} ${
@@ -666,8 +697,10 @@
         cardmarket: {name: cand.name, setName: cand.setName,
           setId: cand.setId, cardNumber: cand.label,
           confidence: "exact", candidates: 1,
-          idProduct: cand.idProduct, method: "manual",
-          productMatch: "manual"}};
+          idProduct: parsed.japanese ? null : cand.idProduct,
+          method: "manual",
+          productMatch: "manual",
+          ...(parsed.japanese ? {language: "ja"} : {})}};
       const pcUrl = window.priceChartingUrl ? window.priceChartingUrl(cmCard)
         : "https://www.pricecharting.com/search-products?q=" + q + "&type=prices";
       const cmUrl = window.cardmarketUrl ? window.cardmarketUrl(cmCard)
@@ -678,24 +711,55 @@
           <div class="poke-search-title">${esc(cand.name)} ${esc(cand.label)}
             <span class="poke-search-meta">${esc(cand.setName)}${
             parsed.variantLabel ? ` · ${esc(parsed.variantLabel)}` : ""}<span class="poke-search-type"></span></span></div>
-          <div><a class="poke-search-source" href="${esc(cmUrl)}">Cardmarket ↗</a>: ${basis.uncertain
+          <div><a class="poke-search-source" href="${esc(cmUrl)}">Cardmarket${japaneseValue ? " japanskt" : ""} ↗</a>: ${japaneseValue
+            ? valueSek != null
+              ? `japanskt värde <strong>${kr(valueSek)}</strong> (PriceCharting japanskt)`
+              : "inget hämtat japanskt pris ännu — engelska priset visas inte för japanskt kort"
+            : basis.uncertain
             ? "⚠️ osäkert pris (trend/30d avviker >10×)"
             : valueSek != null
               ? `värde <strong>${kr(valueSek)}</strong>${blendLabel
                   ? ` (${blendLabel})`
                   : useHolo ? " (holo-pris)" : ""}`
               : "inget pris i prisguiden"}
-            <span class="poke-search-meta">trend ${trendEur ?? "–"} € ·
-            30d ${avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span></div>
+            ${japaneseValue ? `<span class="poke-search-meta">japanska erbjudanden (language=7) via länken</span>`
+              : `<span class="poke-search-meta">trend ${trendEur ?? "–"} € ·
+            30d ${avg30Eur ?? "–"} € · 1 € = ${cache.eurSek} kr</span>`}</div>
           <div><a class="poke-search-source" href="${esc(pcUrl)}">PriceCharting ↗</a>: ${pcLine(cand, parsed)}</div>
         </div></div>`;
     } else if (parsed.japanesePromo) {
-      html += `<p class="chat-note">🇯🇵 Japansk promo <strong>${esc(parsed.japanesePromo)}</strong>${parsed.name ? ` · ${esc(parsed.name)}` : ""} —
-        japanska promos finns inte i engelska Cardmarket-indexet, så inget
-        engelskt pris visas (det vore fel kort). Annonser med promo-koden
-        nedan; värde via
-        <a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}">Cardmarket-sökning ↗</a>
-        eller <a href="https://www.pricecharting.com/search-products?q=${q}&type=prices">PriceCharting-sökning ↗</a>.</p>`;
+      // Japanskt promo-pris ur PriceChartings japanska konsol
+      // (hämtat server-side); engelska priset visas aldrig.
+      const code = parsed.japanesePromo.replace(/^0+(\d)/, "$1");
+      const promoPrices = (cache.pc && cache.pc.japanesePromoPrices) || {};
+      const nameKey = norm(parsed.name || "").replace(/[^a-z0-9]/g, "");
+      let entry = nameKey ? promoPrices[code + "|" + nameKey] : null;
+      if (!entry) {
+        const hits = Object.keys(promoPrices)
+          .filter(k => k.startsWith(code + "|"));
+        if (hits.length === 1) entry = promoPrices[hits[0]];
+      }
+      const usd = n => n == null ? null
+        : "$" + n.toLocaleString("en-US",
+            {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      const sek = entry && entry.p && entry.p[0] != null &&
+          cache.pc && cache.pc.usdSek
+        ? Math.round(entry.p[0] * cache.pc.usdSek) : null;
+      const pcPromoUrl = entry && entry.path
+        ? "https://www.pricecharting.com" + entry.path
+        : `https://www.pricecharting.com/search-products?q=${q}&type=prices`;
+      html += `<p class="chat-note">🇯🇵 Japansk promo <strong>${esc(parsed.japanesePromo)}</strong>${parsed.name ? ` · ${esc(parsed.name)}` : ""} —` +
+        (sek != null
+          ? ` japanskt värde <strong>${kr(sek)}</strong> ` +
+            `(PriceCharting japanskt ograderad ${usd(entry.p[0])}` +
+            (entry.p[1] != null ? ` · Grade 9 ${usd(entry.p[1])}` : "") +
+            (entry.p[2] != null ? ` · PSA 10 ${usd(entry.p[2])}` : "") +
+            ` · hämtat ${esc(entry.d || "")}).`
+          : ` inget hämtat japanskt pris ännu (hämtas vid nästa ` +
+            `uppdatering); engelska priset visas inte, det vore fel kort.`) +
+        ` Annonser med promo-koden nedan; ` +
+        `<a href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}&language=7">Cardmarket japanskt ↗</a>` +
+        ` eller <a href="${esc(pcPromoUrl)}">PriceCharting japanskt ↗</a>.</p>`;
     } else {
       html += `<p class="chat-note">Inget kort i Cardmarket-indexet matchade
         namn+nummer. Annonser nedan matchar rubriken; prova annars

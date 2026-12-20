@@ -82,10 +82,13 @@ pages = {
     pc.BASE + "/robots.txt": "User-agent: *\nDisallow: /buy\n",
     pc.BASE + "/console/pokemon-mcdonalds-2019": HTML,
     pc.BASE + "/console/pokemon-base-set": HTML,
+    # Japanska konsoler ingår i rotationen (Robin 2026-12-20).
+    pc.BASE + "/console/pokemon-japanese-expansion-pack": HTML,
+    pc.BASE + "/console/pokemon-japanese-promo": HTML,
 }
 stats = pc.update_pricecharting(
     index, db, delay=0, fetch_fn=lambda url: pages[url])
-check("update ok", stats["status"] == "ok" and stats["sets"] == 2)
+check("update ok", stats["status"] == "ok" and stats["sets"] == 4)
 check("pikachu price stored",
       index["pricecharting"]["prices"]["2019sm|6"][:3]
       == [16.66, 126.0, 151.0])
@@ -185,6 +188,88 @@ rev_classic = pc.parse_console("<table>" + row(
     "Lugia [Reverse Holo] #149", "$999.00", "", "") + "</table>")
 m = pc.match_rows(s30c, rev_classic, idx_cards)
 check("reverse ej classic-nytryck", not m)
+
+# Japanska priser (Robin 2026-12-20): promo-konsolen med
+# [CoroCoro]-identitet, japansk setkonsol med avvikande
+# numrering och betygstabell från produktsidan (CGC 8).
+jp_promo_html = "<table>" + "".join([
+    row("/game/pokemon-japanese-promo/rayquaza-ex-corocoro-123-xy-p",
+        "Rayquaza EX [CoroCoro] #123/XY-P",
+        "$47.81", "$237.50", "$689.99"),
+    row("/game/pokemon-japanese-promo/ashs-pikachu-76sm-p",
+        "Ash's Pikachu #76/SM-P", "$66.98", "$153.50", "$724.90"),
+]) + "</table>"
+jp_rows = pc.parse_console(jp_promo_html, keep_unknown_variants=True)
+check("japansk promo [CoroCoro] behålls i namnet",
+      any(r["name"] == "Rayquaza EX [CoroCoro]" for r in jp_rows))
+entries = pc.promo_entries(jp_rows, "2026-12-20")
+check("promo-entry kod+namn",
+      entries.get("123/XY-P|rayquazaex", {}).get("p")
+      == [47.81, 237.5, 689.99])
+check("japansk slug base1 verifierad",
+      pc.japanese_console_slug({"id": "base1", "name": "Base Set"})
+      == "japanese-expansion-pack")
+check("japansk slug 151 verifierad",
+      pc.japanese_console_slug({"id": "sv03.5", "name": "151"})
+      == "japanese-scarlet-&-violet-151")
+check("japansk slug gissas bara vid prioritet",
+      pc.japanese_console_slug({"id": "sv1", "name": "Scarlet & Violet"})
+      is None and pc.japanese_console_slug(
+          {"id": "sv1", "name": "Scarlet & Violet"}, priority=True)
+      == "japanese-scarlet-&-violet")
+jp_base_html = "<table>" + row(
+    "/game/pokemon-japanese-expansion-pack/charizard-6",
+    "Charizard #6", "$278.37", "$2,732.26", "$34,912.13") + "</table>"
+base, _v = pc.japanese_entries(
+    {"id": "base1", "name": "Base Set",
+     "cards": [["4", "Charizard"], ["2", "Blastoise"]]},
+    pc.parse_console(jp_base_html), {"base1|4": []}, "2026-12-20")
+check("japansk numrering No.006 kopplas via entydigt namn",
+      base.get("base1|4", {}).get("p") == [278.37, 2732.26, 34912.13])
+grades = pc.parse_product_grades(
+    "<table><tr><td>Ungraded</td><td>$47.81</td></tr>"
+    "<tr><td>Grade 7</td><td>$120.00</td></tr>"
+    "<tr><td>Grade 8</td><td>$194.36</td></tr>"
+    "<tr><td>Grade 9</td><td>$237.50</td></tr>"
+    "<tr><td>Grade 9.5</td><td>$300.00</td></tr>"
+    "<tr><td>PSA 10</td><td>$689.99</td></tr></table>")
+check("betygstabell Grade 8 ur produktsidan",
+      grades.get("8") == 194.36 and grades.get("9.5") == 300.0
+      and grades.get("10") == 689.99)
+# Hela flödet: promo-konsol + graderad japansk annons (CGC 8)
+# hämtar produktsidan och sparar betygstabellen.
+jp_index = {"cards": {"base1|4": ["Charizard"]},
+            "pricecharting": {"prices": {}, "sets": {}}}
+jp_db = {"sets": [{"id": "base1", "name": "Base Set",
+                   "cards": [["4", "Charizard"]]}]}
+fetched_urls = []
+def jp_fetch(url):
+    fetched_urls.append(url)
+    if url.endswith("/robots.txt"):
+        return "User-agent: *\nAllow: /"
+    if "japanese-promo" in url and "/console/" in url:
+        return jp_promo_html
+    if "rayquaza-ex-corocoro" in url:
+        return ("<td>Grade 8</td><td>$194.36</td>"
+                "<td>Grade 9</td><td>$237.50</td>")
+    if "japanese-expansion-pack" in url:
+        return jp_base_html
+    return "<table>" + row("/game/pokemon-base-set/charizard-4",
+                           "Charizard #4", "$500.00", "$900.00",
+                           "$3,000.00") + "</table>"
+stats = pc.update_pricecharting(
+    jp_index, jp_db, delay=0, fetch_fn=jp_fetch, max_sets=8,
+    japanese_promo=True,
+    japanese_graded=[{"title": "Rayquaza EX 123/XY-P japansk CGC 8",
+                      "grade": "CGC 8", "setId": "jp-promo",
+                      "cardNumber": "123/XY-P", "name": "Rayquaza EX"}])
+sec = jp_index["pricecharting"]
+check("japansk promo hämtad + Grade 8 sparad",
+      sec["japanesePromoPrices"].get(
+          "123/XY-P|rayquazaex", {}).get("g", {}).get("8") == 194.36)
+check("japanskt setpris separat från engelskt",
+      sec["japanesePrices"].get("base1|4", {}).get("p", [None])[0]
+      == 278.37 and sec["prices"].get("base1|4", [None])[0] == 500.0)
 
 print(f"\n{len(FAIL)} fel" if FAIL else "\nAlla gröna")
 sys.exit(1 if FAIL else 0)

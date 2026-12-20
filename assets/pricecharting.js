@@ -136,6 +136,93 @@ window.classicPrintedNum = (setId, lid) => {
   return hit ? hit[0] : null;
 };
 const PC_FOREIGN_RE = /\b(japanese|japansk\w*|chinese|kinesisk\w*|korean|koreansk\w*|german|tysk\w*|deutsch|french|fransk\w*|fran[cç]ais|spanish|spansk\w*|italian|italiensk\w*|portuguese|portugisisk\w*|dutch|nederl[äa]ndsk\w*)\b|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:JP|KR|KO|CN)\b|[぀-ヿ㐀-鿿가-힯]/i;
+// Japanska tryck (Robin 2026-12-20): egna priser från
+// PriceChartings japanska konsoler (japanesePrices/
+// japanesePromoPrices i manual_index, hämtade server-side) och
+// Cardmarkets japanska produkter (language=7). Engelska priset
+// används aldrig för japanskt kort.
+const PC_JAPANESE_RE = /\b(japanese|japansk\w*|japan)\b|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+JP\b|[぀-ヿ]/i;
+const PC_OTHER_FOREIGN_RE = /\b(chinese|kinesisk\w*|korean|koreansk\w*|german|tysk\w*|deutsch|french|fransk\w*|fran[cç]ais|spanish|spansk\w*|italian|italiensk\w*|portuguese|portugisisk\w*|dutch|nederl[äa]ndsk\w*)\b|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:KR|KO|CN)\b|[가-힯]/i;
+const PC_JP_PROMO_RE = /\b0*(\d{1,3})\s*\/\s*(XY-P|SM-P|BW-P|S-P|SV-P|M-P|DP-P|HGSS-P|L-P)\b|\b(XY-P|SM-P|BW-P|S-P|SV-P|M-P|DP-P|HGSS-P)\s*-?\s*0*(\d{1,3})\b/i;
+function pcJapanesePromoCode(title) {
+  const m = PC_JP_PROMO_RE.exec(title || "");
+  if (!m) return null;
+  return parseInt(m[1] || m[4], 10) + "/" +
+    (m[2] || m[3]).toUpperCase();
+}
+function pcIsJapanese(c) {
+  const cm = c && c.cardmarket;
+  if (cm && cm.language === "ja") return true;
+  const title = (c && c.title) || "";
+  return (PC_JAPANESE_RE.test(title) ||
+    !!pcJapanesePromoCode(title)) &&
+    !PC_OTHER_FOREIGN_RE.test(title);
+}
+window.pcIsJapanese = pcIsJapanese;
+function pcCompact(s) {
+  return pcName(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+// Japanskt PriceCharting-entry för annonsen, eller null.
+// Promo: kod + namn (123/XY-P Rayquaza EX), entydig kod, eller
+// namn+nummer ur rubriken när koden saknas (Robins "Rayquaza EX
+// 123, 2015, japanskt"). Set: setId|nummer med namndubbelkoll.
+function pcJapaneseEntry(c) {
+  if (!pcSection || !pcIsJapanese(c)) return null;
+  const cm = c.cardmarket || {};
+  const title = c.title || "";
+  const variant = pcVariantLabel(c);
+  const slug = variant && PC_VARIANT_SLUGS[variant];
+  const code = pcJapanesePromoCode(title) ||
+    (cm.setId === "jp-promo" ? cm.cardNumber : null);
+  const promo = pcSection.japanesePromoPrices || {};
+  if (code) {
+    const name = pcCompact(cm.name || "");
+    let entry = name ? promo[code + "|" + name] : null;
+    if (!entry) {
+      const hits = Object.keys(promo)
+        .filter(k => k.startsWith(code + "|"));
+      if (hits.length === 1) entry = promo[hits[0]];
+      else if (name) {
+        const named = hits.filter(k =>
+          k.split("|")[1] === name ||
+          name.startsWith(k.split("|")[1]));
+        if (named.length === 1) entry = promo[named[0]];
+      }
+    }
+    return entry ? {entry, promo: true, code} : null;
+  }
+  if (cm.setId && cm.cardNumber && cm.setId !== "jp-promo") {
+    const key = pcCardKey(c);
+    let entry = null;
+    if (variant && slug && pcSection.japaneseVariantPrices)
+      entry = pcSection.japaneseVariantPrices[key + "|" + slug];
+    if (!entry && !variant && pcSection.japanesePrices)
+      entry = pcSection.japanesePrices[key];
+    if (entry && cm.name && entry.name &&
+        pcCompact(entry.name) !== pcCompact(cm.name))
+      return null; // namnet stämmer inte — fel kort, inget pris
+    if (entry) return {entry, promo: false, code: null};
+  }
+  // Rubrik utan kod/set: namn + nummer mot promo-indexet,
+  // bara när träffen är entydig.
+  const nm = /\b0*(\d{1,3})\b/.exec(
+    title.replace(/\b(19|20)\d{2}\b/g, " "));
+  if (nm) {
+    const tcompact = pcCompact(title);
+    const hits = Object.entries(promo).filter(([k, v]) => {
+      const num = parseInt(k.split("/")[0], 10);
+      const base = pcCompact(String(v.name || "")
+        .replace(/\s*\[[^\]]+\]\s*$/, ""));
+      return num === parseInt(nm[1], 10) && base &&
+        tcompact.includes(base);
+    });
+    if (hits.length === 1)
+      return {entry: hits[0][1], promo: true,
+              code: hits[0][0].split("|")[0]};
+  }
+  return null;
+}
+window.pcJapaneseEntry = pcJapaneseEntry;
 // Variantord utan verifierad slugform -> sökning i stället.
 const PC_UNMAPPED_VARIANT_RE = /\b(stamped|staff|prerelease|pre-release|poke\s*ball|pokeball|master\s*ball|masterball|cosmos|galaxy|cracked\s*ice|confetti|crosshatch|mirror\s*holo|winner|championship|prize\s*pack|jumbo)\b/i;
 function pcSlug(s) {
@@ -220,6 +307,18 @@ function pcDirectUrl(c, title, manual) {
 }
 window.priceChartingUrl = function (c) {
   const cm0 = c && c.cardmarket;
+  if (pcIsJapanese(c)) {
+    const hit = pcJapaneseEntry(c);
+    if (hit && hit.entry.path)
+      return "https://www.pricecharting.com" + hit.entry.path;
+    const code = pcJapanesePromoCode((c && c.title) || "") ||
+      (cm0 && cm0.setId === "jp-promo" ? cm0.cardNumber : null);
+    const name = pcName((cm0 && cm0.name) || "");
+    const q = [name, code || (cm0 && cm0.cardNumber) || "",
+      "Japanese"].filter(Boolean).join(" ") || "Japanese Pokemon";
+    return "https://www.pricecharting.com/search-products?q=" +
+      encodeURIComponent(q).replace(/%20/g, "+") + "&type=prices";
+  }
   // Manuellt matchat kort: länken följer den manuella matchningen
   // (namn + manuellt kortnummer), inte rubrikens nummer eller en
   // lagrad direktlänk till det felmatchade kortet. Lagrad länk
@@ -313,8 +412,32 @@ function cmEnglish(url) {
   return url + (url.includes("?") ? "&" : "?") + "language=1";
 }
 window.cardmarketEnglishUrl = cmEnglish;
+function cmJapanese(url) {
+  if (!url) return url;
+  if (/language=\d+/.test(url))
+    return url.replace(/language=\d+/, "language=7");
+  return url + (url.includes("?") ? "&" : "?") + "language=7";
+}
+window.cardmarketJapaneseUrl = cmJapanese;
 window.cardmarketUrl = function (c) {
   const cm = c && c.cardmarket;
+  if (pcIsJapanese(c)) {
+    // Japanskt kort: japansk produkt med language=7 när den är
+    // verifierad, annars sökning på namn+kod/nummer med
+    // language=7 — aldrig engelska produkten/erbjudandena.
+    if (cm && cm.language === "ja" &&
+        Number.isInteger(cm.idProduct) && cm.idProduct > 0)
+      return cmJapanese(
+        "https://www.cardmarket.com/en/Pokemon/Products?idProduct=" +
+        cm.idProduct);
+    const code = pcJapanesePromoCode((c && c.title) || "") ||
+      (cm && cm.cardNumber) || "";
+    const q = [cm && cm.name, code].filter(Boolean).join(" ") ||
+      ((c && c.title) || "Pokemon").slice(0, 80);
+    return cmJapanese(
+      "https://www.cardmarket.com/en/Pokemon/Products/Search" +
+      "?searchString=" + encodeURIComponent(q));
+  }
   if (cm && typeof cm.cardmarketUrl === "string" &&
       cm.cardmarketUrl.startsWith("https://www.cardmarket.com/"))
     return cmEnglish(cm.cardmarketUrl);
@@ -421,17 +544,49 @@ function pcLineHtml(key, url, variant) {
     ` · hämtat ${pcEsc(p[3] || "")}` +
     (pc.usdSek ? ` · 1 $ = ${pc.usdSek} kr` : "");
 }
+function pcJapaneseLineHtml(c) {
+  const hit = pcJapaneseEntry(c);
+  if (!hit || !hit.entry.p || hit.entry.p[0] == null) return "";
+  const e = hit.entry;
+  const usd = n => n == null ? null
+    : "$" + n.toLocaleString("en-US",
+        {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const url = e.path ? "https://www.pricecharting.com" + e.path
+    : window.priceChartingUrl(c);
+  const sek = pcSection.usdSek
+    ? ` (≈${Math.round(e.p[0] * pcSection.usdSek)
+        .toLocaleString("sv-SE")} kr)` : "";
+  const grades = [e.g && e.g["8"] != null
+      ? `Grade 8 ${usd(e.g["8"])}` : null,
+    e.p[1] != null ? `Grade 9 ${usd(e.p[1])}` : null,
+    e.p[2] != null ? `PSA 10 ${usd(e.p[2])}` : null]
+    .filter(Boolean).join(" · ");
+  return `<a href="${pcEsc(url)}" target="_blank" ` +
+    `rel="noopener">PriceCharting japanskt ↗</a>: ` +
+    `ograderad <strong>${usd(e.p[0])}</strong>${sek}` +
+    (grades ? ` · ${grades}` : "") +
+    ` · hämtat ${pcEsc(e.d || "")}` +
+    (pcSection.usdSek ? ` · 1 $ = ${pcSection.usdSek} kr` : "");
+}
 function pcFillPlaceholders() {
   document.querySelectorAll("[data-pc-key]").forEach(el => {
     const html = pcLineHtml(el.dataset.pcKey, el.dataset.pcUrl || "",
       el.dataset.pcVariant || null);
     if (html) el.innerHTML = html; else el.remove();
   });
+  document.querySelectorAll("[data-pc-ja]").forEach(el => {
+    let html = "";
+    try {
+      html = pcJapaneseLineHtml(
+        JSON.parse(decodeURIComponent(el.dataset.pcJa)));
+    } catch {}
+    if (html) el.innerHTML = html; else el.remove();
+  });
 }
 function pcLoadSection() {
   if (pcSection || pcLoading) return;
   try {
-    const cached = sessionStorage.getItem("poketradera-pc-section-v2");
+    const cached = sessionStorage.getItem("poketradera-pc-section-v3");
     if (cached) { pcSection = JSON.parse(cached); pcFillPlaceholders(); return; }
   } catch {}
   pcLoading = fetch("data/manual_index.json", {cache: "no-store"})
@@ -439,7 +594,7 @@ function pcLoadSection() {
     .then(idx => {
       pcSection = (idx && idx.pricecharting) || {prices: {}};
       try {
-        sessionStorage.setItem("poketradera-pc-section-v2",
+        sessionStorage.setItem("poketradera-pc-section-v3",
           JSON.stringify(pcSection));
       } catch {}
       pcFillPlaceholders();
@@ -459,12 +614,30 @@ window.pcSetSection = function (sec) {
   if (!sec || !sec.prices) return;
   pcSection = sec;
   try {
-    sessionStorage.setItem("poketradera-pc-section-v2", JSON.stringify(sec));
+    sessionStorage.setItem("poketradera-pc-section-v3", JSON.stringify(sec));
   } catch {}
   pcFillPlaceholders();
 };
 window.pcBlendedSek = function (c) {
   const cm = c && c.cardmarket;
+  if (pcIsJapanese(c)) {
+    // Japanskt ograderat: japanskt PriceCharting-pris, snittat
+    // med japanskt Cardmarket-pris när produkten är verifierad
+    // (language=ja + normalPriceSek ur japanska produkten).
+    // Engelska priset i äldre data ignoreras alltid.
+    if (!pcSection || c.kind !== "ungraded" || c.suspect ||
+        c.priceUncertain || (cm && cm.priceUncertain) ||
+        !pcSection.usdSek) return null;
+    const hit = pcJapaneseEntry(c);
+    if (!hit || !hit.entry.p || hit.entry.p[0] == null) return null;
+    const pcSek = Math.round(hit.entry.p[0] * pcSection.usdSek);
+    if (!(pcSek > 0)) return null;
+    const cmSek = cm && cm.language === "ja" &&
+      Number.isFinite(c.normalPriceSek) && c.normalPriceSek > 0
+      ? c.normalPriceSek : null;
+    return {value: cmSek ? Math.round((cmSek + pcSek) / 2) : pcSek,
+            cmSek, pcSek, japanese: true};
+  }
   if (!pcSection || !cm || c.kind !== "ungraded" || c.suspect ||
       c.priceUncertain || cm.priceUncertain ||
       cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
@@ -493,6 +666,37 @@ window.pcBlendedSek = function (c) {
 // graderade pris visas aldrig som variantens.
 window.pcGradedSek = function (c) {
   const cm = c && c.cardmarket;
+  if (pcIsJapanese(c)) {
+    // Graderat japanskt: betygstabellen från japanska produkten
+    // (Grade 7/8/9/9.5/PSA 10) — Robins CGC 8 Rayquaza EX
+    // 123/XY-P får Grade 8-priset, aldrig gissat ur Grade 9.
+    if (!pcSection || c.kind !== "graded" || c.suspect ||
+        !pcSection.usdSek) return null;
+    const gradeText = String(c.grade || "") + " " + (c.title || "");
+    const gm = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
+      .exec(gradeText) ||
+      /\bgrade\s*(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
+        .exec(gradeText);
+    if (!gm) return null;
+    const company = gm.length > 2 ? gm[1].toUpperCase() : null;
+    const grade = gm.length > 2 ? gm[2] : gm[1];
+    const hit = pcJapaneseEntry(c);
+    if (!hit) return null;
+    const e = hit.entry;
+    const usd = grade === "10" ? (e.p && e.p[2])
+      : grade === "9" ? (e.p && e.p[1])
+      : e.g ? e.g[grade] : null;
+    if (usd == null) return null;
+    const value = Math.round(usd * pcSection.usdSek);
+    if (!(value > 0)) return null;
+    const pcLabel = grade === "10" ? "PSA 10" : "Grade " + grade;
+    return {value, usd, date: e.d || "",
+      gradeLabel: company ? `${company} ${grade}` : `Grade ${grade}`,
+      pcLabel, japanese: true,
+      detail: `PriceCharting japanskt ${pcLabel} $${usd.toLocaleString(
+        "en-US", {minimumFractionDigits: 2,
+                  maximumFractionDigits: 2})}`};
+  }
   if (!pcSection || !cm || c.kind !== "graded" || c.suspect ||
       cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
       !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
@@ -531,6 +735,17 @@ window.pcGradedSek = function (c) {
 // laddas, eller "" när inget hämtat pris finns.
 window.pcPriceLine = function (c, show) {
   if (!show) return "";
+  if (pcIsJapanese(c)) {
+    if (pcSection) {
+      const html = pcJapaneseLineHtml(c);
+      return html ? `<div class="small">${html}</div>` : "";
+    }
+    pcLoadSection();
+    const slim = {title: c.title, kind: c.kind, grade: c.grade,
+      cardmarket: c.cardmarket};
+    return `<div class="small" data-pc-ja="${pcEsc(
+      encodeURIComponent(JSON.stringify(slim)))}"></div>`;
+  }
   const key = pcCardKey(c);
   if (!key) return "";
   const url = window.priceChartingUrl ? window.priceChartingUrl(c) : "";

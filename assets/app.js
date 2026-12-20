@@ -6,7 +6,7 @@ const KIND = {graded:"Graderat", ungraded:"Ograderat", sealed:"Förseglat", lot:
 const catOf = c => window.PokeCategory?.categoryOf(c) || c.kind;
 const isNonSingle = c => !!window.PokeCategory?.isNonSingle(c);
 const kindLabel = c => window.PokeCategory?.label(c) || KIND[c.kind] || "Ograderat";
-const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", "name+number":"namn+nummer", name:"namn", manual:"manuellt av dig"};
+const METHOD = {"promo-code":"promo", number:"nummer/set", promo:"promo", "set+number":"set+nummer", "set+name":"set+namn", "name+number":"namn+nummer","japanese-promo":"japansk promo", name:"namn", manual:"manuellt av dig"};
 let cards = [];
 const expandedCards = new Set(); // Visa mer per kort, behålls vid omritning
 // Mix-vyn (mix.html): Tradera + Vinted blandade i samma lista.
@@ -592,12 +592,15 @@ function potentialProfitSek(c){
 function displayNumbers(c){
   const showPrice = verifiedComparison(c);
   const cm = c.cardmarket;
-  const gradedExact = !showPrice && !!cm && cm.confidence === "exact" &&
-    Number.isInteger(cm.idProduct) &&
-    (cm.candidates === 1 || cm.productMatch === "verified-id" ||
-     cm.productMatch === "manual") &&
-    c.kind === "graded" && !isNonSingle(c) && !c.suspect &&
-    !flagBlocked(c);
+  const gradedExact = !showPrice && c.kind === "graded" &&
+    !isNonSingle(c) && !c.suspect && !flagBlocked(c) &&
+    ((!!cm && cm.confidence === "exact" &&
+      Number.isInteger(cm.idProduct) &&
+      (cm.candidates === 1 || cm.productMatch === "verified-id" ||
+       cm.productMatch === "manual")) ||
+     (window.pcIsJapanese && window.pcIsJapanese(c) &&
+      ((cm && cm.language === "ja" && cm.confidence === "exact") ||
+       (window.pcJapaneseEntry && !!window.pcJapaneseEntry(c)))));
   const graded = gradedExact && window.pcGradedSek
     ? window.pcGradedSek(c) : null;
   const value = showPrice ? effectivePriceSek(c)
@@ -1261,8 +1264,18 @@ function filterSeller(key){
 window.PokeFilterSeller = filterSeller;
 function verifiedComparison(c) {
   const cm=c.cardmarket;
-  return !!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
-    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !isNonSingle(c) && !c.suspect && !c.priceUncertain && !cm.priceUncertain && !flagBlocked(c);
+  // Japanskt kort: exakt identitet (promokod/namn+nummer) räcker
+  // — värdet kommer från japanska priser, Cardmarket-produkten
+  // kan saknas när den inte är entydig (Robin 2026-12-20).
+  const japaneseExact = window.pcIsJapanese && window.pcIsJapanese(c) &&
+    c.kind==="ungraded" && !isNonSingle(c) && !c.suspect &&
+    !c.priceUncertain && !(cm && cm.priceUncertain) &&
+    !flagBlocked(c) &&
+    ((cm && cm.language==="ja" && cm.confidence==="exact" &&
+      cm.candidates===1) ||
+     (window.pcJapaneseEntry && !!window.pcJapaneseEntry(c)));
+  return japaneseExact || (!!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
+    (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !isNonSingle(c) && !c.suspect && !c.priceUncertain && !cm.priceUncertain && !flagBlocked(c));
 }
 // --- Manuell ommatchning -------------------------------------------------
 // Inmatning: "4/102", "Base Set 4", "Charizard 4/102", "SVP 85",
@@ -1557,11 +1570,13 @@ function cardHtml(c, dupGroups){
     // PriceCharting-pris utskrivet likt sökfunktionen (Robin
     // 2026-12-19), bara vid exakt matchning — graderat exakt får
     // också raden (Grade 9/PSA 10 är relevanta där).
-    const pcShow = showPrice || (!!cm && cm.confidence === "exact" &&
-      Number.isInteger(cm.idProduct) &&
-      (cm.candidates === 1 || cm.productMatch === "verified-id" ||
-       cm.productMatch === "manual") &&
-      c.kind === "graded" && !isNonSingle(c) && !c.suspect);
+    const pcShow = showPrice || (c.kind === "graded" &&
+      !isNonSingle(c) && !c.suspect &&
+      ((!!cm && cm.confidence === "exact" &&
+        Number.isInteger(cm.idProduct) &&
+        (cm.candidates === 1 || cm.productMatch === "verified-id" ||
+         cm.productMatch === "manual")) ||
+       (window.pcIsJapanese && window.pcIsJapanese(c))));
     const pcLine = window.pcPriceLine ? window.pcPriceLine(c, pcShow) : "";
     // Sålda-snitt likt Cardmarket/PriceCharting-raderna (Robin
     // 2026-12-19), bara verifierade slutpriser ur sålda-arkivet.
@@ -1620,7 +1635,11 @@ function cardHtml(c, dupGroups){
     const noMaxReason = flagBlocked(c)
       ? "felaktig matchning godkänd av admin — tryck ⚠️ för att rätta"
       : c.kind === "graded"
-        ? "graderat — inget hämtat PriceCharting-pris för betyget ännu (Grade 9/PSA 10 finns under Visa mer när pris hämtats)"
+        ? (window.pcIsJapanese && window.pcIsJapanese(c)
+          ? "graderat japanskt — japanskt PriceCharting-pris för betyget hämtas vid nästa uppdatering"
+          : "graderat — inget hämtat PriceCharting-pris för betyget ännu (Grade 9/PSA 10 finns under Visa mer när pris hämtats)")
+      : window.pcIsJapanese && window.pcIsJapanese(c)
+        ? "japanskt kort — japanskt pris hämtas vid nästa uppdatering (aldrig engelska priset)"
       : c.kind === "sealed" ? "förseglat — jämförs ej mot löst pris"
       : isNonSingle(c) ? `${kindLabel(c).replace(/^\S+\s/, "")} — inget uppskattat värde för icke-singel`
       : c.kind === "lot" ? "lot — inget exakt jämförelsepris"

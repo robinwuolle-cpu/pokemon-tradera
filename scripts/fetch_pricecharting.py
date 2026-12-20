@@ -107,7 +107,31 @@ ROW_RE = re.compile(
     re.S)
 
 
-def parse_console(page_html):
+# Japanska konsoler (Robin 2026-12-20): japanska tryck har egna
+# PriceCharting-konsoler och ofta egen numrering (japanska Base
+# Set = Expansion Pack, Charizard No.006). Verifierade sluggs
+# nedan; övriga set gissas bara som japanese-<engelsk slug> när
+# en japansk annons i setet faktiskt väntar pris (prioritet) —
+# 404 = konsolen finns inte, gamla priser behålls och setet
+# stämplas så det inte provas varje körning. Rader kopplas bara
+# vid entydig namn+nummer eller entydigt namn i setet, och
+# klienten dubbelkollar namnet innan priset används.
+JAPANESE_CONSOLE_SLUG = {
+    "base1": "japanese-expansion-pack",
+    "sv03.5": "japanese-scarlet-&-violet-151",
+}
+
+
+def japanese_console_slug(s, priority=False):
+    if s["id"] in JAPANESE_CONSOLE_SLUG:
+        return JAPANESE_CONSOLE_SLUG[s["id"]]
+    if not priority:
+        return None
+    slug = console_slug(s)
+    return f"japanese-{slug}" if slug else None
+
+
+def parse_console(page_html, keep_unknown_variants=False):
     """Rader ur en konsolsida: bas- och variantprodukter.
 
     Returnerar [{name, num, variant, ungraded, grade9, psa10,
@@ -137,6 +161,13 @@ def parse_console(page_html):
             elif variant in VARIANT_KEYS:
                 name = vm.group(1).strip()
                 variant = VARIANT_KEYS[variant]
+            elif keep_unknown_variants and variant not in SKIP_VARIANTS:
+                # Japanska promos: [CoroCoro], [Nagaba] m.fl. är
+                # en del av produktidentiteten, inte en finish —
+                # behåll i namnet så 123/XY-P inte blandas ihop
+                # med annan Rayquaza EX-promo.
+                name = f"{vm.group(1).strip()} [{vm.group(2).strip()}]"
+                variant = None
             elif variant in SKIP_VARIANTS or variant:
                 continue
         ungraded = _usd(m.group("used"))
@@ -210,6 +241,113 @@ def match_rows(s, rows, index_cards):
     return out
 
 
+def promo_entries(rows, stamp):
+    """Japanska promo-rader -> {kod|namn: entry}.
+
+    Nyckeln är promokoden + basnamnet (123/XY-P|rayquazaex);
+    samma kod med olika namn är olika kort. Konflikt (samma
+    nyckel, olika pris) utelämnas hellre än att gissa."""
+    out, conflict = {}, set()
+    for row in rows:
+        num = str(row["num"]).upper()
+        if "/" not in num:
+            continue
+        base = re.sub(r"\s*\[[^\]]+\]\s*$", "", row["name"]).strip()
+        key = f"{num}|{fetch.compact(fetch.pc_name(base))}"
+        entry = {"p": [row["ungraded"], row["grade9"], row["psa10"]],
+                 "d": stamp, "name": row["name"], "num": num,
+                 "path": row["path"]}
+        if key in out and out[key]["p"] != entry["p"]:
+            conflict.add(key)
+        elif key not in out:
+            out[key] = entry
+    for key in conflict:
+        out.pop(key, None)
+    return out
+
+
+def japanese_entries(s, rows, index_cards, stamp):
+    """Japanska setrader -> (bas, varianter) med entry-objekt.
+
+    match_rows kopplar entydigt namn+nummer; japansk numrering
+    skiljer sig ibland (Expansion Pack No.006 mot engelska 4/102),
+    så entydigt namn i både konsolen och setet kopplas också.
+    Entry bär namn+path så klienten kan dubbelkolla och länka
+    direkt till den japanska produkten."""
+    matched = match_rows(s, rows, index_cards)
+    row_by = {}
+    for row in rows:
+        row_by.setdefault(
+            (fetch.lid_key(row["num"]),
+             fetch.compact(fetch.pc_name(row["name"])),
+             row.get("variant")), []).append(row)
+    base, variants = {}, {}
+    for key, price in matched.items():
+        parts = key.split("|")
+        lid = parts[1]
+        card_name = next((n for l, n in s["cards"]
+                          if fetch.lid_key(l) == lid), "")
+        variant = parts[2] if len(parts) == 3 else None
+        # Hitta raden för path/namn (nummer kan vara tryckt
+        # classic-nummer; prova kortets nummer först).
+        cands = []
+        for num in (lid,):
+            cands += row_by.get(
+                (fetch.lid_key(num),
+                 fetch.compact(fetch.pc_name(card_name)), variant), [])
+        row = cands[0] if len(cands) == 1 else None
+        entry = {"p": price, "d": stamp, "name": card_name,
+                 "path": row["path"] if row else None}
+        (variants if variant else base)[key] = entry
+    # Entydigt namn-fallback för avvikande japansk numrering.
+    name_rows = {}
+    for row in rows:
+        if not row.get("variant"):
+            name_rows.setdefault(
+                fetch.compact(fetch.pc_name(row["name"])), []).append(row)
+    name_cards = {}
+    for lid, name in s["cards"]:
+        name_cards.setdefault(
+            fetch.compact(fetch.pc_name(name)), []).append((lid, name))
+    for cname, rws in name_rows.items():
+        cards = name_cards.get(cname) or []
+        if len(rws) != 1 or len(cards) != 1:
+            continue
+        lid, name = cards[0]
+        key = f"{s['id']}|{fetch.lid_key(lid)}"
+        if key in base or key not in index_cards:
+            continue
+        row = rws[0]
+        base[key] = {"p": [row["ungraded"], row["grade9"],
+                           row["psa10"]],
+                     "d": stamp, "name": name, "path": row["path"]}
+    return base, variants
+
+
+def parse_product_grades(page_html):
+    """Betygstabell ur produktsidan: {7, 8, 9, 9.5, 10: USD}.
+
+    Konsolsidan ger bara ograderad/Grade 9/PSA 10; graderade
+    japanska kort med t.ex. CGC 8 (Robins Rayquaza EX 123/XY-P)
+    behöver Grade 8-priset från produktsidan — aldrig gissat
+    fram ur Grade 9/PSA 10."""
+    text = re.sub(r"<[^>]+>", " ", page_html or "")
+    text = html_lib.unescape(re.sub(r"\s+", " ", text))
+    out = {}
+    for grade in ("7", "8", "9", "9.5"):
+        m = re.search(rf"\bGrade {re.escape(grade)}\b[^$]{{0,40}}"
+                      rf"\$([\d,]+\.\d{{2}})", text)
+        if m:
+            out[grade] = float(m.group(1).replace(",", ""))
+    m = re.search(r"\bPSA 10\b[^$]{0,40}\$([\d,]+\.\d{2})", text)
+    if m:
+        out["10"] = float(m.group(1).replace(",", ""))
+    m = re.search(r"\bUngraded\b[^$]{0,40}\$([\d,]+\.\d{2})", text)
+    if m:
+        out["ungraded"] = float(m.group(1).replace(",", ""))
+    return out
+
+
 class StopScrape(RuntimeError):
     pass
 
@@ -264,9 +402,15 @@ def previous_section(index):
 
 def update_pricecharting(index, db, priority_set_ids=(),
                          only_set_ids=None, max_sets=None,
-                         delay=None, fetch_fn=None, now=None):
+                         delay=None, fetch_fn=None, now=None,
+                         japanese_priority_set_ids=(),
+                         japanese_promo=False, japanese_graded=()):
     """Hämta ett roterande urval set och uppdatera indexet.
 
+    Japanska konsoler (promo + set med japanska annonser) hämtas
+    först inom samma tak; graderade japanska kort med betyg som
+    konsolen saknar (7/8/9.5) får produktsidans betygstabell
+    hämtad (tak 6/körning, samma paus/robots/stopp-regler).
     Returnerar statistik {sets, prices, status}. Gamla priser
     behålls alltid vid fel/stopp; sektionen skrivs in i index
     även om hämtningen stoppas, så inget går förlorat."""
@@ -281,6 +425,14 @@ def update_pricecharting(index, db, priority_set_ids=(),
         "sets": dict(prev.get("sets") or {}),
         "prices": dict(prev.get("prices") or {}),
         "variantPrices": dict(prev.get("variantPrices") or {}),
+        # Japanska priser separat — engelska priset används
+        # aldrig för japanskt kort (Robin 2026-12-20).
+        "japaneseSets": dict(prev.get("japaneseSets") or {}),
+        "japanesePrices": dict(prev.get("japanesePrices") or {}),
+        "japaneseVariantPrices": dict(
+            prev.get("japaneseVariantPrices") or {}),
+        "japanesePromoPrices": dict(
+            prev.get("japanesePromoPrices") or {}),
         "status": prev.get("status") or "ok",
     }
     index["pricecharting"] = section
@@ -289,6 +441,12 @@ def update_pricecharting(index, db, priority_set_ids=(),
                          if k in index.get("cards", {})}
     section["variantPrices"] = {
         k: v for k, v in section["variantPrices"].items()
+        if "|".join(k.split("|")[:2]) in index.get("cards", {})}
+    section["japanesePrices"] = {
+        k: v for k, v in section["japanesePrices"].items()
+        if k in index.get("cards", {})}
+    section["japaneseVariantPrices"] = {
+        k: v for k, v in section["japaneseVariantPrices"].items()
         if "|".join(k.split("|")[:2]) in index.get("cards", {})}
     if cfg.get("authorized") is not True:
         section["status"] = "avstängd i config"
@@ -299,29 +457,59 @@ def update_pricecharting(index, db, priority_set_ids=(),
     stamp = now.isoformat(timespec="seconds")
     max_sets = max_sets or int(cfg.get("maxSetsPerRun") or 8)
     delay = cfg.get("delaySeconds", 3) if delay is None else delay
+    jp_priority = set(japanese_priority_set_ids or ())
 
-    # Gruppera set per konsolslug (delset delar huvudsetets sida).
-    groups = {}
-    for s in db["sets"]:
-        slug = console_slug(s)
+    # Grupper: (slag, slug, set) — engelska, japanska set och
+    # japanska promo-konsolen. Japanska gissade sluggs bara vid
+    # prioritet (japansk annons väntar), verifierade i rotation.
+    groups = []
+    en_groups = {}
+    for st in db["sets"]:
+        slug = console_slug(st)
         if slug:
-            groups.setdefault(slug, []).append(s)
+            en_groups.setdefault(slug, []).append(st)
     if only_set_ids:
         wanted = set(only_set_ids)
-        groups = {slug: [s for s in ss if s["id"] in wanted]
-                  for slug, ss in groups.items()}
-        groups = {slug: ss for slug, ss in groups.items() if ss}
+        en_groups = {slug: [x for x in ss if x["id"] in wanted]
+                     for slug, ss in en_groups.items()}
+        en_groups = {slug: ss for slug, ss in en_groups.items() if ss}
+    for slug, ss in en_groups.items():
+        groups.append(("en", slug, ss))
+    if not only_set_ids:
+        ja_groups = {}
+        for st in db["sets"]:
+            slug = japanese_console_slug(
+                st, priority=st["id"] in jp_priority)
+            if slug:
+                ja_groups.setdefault(slug, []).append(st)
+        for slug, ss in ja_groups.items():
+            groups.append(("ja", slug, ss))
+        groups.append(("jp-promo", "japanese-promo", []))
     priority = set(priority_set_ids or ())
 
-    def group_age(ss):
-        fetched = [section["sets"].get(s["id"]) for s in ss]
-        return min(fetched) if all(fetched) else ""
+    def group_age(kind, ss):
+        stamps = section["japaneseSets"] if kind != "en" \
+            else section["sets"]
+        if kind == "jp-promo":
+            return stamps.get("jp-promo") or ""
+        fetched = [stamps.get(x["id"]) for x in ss]
+        return min(fetched) if fetched and all(fetched) else ""
 
+    def is_priority(kind, ss):
+        if kind == "jp-promo":
+            return bool(japanese_promo or japanese_graded)
+        if kind == "ja":
+            return any(x["id"] in jp_priority for x in ss)
+        return False
+
+    # Japansk prioritet först (annonsen väntar på priset), sedan
+    # rotation äldst först som förut — taket gäller totalt.
     ordered = sorted(
-        groups.items(),
-        key=lambda kv: (group_age(kv[1]),
-                        0 if any(s["id"] in priority
-                                 for s in kv[1]) else 1))
+        groups,
+        key=lambda g: (0 if is_priority(g[0], g[2]) else 1,
+                       group_age(g[0], g[2]),
+                       0 if any(x["id"] in priority for x in g[2])
+                       else 1))
     todo = ordered[:max_sets]
 
     fetched_sets, status = 0, "ok"
@@ -331,41 +519,125 @@ def update_pricecharting(index, db, priority_set_ids=(),
         robots.parse(robots_text.splitlines())
         crawl_delay = robots.crawl_delay(USER_AGENT) or 0
         delay = max(delay, crawl_delay)
-        for slug, sets in todo:
+        for kind, slug, sets in todo:
             url = f"{BASE}/console/pokemon-{slug}"
             if not robots.can_fetch(USER_AGENT, url):
                 raise StopScrape(
                     "robots.txt tillåter inte konsolsidan "
                     f"{url}.")
             time.sleep(delay)
-            rows = parse_console(fetch_fn(url))
+            try:
+                page = fetch_fn(url)
+            except urllib.error.HTTPError as e:
+                if kind == "ja" and e.code == 404:
+                    # Gissad japansk konsol finns inte — stämpla
+                    # så den inte provas varje körning, fortsätt.
+                    for st in sets:
+                        section["japaneseSets"][st["id"]] = stamp
+                    continue
+                raise
+            rows = parse_console(
+                page, keep_unknown_variants=kind == "jp-promo")
             if not rows:
                 raise StopScrape(
                     f"Inga prisrader på {url} — sidformatet kan "
                     "ha ändrats, gamla priser behålls.")
-            for s in sets:
-                for key, price in match_rows(
-                        s, rows, index.get("cards", {})).items():
-                    target = (section["variantPrices"]
-                              if key.count("|") == 2
-                              else section["prices"])
-                    target[key] = price + [stamp[:10]]
-                section["sets"][s["id"]] = stamp
+            if kind == "jp-promo":
+                for key, entry in promo_entries(
+                        rows, stamp[:10]).items():
+                    old = section["japanesePromoPrices"].get(key)
+                    if old and old.get("g"):
+                        entry["g"] = old["g"]  # betygstabellen kvar
+                    section["japanesePromoPrices"][key] = entry
+                section["japaneseSets"]["jp-promo"] = stamp
                 fetched_sets += 1
+                continue
+            for st in sets:
+                if kind == "ja":
+                    base, variants = japanese_entries(
+                        st, rows, index.get("cards", {}), stamp[:10])
+                    for key, entry in base.items():
+                        old = section["japanesePrices"].get(key)
+                        if old and old.get("g"):
+                            entry["g"] = old["g"]
+                        section["japanesePrices"][key] = entry
+                    for key, entry in variants.items():
+                        old = section["japaneseVariantPrices"].get(key)
+                        if old and old.get("g"):
+                            entry["g"] = old["g"]
+                        section["japaneseVariantPrices"][key] = entry
+                    section["japaneseSets"][st["id"]] = stamp
+                else:
+                    for key, price in match_rows(
+                            st, rows, index.get("cards", {})).items():
+                        target = (section["variantPrices"]
+                                  if key.count("|") == 2
+                                  else section["prices"])
+                        target[key] = price + [stamp[:10]]
+                    section["sets"][st["id"]] = stamp
+                fetched_sets += 1
+        # Graderade japanska kort: betyg 7/8/9.5 finns bara på
+        # produktsidan. Hämta den för aktuella annonser (tak 6),
+        # spara hela betygstabellen på entryt.
+        graded_todo = []
+        for need in japanese_graded or ():
+            entry = _japanese_entry_for(section, need)
+            if entry and entry.get("path"):
+                graded_todo.append(entry)
+        seen_paths = set()
+        for entry in graded_todo[:6]:
+            path = entry["path"]
+            if path in seen_paths:
+                continue
+            seen_paths.add(path)
+            url = BASE + path
+            if not robots.can_fetch(USER_AGENT, url):
+                raise StopScrape(
+                    "robots.txt tillåter inte produktsidan "
+                    f"{url}.")
+            time.sleep(delay)
+            grades = parse_product_grades(fetch_fn(url))
+            if grades:
+                entry["g"] = grades
+                entry["d"] = stamp[:10]
+                fetched_sets += 0  # pris uppdaterat, inget nytt set
     except StopScrape as e:
         status = str(e)
     except Exception as e:  # nätfel ska inte fälla hela körningen
         status = f"fel: {e}"
-    if fetched_sets:
+    if fetched_sets or japanese_graded:
         rate, rate_src = usd_sek(section.get("usdSek"))
         section["usdSek"], section["usdSekSource"] = rate, rate_src
-        section["generatedAt"] = stamp
+        if fetched_sets:
+            section["generatedAt"] = stamp
     section["status"] = status
     return {"sets": fetched_sets,
             "prices": len(section["prices"]),
             "variantPrices": len(section["variantPrices"]),
+            "japanesePrices": len(section["japanesePrices"]),
+            "japanesePromoPrices": len(
+                section["japanesePromoPrices"]),
             "status": status}
 
+
+def _japanese_entry_for(section, need):
+    """Entry för en graderad japansk annons (promo eller set)."""
+    code = fetch.japanese_promo_code(need.get("title") or "")
+    if code or need.get("setId") == "jp-promo":
+        code = code or need.get("cardNumber")
+        name = fetch.compact(fetch.pc_name(need.get("name") or ""))
+        entry = section["japanesePromoPrices"].get(f"{code}|{name}")
+        if entry:
+            return entry
+        # Namnet ur rubriken kan sakna suffix — entydig kod räcker.
+        hits = [v for k, v in section["japanesePromoPrices"].items()
+                if k.startswith(f"{code}|")]
+        return hits[0] if len(hits) == 1 else None
+    if need.get("setId") and need.get("cardNumber"):
+        lid = fetch.lid_key(str(need["cardNumber"]).split("/")[0])
+        return section["japanesePrices"].get(
+            f"{need['setId']}|{lid}")
+    return None
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

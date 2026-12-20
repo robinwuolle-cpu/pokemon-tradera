@@ -1163,3 +1163,31 @@ _merged = fetch.merge_sold_archive(
 check("slutpris 0 väntande + bilder bevarade",
       _merged and _merged[0].get("finalPriceSek") is None
       and _merged[0].get("sellerImages") == ["x"], _merged)
+
+# Japanska kort (Robin 2026-12-20): exakt identitet, aldrig
+# engelska priset. Promo-kod är egen identitet; japanskt setkort
+# utan entydig japansk Cardmarket-produkt får inget CM-pris
+# (värdet bärs av japanska PriceCharting i klienten).
+c = one("Rayquaza EX 123/XY-P japansk CGC 8", bid=1811)
+check("japansk promo exakt identitet",
+      c["cardmarket"]["confidence"] == "exact"
+      and c["cardmarket"]["language"] == "ja"
+      and c["cardmarket"]["cardNumber"] == "123/XY-P"
+      and c["cardmarket"]["idProduct"] is None
+      and not c.get("normalPriceSek"), c["cardmarket"])
+c = one("Charizard 4/102 Base Set japansk", bid=3000)
+check("japanskt setkort: exakt, inget engelskt pris",
+      c["cardmarket"]["confidence"] == "exact"
+      and c["cardmarket"]["language"] == "ja"
+      and c["cardmarket"]["trendEur"] is None
+      and not c.get("normalPriceSek"), c["cardmarket"])
+c = one("Charizard 4/102 Base Set german", bid=3000)
+check("tyskt fortfarande osäkert utan pris",
+      c["cardmarket"]["confidence"] != "exact"
+      and not c.get("normalPriceSek"), c["cardmarket"])
+check("japansk promokod parsas",
+      fetch.japanese_promo_code("Ash's Pikachu 076/SM-P japansk")
+      == "76/SM-P")
+check("PC-sökning japansk promo",
+      "Japanese" in fetch.pricecharting_query(
+          "Rayquaza EX 123/XY-P japansk CGC 8", DB))

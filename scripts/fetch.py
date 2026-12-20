@@ -213,6 +213,42 @@ FOREIGN_RE = re.compile(r"\b(japanese|japansk\w*|chinese|kinesisk\w*|"
                         r"dutch|nederl[äa]ndsk\w*)\b"
                         r"|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:JP|KR|KO|CN)\b"
                         r"|[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", re.I)
+# Japanska tryck har egna priser (Robin 2026-12-20): Cardmarkets
+# japanska produkter (language=7) och PriceChartings japanska
+# konsoler. Engelskt pris används aldrig för japanskt kort, men
+# identiteten är exakt när namn+nummer/promokod är det — värdet
+# kommer då från japanska källor i klienten (pricecharting.js).
+JAPANESE_RE = re.compile(
+    r"\b(japanese|japansk\w*|japan)\b"
+    r"|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+JP\b|[\u3040-\u30ff]", re.I)
+OTHER_FOREIGN_RE = re.compile(
+    r"\b(chinese|kinesisk\w*|korean|koreansk\w*|german|tysk\w*|"
+    r"deutsch|french|fransk\w*|fran[cç]ais|spanish|spansk\w*|"
+    r"italian|italiensk\w*|portuguese|portugisisk\w*|"
+    r"dutch|nederl[äa]ndsk\w*)\b"
+    r"|\b[A-Za-z]{1,3}\d[A-Za-z]?\s+(?:KR|KO|CN)\b"
+    r"|[\uac00-\ud7af]", re.I)
+# Japanska promokoder är egen identitet (123/XY-P är inte XY66):
+# numret + -P-suffixet identifierar kortet exakt.
+JP_PROMO_RE = re.compile(
+    r"\b0*(\d{1,3})\s*/\s*(XY-P|SM-P|BW-P|S-P|SV-P|M-P|DP-P|"
+    r"HGSS-P|L-P)\b|\b(XY-P|SM-P|BW-P|S-P|SV-P|M-P|DP-P|HGSS-P)"
+    r"\s*-?\s*0*(\d{1,3})\b", re.I)
+
+
+def japanese_promo_code(title):
+    m = JP_PROMO_RE.search(title or "")
+    if not m:
+        return None
+    num = m.group(1) or m.group(4)
+    code = (m.group(2) or m.group(3)).upper()
+    return f"{int(num)}/{code}"
+
+
+def is_japanese_title(title):
+    return bool(JAPANESE_RE.search(title or "")
+                or japanese_promo_code(title)) \
+        and not OTHER_FOREIGN_RE.search(title or "")
 
 
 def load_setdb():
@@ -759,10 +795,51 @@ def build_manual_index(cm, db):
             "cards": out}
 
 
+def japanese_cm_product(prod, name, cm, db):
+    """Cardmarkets japanska produkt för samma kort, eller None.
+
+    Samma idMetacard som den engelska produkten, i en expansion
+    som inte är något engelskt setdb-set. Bara när exakt en sådan
+    produkt finns — flera japanska tryck med samma metacard
+    (t.ex. 122/123 XY-P) gissas aldrig isär; då bär
+    PriceChartings japanska pris värdet och Cardmarket-länken
+    söker med language=7 (japanska erbjudanden)."""
+    metacard = (prod or {}).get("idMetacard")
+    if not metacard or not db:
+        return None
+    en_expansions = {st.get("cmExpansion") for st in db["sets"]}
+    cands = [q for q in cm[0].get(norm(name), [])
+             if q.get("idMetacard") == metacard
+             and q.get("idExpansion") not in en_expansions]
+    return cands[0] if len(cands) == 1 else None
+
+
 def match_by_number(title, cm, db):
     """Exakt Cardmarket-produkt via kortnummer/set. None om oidentifierat."""
     if not db:
         return None
+    jp_code = japanese_promo_code(title)
+    if jp_code and is_japanese_title(title):
+        # Japansk promo: koden ÄR identiteten. Cardmarkets japanska
+        # produkt kan inte väljas säkert ur produktlistan (samma
+        # namn/metacard för flera promos), så priset kommer från
+        # PriceChartings japanska promo-konsol i klienten.
+        before = JP_PROMO_RE.split(title)[0]
+        words = [w for w in re.split(r"[^\w'.-]+", before)
+                 if w and not re.fullmatch(
+                     r"(?i)pokemon|pokémon|card|kort|tcg|promo|"
+                     r"japanese|japansk\w*|psa|cgc|bgs|sgc|tag|ace|"
+                     r"graded|graderad|holo|rare|full|art|"
+                     r"\d{4}|\d{1,3}", w)]
+        name = " ".join(words[-3:]).strip(" -") or "Japansk promo"
+        return {"name": name, "setName": "Japanese Promo",
+                "setId": "jp-promo", "cardNumber": jp_code,
+                "method": "japanese-promo", "candidates": 1,
+                "confidence": "exact", "language": "ja",
+                "trendEur": None, "avg30Eur": None,
+                "trendRangeEur": None, "idProduct": None,
+                "reason": "Japansk promo — japanskt pris från "
+                          "PriceCharting/Cardmarket (language=7)"}
     r = resolve_card(title, db)
     if not r:
         return None
@@ -842,7 +919,8 @@ def match_by_number(title, cm, db):
     if not r["setname_matched"] and not reprint_confirmed \
             and REPRINT_RE.search(title):
         exact = False  # t.ex. Classic Collection-nytryck av originalkort
-    if FOREIGN_RE.search(title):
+    japanese = is_japanese_title(title)
+    if FOREIGN_RE.search(title) and not japanese:
         exact = False  # Cardmarket-priset gäller västerländskt tryck
     g = price.get(prod["idProduct"]) or {}
     reverse = bool(REVERSE_RE.search(title))
@@ -855,15 +933,51 @@ def match_by_number(title, cm, db):
         exact = False
         match["reason"] = "Holo och numrerat standardkort – kontrollera reverse-variant"
     trend, avg30 = (g.get("trend-holo"), g.get("avg30-holo")) if reverse else (g.get("trend"), g.get("avg30"))
-    if not (trend or avg30):
+    if japanese:
+        # Japanskt tryck: engelska priset ovan får aldrig användas.
+        # Entydig japansk Cardmarket-produkt (samma metacard) ger
+        # japanskt Cardmarket-pris; annars exakt identitet utan
+        # Cardmarket-pris och värdet bärs av PriceChartings
+        # japanska konsol i klienten.
+        jp_prod = japanese_cm_product(prod, r["name"], cm, db)
+        match["language"] = "ja"
+        if jp_prod:
+            prod = jp_prod
+            g = price.get(prod["idProduct"]) or {}
+            trend, avg30 = (g.get("trend-holo"), g.get("avg30-holo")) \
+                if reverse else (g.get("trend"), g.get("avg30"))
+            match["productMatch"] = "verified-id"
+            match["cardmarketUrl"] = cardmarket_japanese_url(
+                "https://www.cardmarket.com/en/Pokemon/Products"
+                f"?idProduct={prod['idProduct']}")
+            if not (trend or avg30):
+                match["reason"] = ("Japansk Cardmarket-produkt saknar "
+                                   "pris ännu — japanskt PriceCharting-"
+                                   "pris används")
+        else:
+            match.update({
+                "idProduct": None, "candidates": 1,
+                "confidence": "exact" if exact else "uncertain",
+                "finish": "reverse holo" if reverse else
+                "holo" if native_holo else "standardtryck",
+                "trendEur": None, "avg30Eur": None,
+                "reason": "Japanskt kort — japanskt pris från "
+                          "PriceCharting/Cardmarket (language=7), "
+                          "aldrig engelska priset"})
+            match.pop("cardmarketUrl", None)
+            return match
+    elif not (trend or avg30):
         exact = False
         match["reason"] = "Inget verifierat pris för aktuell finish"
     match.update({
         "idProduct": prod["idProduct"], "candidates": len(prods),
         # Direktlänk till matchade produkten (verifierad URL vinner);
         # klienten bygger annars samma länk ur idProduct/sökning.
-        "cardmarketUrl": cardmarket_english_url(match.get("cardmarketUrl"))
-        or cardmarket_product_url(prod["idProduct"]),
+        "cardmarketUrl": (match.get("cardmarketUrl")
+                          if match.get("language") == "ja"
+                          else cardmarket_english_url(
+                              match.get("cardmarketUrl"))
+                          or cardmarket_product_url(prod["idProduct"])),
         "confidence": "exact" if exact else "uncertain",
         "finish": "reverse holo" if reverse else "holo" if native_holo else "standardtryck",
         "trendEur": trend if exact else None, "avg30Eur": avg30 if exact else None,
@@ -878,6 +992,13 @@ def cardmarket_english_url(url):
     if not url or "language=" in url:
         return url
     return url + ("&" if "?" in url else "?") + "language=1"
+
+
+def cardmarket_japanese_url(url):
+    """language=7 är Cardmarkets språkfilter för japanska kort."""
+    if not url or "language=" in url:
+        return url
+    return url + ("&" if "?" in url else "?") + "language=7"
 
 
 def cardmarket_product_url(id_product):
@@ -1195,6 +1316,16 @@ def pricecharting_query(title, db=None, r=None):
     if r is None and db:
         r = resolve_card(title, db)
     extra = []
+    if is_japanese_title(title):
+        extra.append("Japanese")
+        jp_code = japanese_promo_code(title)
+        if jp_code and not r:
+            words = pc_name(re.sub(
+                r"\b(pokemon|pokémon|card|kort|tcg|promo|japanese|"
+                r"japansk\w*)\b", " ",
+                JP_PROMO_RE.split(title)[0], flags=re.I)).split()
+            base = " ".join(words[-3:] + [jp_code])
+            return " ".join([base] + extra)
     name_pc = pc_name(r["name"]) if r else ""
     if (re.search(r"\bgold\s*star\b|[☆★✦✧⭐]", title, re.I)
             and "gold star" not in name_pc.lower()):
@@ -2888,8 +3019,33 @@ def main():
                             if (c.get("cardmarket") or {}).get(
                                 "confidence") == "exact"
                             and c["cardmarket"].get("setId")}
+                # Japanska annonser: deras japanska konsoler (och
+                # promo-konsolen) hämtas först, och graderade
+                # japanska kort med betyg konsolen saknar (7/8/9.5)
+                # får produktsidans betygstabell hämtad.
+                jp_priority, jp_promo, jp_graded = set(), False, []
+                for c in cards:
+                    cmc = c.get("cardmarket") or {}
+                    if cmc.get("language") != "ja" \
+                            and not is_japanese_title(c["title"]):
+                        continue
+                    if cmc.get("setId") == "jp-promo" \
+                            or japanese_promo_code(c["title"]):
+                        jp_promo = True
+                    elif cmc.get("setId"):
+                        jp_priority.add(cmc["setId"])
+                    if c.get("kind") == "graded":
+                        jp_graded.append({
+                            "title": c["title"],
+                            "grade": c.get("grade"),
+                            "setId": cmc.get("setId"),
+                            "cardNumber": cmc.get("cardNumber"),
+                            "name": cmc.get("name")})
                 stats = fetch_pricecharting.update_pricecharting(
-                    index, db, priority_set_ids=priority)
+                    index, db, priority_set_ids=priority,
+                    japanese_priority_set_ids=jp_priority,
+                    japanese_promo=jp_promo,
+                    japanese_graded=jp_graded)
                 print(f"PriceCharting: {stats['sets']} set, "
                       f"{stats['prices']} priser, "
                       f"status {stats['status']}")

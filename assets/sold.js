@@ -330,6 +330,26 @@
   // Cardmarket returneras null (värdet är då Cardmarket som
   // förut). Sålda-delen är bara verifierade slutpriser med bud.
   function blended(c){
+    // Japanskt kort: värde ur japanska källor (PriceCharting
+    // japanskt, snittat med japanskt Cardmarket när produkten
+    // är verifierad). Sålda-arkivet och engelska priset räknas
+    // aldrig för japanskt tryck.
+    if (window.pcIsJapanese && window.pcIsJapanese(c)) {
+      if (c.kind !== "ungraded" || c.suspect || c.priceUncertain ||
+          (c.cardmarket && c.cardmarket.priceUncertain))
+        return null;
+      const pc = window.pcBlendedSek ? window.pcBlendedSek(c) : null;
+      if (!pc || !pc.japanese) return null;
+      const parts = pc.cmSek ? [pc.cmSek, pc.pcSek] : [pc.pcSek];
+      return {value: pc.value, cmSek: pc.cmSek, pcSek: pc.pcSek,
+        soldSek: null, soldCount: 0, japanese: true,
+        label: pc.cmSek ? "japanskt snitt CM+PC"
+          : "PriceCharting japanskt",
+        detail: pc.cmSek
+          ? `japanskt snitt Cardmarket ${kr(pc.cmSek)} · ` +
+            `PriceCharting ${kr(pc.pcSek)}`
+          : `PriceCharting japanskt ${kr(pc.pcSek)}`};
+    }
     // Reverse holo snittas mot hämtade reverse-priset
     // (pcBlendedSek) + Cardmarkets holo-pris; sålda-snittet är
     // basproduktens och räknas inte för variant (avgStats ger
