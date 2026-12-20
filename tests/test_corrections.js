@@ -84,8 +84,9 @@ html = C.flagHtml(multi, "123", "u4", "member", true, card);
 check("andra röster röd ikon och antal", html.includes('match-flag-button reported') &&
       html.includes('match-flag-count">2</span>') && html.includes('aria-pressed="false"'));
 html = C.flagHtml(multi, "123", "u2", "member", true, card);
-check("egen röst grå, tryck för att ångra", html.includes('match-flag-button own') &&
+check("egen röst aktiv, tryck för att ångra", html.includes('match-flag-button own') &&
       html.includes('aria-pressed="true"') && html.includes('match-flag-count">2</span>'));
+check("egen aktiv flagga är röd i CSS", /\.match-flag-button\.own\{color:var\(--bad\);border-color:var\(--bad\)/.test(read("assets/style.css")));
 check("legacy en röst", C.voterUids(flag("pending")).join() === "u2");
 check("alla ångrat", C.voterUids(flag("pending", {voterUids: []})).length === 0);
 check("avvisad inga aktiva röster", C.voterUids(flag("rejected")).length === 0);
@@ -128,7 +129,7 @@ check("adminpanelens flaggkö",
 for (const page of ["index.html", "vinted.html", "mix.html"])
   check(page + " cache-bust flaggor",
     read(page).includes("assets/corrections.js?v=20261220flaggknapp"));
-check("SW v132", read("sw.js").includes("pokescalpergang-v132"));
+check("SW v133", read("sw.js").includes("pokescalpergang-v133"));
 
 console.log(fails ? fails + " FAIL" : "corrections OK");
 process.exit(fails ? 1 : 0);
