@@ -678,3 +678,7 @@ body.listing-profile-open{overflow:hidden}
 .sort-bar-panel{grid-template-columns:1fr}
 .sort-bar-item{min-height:42px;padding:9px 10px;font-size:14px}
 }
+
+/* Avslutad medan listan är öppen: ligger kvar nedtonad på sin plats (Robin 2026-12-20) */
+.card.ended-kept{opacity:.55}
+.card.ended-kept .time-badge{font-weight:700}

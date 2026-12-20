@@ -96,6 +96,14 @@ function isVinted(c){ return c?.source === "vinted"; }
 function isEndedCard(c){
   return !isVinted(c) && c?.endDate && new Date(c.endDate) <= Date.now();
 }
+// Robin 2026-12-20: kort som går ut medan annonslistan är öppen
+// försvann i realtid och listan hoppade — svårt att navigera.
+// Sådana kort ligger nu kvar på sin plats, nedtonade och märkta
+// Avslutad, tills Robin byter vy/filter/sortering eller laddar om.
+// Bara kort som passerar sluttid medan sidan är öppen hålls kvar;
+// redan avslutade vid laddning syns som förut bara i Avslutade.
+const endedKept = new Map(); // cardKey -> kortkopia (sessionen)
+function keptEnded(c){ return endedKept.has(cardKey(c)); }
 function endTime(c){
   const t = c?.endDate ? new Date(c.endDate).getTime() : NaN;
   return Number.isFinite(t) ? t : Infinity;
@@ -483,6 +491,8 @@ function visibleCards(){
     if (c && !alive.has(cardKey(c)) && !seen.has(cardKey(c)))
       extra.push(applyManual({...c}));
   }
+  for (const [k, c] of endedKept)
+    if (!alive.has(k) && !seen.has(k)) extra.push(c);
   return cards.concat(extra);
 }
 // Skickbetyg per annons, sparas i localStorage precis som märkningarna.
@@ -1218,6 +1228,7 @@ function sellerRemainingPanel(list, name){
     `<button type="button" data-clear-seller>Visa alla säljare</button></div>`;
 }
 function filterSeller(key){
+  endedKept.clear();
   const sel = $("seller");
   if (key && ![...sel.options].some(o => o.value === key)) {
     const c = cards.find(x => sellerKey(x) === key);
@@ -1740,12 +1751,12 @@ function cardHtml(c, dupGroups){
       Number.isInteger(cm.idProduct) && cm.name &&
       (cm.candidates === 1 || cm.productMatch === "verified-id" ||
        cm.productMatch === "manual");
-    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c) ? "" : ' data-condition-eligible="1"'}${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}"` : ""}>
+    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}${keptEnded(c) && isEndedCard(c)?" ended-kept":""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c) ? "" : ' data-condition-eligible="1"'}${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}"` : ""}>
       <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
         <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`
-          : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markStar}</div>
+          : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ "+timeLeft(c.endDate):"🏁 Avslutad"}</span>`}${markStar}</div>
         ${sellerRow}
         ${setRow}
         ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||flagReview||(watch&&msLeft>0)||c.suspect||manualOf(c)||flagBlocked(c)||(cm&&cm.confidence==="uncertain")?`<div class="badge-row-secondary">${corrBadge}${flagReview}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:flagBlocked(c)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Matchningen är godkänt felaktig av admin — tryck för att skriva in rätt kortnummer/set; premium+ accepterar den nya matchningen">⚠️ rätta matchningen</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
@@ -1822,12 +1833,12 @@ function render(keepKey){
   let list = sourceList.filter(c =>
     // Huvudlistan döljer ointressanta och alla avslutade (avslutade
     // syns bara i Avslutade-arkivet); märkta vyer visar bara sina egna.
-    (view === "all" ? (seller || markOf(c) !== "uninterested") && !isEndedCard(c)
+    (view === "all" ? (seller || markOf(c) !== "uninterested") && (!isEndedCard(c) || keptEnded(c))
       : view === "ended" ? isEndedCard(c)
       : view === "mismatched" ? !!(c.suspect || manualOf(c) ||
           window.PokeCorrections?.flagFor(c.source || "tradera", c.id))
-      : view === "favorites" ? isFavorite(c) && !isEndedCard(c)
-      : markOf(c) === view && !isEndedCard(c)) &&
+      : view === "favorites" ? isFavorite(c) && (!isEndedCard(c) || keptEnded(c))
+      : markOf(c) === view && (!isEndedCard(c) || keptEnded(c))) &&
     (!q || c.title.toLowerCase().includes(q) ||
       (c.seller || "").toLowerCase().includes(q) ||
       normText([c.cardmarket?.name, c.cardmarket?.setName]
@@ -2211,6 +2222,7 @@ window.poketraderaApplyLiveBids = function(items){
 
 document.querySelectorAll("[data-view]").forEach(b =>
   b.addEventListener("click", () => {
+    endedKept.clear();
     view = b.dataset.view; shown = PAGE;
     if (view === "ended") ensureSoldArchive();
     document.querySelectorAll("[data-view]").forEach(x =>
@@ -2381,11 +2393,24 @@ async function loadData(){
    if (++tick % 30 === 0) checkEndingSoonNotifications();
    for (const el of document.querySelectorAll("[data-end]")) {
     const left = new Date(el.dataset.end) - Date.now();
-    // Ett kort som passerar sluttid medan sidan är öppen försvinner
-    // direkt ur Alla/Intresserade/Ointressanta (märkta hamnar i
-    // Avslutade), utan omladdning.
+    // Ett kort som passerar sluttid medan sidan är öppen ligger
+    // kvar på sin plats (Robin 2026-12-20: realtidförsvinnandet
+    // gjorde listan svårnavigerad). Ingen omritning — kortet
+    // tonas ner och märks Avslutad där det står; det försvinner
+    // först vid vy-/filter-/sorteringsbyte eller omladdning.
+    // Märkta syns samtidigt i Avslutade som förut.
     if (left <= 0 && view !== "ended" && view !== "mismatched") {
-      render(); return;
+      const article = el.closest("article.card[data-key]");
+      if (article && !article.classList.contains("ended-kept")) {
+        const c = visibleCards().find(x => cardKey(x) === article.dataset.key);
+        if (c) endedKept.set(article.dataset.key, {...c});
+        article.classList.add("ended-kept");
+        article.classList.remove("ending-soon");
+        const soonBadge = article.querySelector("[data-soon-badge]");
+        if (soonBadge) soonBadge.hidden = true;
+      }
+      el.textContent = "🏁 Avslutad";
+      continue;
     }
     el.textContent = (left > 0 ? "⏳ " : "") + timeLeft(el.dataset.end);
     // Blinkande markering i Intresserade-listan: på vid ≤5 min kvar,
@@ -2445,6 +2470,7 @@ window.addEventListener("focus", () => {
 })();
 for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","condition","quickBuy","dupCheapest","hideOwned"])
   $(id).addEventListener("input", () => {
+    endedKept.clear();
     const sel = $("seller").value;
     shown = sel && view === "all"
       ? Math.max(PAGE, visibleCards().filter(c =>
@@ -2455,6 +2481,7 @@ for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst"
 // alla kvarvarande samlade, närmast avslut först (Robin
 // 2026-12-20 — förut behöll menyvalet fyndsortering/filter).
 $("seller").addEventListener("input", () => {
+  endedKept.clear();
   const key = $("seller").value;
   if (key) filterSeller(key);
   else { shown = PAGE; render(); }
