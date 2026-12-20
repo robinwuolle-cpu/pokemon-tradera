@@ -414,5 +414,39 @@
     openProfile(card, a || img);
   }, true);
 
+  // Listan ritas om vid Firestore-snapshot. Uppdatera även klonen
+  // i öppen profil, utan att förlora foto, scroll eller delningsläge.
+  document.addEventListener("poketradera-corrections", () => queueMicrotask(() => {
+    if (!profile) return;
+    const href = listingHref(profile.original);
+    const fresh = document.querySelector(
+      `article.card[data-key="${CSS.escape(profile.original.dataset.key)}"]:not(.profile-card)`) ||
+      window.PokeListingCardByUrl?.(href);
+    if (!fresh) return;
+    const clone = profile.overlay.querySelector(".profile-card");
+    const button = clone.querySelector("[data-match-flag]");
+    const next = fresh.querySelector("[data-match-flag]");
+    if (button && next) button.replaceWith(next.cloneNode(true));
+    else if (button) button.remove();
+    else if (next) clone.querySelector(".imgwrap")?.append(next.cloneNode(true));
+    const oldReview = clone.querySelector(".flag-review-controls");
+    const newReview = fresh.querySelector(".flag-review-controls");
+    if (oldReview && newReview) oldReview.replaceWith(newReview.cloneNode(true));
+    else if (oldReview) oldReview.remove();
+    else if (newReview) {
+      let row = clone.querySelector(".badge-row-secondary");
+      if (!row) {
+        row = document.createElement("div"); row.className = "badge-row-secondary";
+        clone.querySelector(".quick")?.before(row);
+      }
+      row.append(newReview.cloneNode(true));
+    }
+    // Adminbeslut kan ändra priset; bygg om hela profilen då.
+    if (clone.querySelector(".quick")?.innerHTML !== fresh.querySelector(".quick")?.innerHTML) {
+      const scrollTop = profile.overlay.querySelector(".listing-profile-scroll").scrollTop;
+      openProfile(fresh, profile.opener, {replace: true, scrollTop});
+    }
+  }));
+
   window.openListingProfile = openProfile;
 })();

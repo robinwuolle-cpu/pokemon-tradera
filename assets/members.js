@@ -424,7 +424,7 @@
         [f.matchName, f.matchLabel].filter(Boolean).join(" ")));
       info.append(chips,
         el("small", "member-muted",
-           "Flaggad av " + (f.flaggedByName || "okänd")));
+           (window.PokeCorrections?.voterUids(f).length || 0) + " flaggningar"));
       if (/^https:\/\//i.test(f.url || "")) {
         const a = el("a", "", "Till annonsen ↗");
         a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer";

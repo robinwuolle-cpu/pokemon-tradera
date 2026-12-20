@@ -72,30 +72,30 @@ const flag = (status, extra = {}) => ({source: "tradera", itemId: "123",
   status, ...extra});
 
 html = C.flagHtml(null, "123", "u2", "member", true, card);
-check("medlem kan flagga", html.includes("data-match-flag") &&
-      html.includes("Flagga felaktig matchning"));
+check("medlem kan flagga med ikon", html.includes("data-match-flag") &&
+      html.includes('aria-pressed="false"') && html.includes("<svg") && !html.includes(">Flagga "));
 check("ej inloggad kan ej flagga",
-  C.flagHtml(null, "123", null, "member", true, card) === "");
+  C.flagHtml(null, "123", null, "member", true, card).includes(" disabled"));
 check("osäker matchning flaggas ej",
   C.flagHtml(null, "123", "u2", "member", false, card) === "");
-
-html = C.flagHtml(flag("pending"), "123", "u3", "member", true, card);
-check("pending-badge", html.includes("väntar på admin-granskning"));
-check("medlem ingen granskningsknapp",
-  !html.includes("data-match-flag-review"));
-html = C.flagHtml(flag("pending"), "123", "p1", "premium", true, card);
-check("premium ingen granskningsknapp",
-  !html.includes("data-match-flag-review"));
-html = C.flagHtml(flag("pending"), "123", "a1", "admin", true, card);
+const multi = flag("pending", {voterUids: ["u2","u3","u3"]});
+check("unika röster", C.voterUids(multi).length === 2);
+html = C.flagHtml(multi, "123", "u4", "member", true, card);
+check("andra röster röd ikon och antal", html.includes('match-flag-button reported') &&
+      html.includes('match-flag-count">2</span>') && html.includes('aria-pressed="false"'));
+html = C.flagHtml(multi, "123", "u2", "member", true, card);
+check("egen röst grå, tryck för att ångra", html.includes('match-flag-button own') &&
+      html.includes('aria-pressed="true"') && html.includes('match-flag-count">2</span>'));
+check("legacy en röst", C.voterUids(flag("pending")).join() === "u2");
+check("alla ångrat", C.voterUids(flag("pending", {voterUids: []})).length === 0);
+check("avvisad inga aktiva röster", C.voterUids(flag("rejected")).length === 0);
+check("medlem ingen granskningsknapp", C.flagReviewHtml(multi, "member") === "");
+check("premium ingen granskningsknapp", C.flagReviewHtml(multi, "premium") === "");
+html = C.flagReviewHtml(multi, "admin");
 check("admin godkänn/avvisa", html.includes('data-match-flag-review="accepted"') &&
       html.includes('data-match-flag-review="rejected"'));
-
-html = C.flagHtml(flag("accepted", {reviewedByName: "Adminen"}),
-  "123", "u3", "member", true, card);
-check("accepterad-badge", html.includes("Felaktig matchning — godkänd av admin"));
-html = C.flagHtml(flag("rejected"), "123", "u3", "member", true, card);
-check("avvisad-badge + flagga igen", html.includes("Flagga avvisad av admin") &&
-      html.includes("Flagga igen"));
+check("adminbeslut separat", C.flagReviewHtml(flag("accepted", {voterUids: []}), "owner").includes("Ångra adminbeslut"));
+check("tom kö", C.flagReviewHtml(flag("pending",{voterUids: []}), "admin") === "");
 
 // Accepterad flagga spärrar bara matchningen den flaggades mot.
 check("pending spärrar ej",
@@ -127,8 +127,8 @@ check("adminpanelens flaggkö",
   read("assets/members.js").includes("pendingFlags"));
 for (const page of ["index.html", "vinted.html", "mix.html"])
   check(page + " cache-bust flaggor",
-    read(page).includes("assets/corrections.js?v=20261220flaggor"));
-check("SW v131", read("sw.js").includes("pokescalpergang-v131"));
+    read(page).includes("assets/corrections.js?v=20261220flaggknapp"));
+check("SW v132", read("sw.js").includes("pokescalpergang-v132"));
 
 console.log(fails ? fails + " FAIL" : "corrections OK");
 process.exit(fails ? 1 : 0);

@@ -578,3 +578,14 @@ body.listing-profile-open{overflow:hidden}
 .sc-key:first-child{margin-left:0}
 .sc-key-bar{background:#b9d6c9}
 .sc-key-line{background:#2e8b9a;height:3px;border-radius:2px}
+
+/* Matchningsflagga i bildens högra kant, under favoritstjärnan. */
+.match-flag-button{position:absolute;top:58px;right:8px;z-index:3;min-width:44px;height:44px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--dim);display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer;font:inherit}
+.match-flag-button svg{width:24px;height:24px;flex-shrink:0}
+.match-flag-button.reported{color:var(--bad);border-color:var(--bad)}
+.match-flag-button.own{color:var(--dim);border-color:var(--dim)}
+.match-flag-count{color:var(--bad);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.match-flag-button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.match-flag-button:disabled{opacity:.65;cursor:default}
+.listing-profile .match-flag-button{top:8px}
+.imgwrap:has(.match-flag-button)>.cardimg,.imgwrap:has(.match-flag-button)>.noimg{width:calc(100% - 58px);margin-right:58px}

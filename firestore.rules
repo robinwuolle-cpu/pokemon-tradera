@@ -291,11 +291,13 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly(
              ['source', 'itemId', 'title', 'url', 'matchName',
               'matchLabel', 'flaggedByUid', 'flaggedByName', 'status',
-              'reviewedByUid', 'reviewedByName', 'ts', 'reviewedTs'])
+              'reviewedByUid', 'reviewedByName', 'ts', 'reviewedTs', 'voterUids'])
           && request.resource.data.source in ['tradera', 'vinted']
           && request.resource.data.itemId is string
           && request.resource.data.itemId.size() > 0
           && request.resource.data.itemId.size() <= 40
+          && request.resource.data.itemId.matches('[A-Za-z0-9_-]+')
+          && id == request.resource.data.source + '_' + request.resource.data.itemId
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 200
           && request.resource.data.url is string
@@ -310,11 +312,27 @@ service cloud.firestore {
           && request.resource.data.flaggedByName is string
           && request.resource.data.flaggedByName.size() <= 100
           && ownName(request.resource.data.flaggedByName)
+          && request.resource.data.get('voterUids', [request.auth.uid]) == [request.auth.uid]
           && request.resource.data.status == 'pending'
           && request.resource.data.reviewedByUid == null
           && request.resource.data.reviewedByName == null
           && request.resource.data.ts == request.time
           && request.resource.data.reviewedTs == null;
+      }
+      // Endast den egna rösten får läggas till eller tas bort.
+      // Gamla dokument utan voterUids räknas som den ursprungliga rösten.
+      function oldVoters() {
+        return resource.data.get('voterUids', [resource.data.flaggedByUid]).toSet();
+      }
+      function ownVoteChange() {
+        let v = request.resource.data.voterUids;
+        let old = oldVoters();
+        let next = v.toSet();
+        return resource.data.status in ['pending', 'accepted']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voterUids'])
+          && v is list && v.size() == next.size() && v.size() <= 1000
+          && (next.difference(old) == [request.auth.uid].toSet() && old.difference(next).size() == 0
+              || old.difference(next) == [request.auth.uid].toSet() && next.difference(old).size() == 0);
       }
       allow read: if activeMember();
       allow create: if activeMember() && validFlag();
@@ -326,17 +344,22 @@ service cloud.firestore {
                         'reviewedTs'])
          && request.resource.data.status in ['accepted', 'rejected']
          && request.resource.data.status != resource.data.status
+         && (request.resource.data.status != 'accepted'
+             || (resource.data.status == 'pending' && oldVoters().size() > 0))
          && request.resource.data.reviewedByUid == request.auth.uid
          && request.resource.data.reviewedByName is string
          && request.resource.data.reviewedByName.size() <= 100
          && ownName(request.resource.data.reviewedByName)
          && request.resource.data.reviewedTs == request.time)
         // Flagga på nytt efter avvisning (ny flaggare, pending igen).
-        || (validFlag() && resource.data.status == 'rejected')
+        || ownVoteChange()
+        || (validFlag() && (resource.data.status == 'rejected'
+            || (resource.data.status == 'pending' && oldVoters().size() == 0)))
       );
       allow delete: if staff()
         || (activeMember() && resource.data.flaggedByUid == request.auth.uid
-            && resource.data.status == 'pending');
+            && resource.data.status == 'pending'
+            && !('voterUids' in resource.data));
     }
 
     // Privat kontodata: även admin/ägare får endast läsa sin egen data.

@@ -33,7 +33,7 @@ for (const f of ["assets/app.js", "assets/vinted.js"]) {
 }
 check("SW-notisklick till profilen",
   read("sw.js").includes("#annons=") &&
-  read("sw.js").includes("pokescalpergang-v131"));
+  read("sw.js").includes("pokescalpergang-v132"));
 check("Android-bryggan till profilen (befintlig APK)",
   read("assets/android-bridge.js").includes("#annons="));
 check("bakgrundsjobbet till profilen (ny APK)",
@@ -41,7 +41,7 @@ check("bakgrundsjobbet till profilen (ny APK)",
     .includes("profileUrl(n.url)"));
 for (const f of ["index.html", "vinted.html", "mix.html"])
   check(f + " cache-bust notisprofil",
-    read(f).includes("listing-profile.js?v=20261220skickprofil") &&
+    read(f).includes("listing-profile.js?v=20261220flaggknapp") &&
     read(f).includes("android-bridge.js?v=20261220account"));
 console.log(fails ? `\n${fails} FAIL` : "\nnotice-profile OK");
 process.exit(fails ? 1 : 0);

@@ -85,6 +85,23 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,query,limit,writeBatch,ser
     await assertFails(setDoc(doc(db("new"),"whispers","muted"),{fromUid:"new",fromName:"new",toUid:"owner",toName:"owner",participants:["new","owner"],text:"hi",ts:serverTimestamp()}));
     await assertSucceeds(updateDoc(mod("admin","new"),{mutedUntil:null,ts:serverTimestamp()}));
     await assertSucceeds(setDoc(doc(db("new"),"chatMessages","unmuted"),{uid:"new",name:"new",text:"hello",ts:serverTimestamp()}));
+    const flag=(uid,id="tradera_123")=>doc(db(uid),"matchFlags",id);
+    const flagData={source:"tradera",itemId:"123",title:"Test",url:"",matchName:"Test",matchLabel:"1/2",flaggedByUid:"new",flaggedByName:"new",voterUids:["new"],status:"pending",reviewedByUid:null,reviewedByName:null,ts:serverTimestamp(),reviewedTs:null};
+    await assertFails(setDoc(flag("new","wrong"),flagData));
+    await assertFails(setDoc(flag("new"),{...flagData,voterUids:["new","owner"]}));
+    await assertSucceeds(setDoc(flag("new"),flagData));
+    await assertSucceeds(updateDoc(flag("owner"),{voterUids:["new","owner"]}));
+    await assertFails(updateDoc(flag("new"),{voterUids:["new"]}));
+    await assertFails(updateDoc(flag("new"),{voterUids:["new","owner","new"]}));
+    await assertFails(updateDoc(flag("other"),{voterUids:["new","owner","other"]})); // suspended
+    await assertFails(updateDoc(flag("new"),{status:"accepted",reviewedByUid:"new",reviewedByName:"new",reviewedTs:serverTimestamp()}));
+    await assertSucceeds(updateDoc(flag("new"),{voterUids:["owner"]}));
+    await assertSucceeds(updateDoc(flag("owner"),{voterUids:[]}));
+    await assertFails(updateDoc(flag("owner"),{status:"accepted",reviewedByUid:"owner",reviewedByName:"owner",reviewedTs:serverTimestamp()}));
+    await assertSucceeds(updateDoc(flag("new"),{voterUids:["new"]}));
+    await assertSucceeds(updateDoc(flag("owner"),{status:"accepted",reviewedByUid:"owner",reviewedByName:"owner",reviewedTs:serverTimestamp()}));
+    await assertSucceeds(updateDoc(flag("new"),{voterUids:[]}));
+    assert.equal((await getDoc(flag("new"))).data().status,"accepted");
     console.log("Firestore emulator membership, moderation and private account rules OK");
   } finally {await env.cleanup();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
