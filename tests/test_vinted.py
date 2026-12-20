@@ -787,6 +787,61 @@ class SellerFeedbackTests(unittest.TestCase):
         self.assertEqual(v.flight_seller_feedback(html),
                          {"777": {"count": 42, "reputation": 0.98}})
 
+    def test_no_seller_photo_recovery(self):
+        # Robin 2026-12-20: Gyarados 8/110 (och Nidorino) på Vinted
+        # visade bara platshållaren — katalogen gav inget huvudfoto.
+        def u(tok, size, sig):
+            return f"https://images1.vinted.net/t/{tok}/{size}/x.webp?s={sig}"
+        # Detaljsida utan katalogfoto: bara exakt annons-id gäller.
+        ld = {"@type": "Product", "name": "Gyarados 8/110",
+              "url": "https://www.vinted.se/items/11249483651-gyarados",
+              "image": [u("05_gya", "f800", 1), u("05_bak", "f800", 2)]}
+        related = {"@type": "Product", "name": "Annan",
+                   "url": "https://www.vinted.se/items/999-annan",
+                   "image": [u("05_rel", "f800", 3)]}
+        html = ('<meta property="og:image" content="'
+                + u("05_gya", "310x430", 4) + '">'
+                '<script type="application/ld+json">'
+                + json.dumps([ld, related]) + '</script>')
+        self.assertEqual(
+            v.extract_item_photos(html, None, "11249483651"),
+            [u("05_gya", "f800", 1), u("05_bak", "f800", 2)])
+        # Utan id och utan huvudfoto gissas aldrig relaterade foton.
+        self.assertEqual(v.extract_item_photos(html, None), [])
+        self.assertEqual(v.extract_item_photos(html, None, "999"),
+                         [u("05_rel", "f800", 3)])
+        # Katalogen tappade bilden en körning: förra fotot behålls.
+        listings = [{"id": "7", "sellerImage": None,
+                     "sellerImageLarge": None, "sellerImages": []}]
+        old = {"cards": [{"id": "7", "sellerImage": u("05_aaa", "310x430", 1),
+                          "sellerImageLarge": u("05_aaa", "f800", 2),
+                          "sellerImages": [u("05_aaa", "f800", 2)],
+                          "imagesChecked": True}]}
+        self.assertEqual(v.merge_previous_photos(listings, old), 1)
+        self.assertEqual(listings[0]["sellerImage"],
+                         u("05_aaa", "310x430", 1))
+        self.assertTrue(listings[0]["imagesChecked"])
+        # Bildlösa detaljhämtas först och får sellerImage satt.
+        cards = [
+            {"id": "1", "url": "https://www.vinted.se/items/1-mew",
+             "sellerImage": u("05_aaa", "310x430", 1),
+             "sellerImages": [u("05_aaa", "f800", 2)]},
+            {"id": "2", "url": "https://www.vinted.se/items/2-gyarados",
+             "sellerImage": None, "sellerImages": []}]
+        detail = ('<script type="application/ld+json">' + json.dumps(
+            {"@type": "Product", "name": "Gyarados",
+             "url": "https://www.vinted.se/items/2-gyarados",
+             "image": [u("05_gya", "f800", 5)]}) + '</script>')
+        def fake_get(url):
+            return ("User-agent: *\nDisallow: /private"
+                    if url.endswith("/robots.txt") else detail)
+        with patch.dict(os.environ, {"VINTED_SCRAPING_AUTHORIZED": "1"}), \
+                patch.object(v, "catalog_text", side_effect=fake_get), \
+                patch.object(v.time, "sleep"):
+            self.assertEqual(v.enrich_detail_photos(cards, 10, 1), 1)
+        self.assertEqual(cards[1]["sellerImage"], u("05_gya", "f800", 5))
+        self.assertNotIn("imagesChecked", cards[0])
+
 
 if __name__ == "__main__":
     unittest.main()

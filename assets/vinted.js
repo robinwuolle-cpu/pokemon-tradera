@@ -223,6 +223,27 @@
       if(changed) saveManual();
     }catch{}
   }
+  // Manuell kopia (annons som lämnat datan) frös vid
+  // matchningstillfället: saknade den säljarfoto då visade kortet
+  // platshållaren för alltid (Gyarados 8/110, Robin 2026-12-20).
+  // När annonsen syns i datan igen uppdateras kopians foto/säljare/
+  // pris ur den färska posten.
+  function refreshManualSnapshots(){
+    let changed=false;
+    for(const c of cards){
+      const m=manualMatches[cardKey(c)];
+      if(!m||!m.card)continue;
+      for(const k of ["title","url","seller","sellerId","sellerUrl",
+          "sellerImage","sellerImageLarge","sellerImages",
+          "currentPriceSek","buyerTotalPriceSek"]){
+        const v=c[k];
+        if(v==null||v===""||(Array.isArray(v)&&!v.length))continue;
+        if(JSON.stringify(m.card[k])!==JSON.stringify(v)){
+          m.card[k]=Array.isArray(v)?[...v]:v; changed=true;}
+      }
+    }
+    if(changed)saveManual();
+  }
   function visibleCards(){
     const alive=new Set(cards.map(cardKey)), extra=[], seen=new Set();
     for(const c of Object.values(markedCards))
@@ -484,7 +505,7 @@
   window.imgFallbackVinted=function(img){
     if(img.dataset.sellerImg&&img.src!==img.dataset.sellerImg&&!img.dataset.triedSeller){img.dataset.triedSeller="1";
       img.classList.add("sellerimg"); img.src=img.dataset.sellerImg; return;}
-    img.outerHTML=`<div class="noimg">🃏</div>`;
+    img.outerHTML=`<div class="noimg"><span>🃏</span><small>Säljarfoto saknas</small></div>`;
   };
   let setdbCache=null,manualIndexCache=null;
   const lidKey=lid=>{const l=normText(lid).replace(/ /g,"");
@@ -776,7 +797,7 @@
         sellerFirst=!!slides0[0]?.seller;
       const soldExact=cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&cm.name&&(cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual");
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c)?"":' data-condition-eligible="1"'}${soldExact?` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber||"")}" data-sold-set="${esc(cm.setId||"")}" data-sold-set-name="${esc(cm.setName||"")}"`:""}>
-        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller-img="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
+        <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller-img="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg"><span>🃏</span><small>Säljarfoto saknas</small></div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
         ${c.variantNote&&!setRow?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div class="badge-row-primary"><span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge time-badge">Fast pris</span>${markStar}</div>
@@ -951,6 +972,7 @@
       window.SoldArchive?window.SoldArchive.ensureNewest().catch(()=>{}):null]);
     eurSek=Number(d.eurSek)||eurSek;
     cards=Array.isArray(d.cards)?d.cards.filter(c=>c&&typeof c.title==="string"&&Number.isFinite(c.currentPriceSek)&&safeUrl(c.url,vintedHosts)):[];
+    refreshManualSnapshots();
     for(const c of cards)applyManual(c);
     for(const c of Object.values(markedCards))if(c)applyManual(c);
     for(const c of [...cards,...Object.values(markedCards)]){

@@ -381,7 +381,29 @@ async function refreshManualPrices(){
     if (changed) saveManual();
   } catch {}
 }
+// Manuell kopia frös vid matchningstillfället: saknade den
+// säljarfoto då visade kortet platshållaren för alltid (Gyarados
+// 8/110 på Vinted, Robin 2026-12-20). Syns annonsen i datan igen
+// uppdateras kopians foto/säljare/pris ur den färska posten.
+function refreshManualSnapshots(){
+  let changed = false;
+  for (const c of cards) {
+    const m = manualMatches[cardKey(c)];
+    if (!m || !m.card) continue;
+    for (const k of ["title","url","seller","sellerId","sellerUrl",
+        "sellerImage","sellerImageLarge","sellerImages","thumbnail",
+        "currentPriceSek","currentBidSek","endDate"]) {
+      const v = c[k];
+      if (v == null || v === "" || (Array.isArray(v) && !v.length)) continue;
+      if (JSON.stringify(m.card[k]) !== JSON.stringify(v)) {
+        m.card[k] = Array.isArray(v) ? [...v] : v; changed = true;
+      }
+    }
+  }
+  if (changed) saveManual();
+}
 function applyAllManual(){
+  refreshManualSnapshots();
   for (const c of cards) applyManual(c);
   for (const c of Object.values(markedCards)) if (c) applyManual(c);
   // Befintlig data: osäkert pris (trend/30d >10x isär) ska inte visa
@@ -1163,7 +1185,7 @@ function imgFallback(img){
     img.dataset.triedThumb = "1"; img.src = thumb;
     img.classList.remove("cardimg"); img.classList.add("thumb"); return;
   }
-  img.outerHTML = `<div class="noimg">🃏</div>`;
+  img.outerHTML = `<div class="noimg"><span>🃏</span><small>Säljarfoto saknas</small></div>`;
 }
 
 // Samma nyckel som fetch.py: id först, annars namn.
@@ -1769,7 +1791,7 @@ function cardHtml(c, dupGroups){
       (cm.candidates === 1 || cm.productMatch === "verified-id" ||
        cm.productMatch === "manual");
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}${keptEnded(c) && isEndedCard(c)?" ended-kept":""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c) ? "" : ' data-condition-eligible="1"'}${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}"` : ""}>
-      <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
+      <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg"><span>🃏</span><small>Säljarfoto saknas</small></div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote&&!setRow?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
         <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`

@@ -570,7 +570,7 @@ def flight_photos(html, stream=None):
     return photos
 
 
-def extract_item_photos(html, main_url=None):
+def extract_item_photos(html, main_url=None, item_id=None):
     """Alla säljarfoton ur annonsens detaljsida, största varianten per foto.
 
     Katalogen bär bara huvudfotot (verifierat i live-data 2026-12-19:
@@ -584,6 +584,61 @@ def extract_item_photos(html, main_url=None):
     main = photo_token(main_url)
     candidates = []
     stream = flight_stream(html)
+    if not main and item_id is not None:
+        # Katalogen gav inget huvudfoto (Robin 2026-12-20: Gyarados
+        # 8/110 på Vinted visade bara platshållare). Utan huvudfoto
+        # får bara källor med exakt annons-id användas, aldrig
+        # relaterade annonsers gallerier: flight-foton kopplade till
+        # id:t, JSON-LD-produkten för just den här annonsen och
+        # sidans og:image (detaljsidan är annonsens egen sida).
+        exact = flight_photos(html, stream).get(str(item_id))
+        if exact:
+            candidates.append(exact)
+        doc = Document()
+        doc.feed(html)
+        og_image = None
+        for node in doc.root.walk():
+            if node.tag == "meta" and str(
+                    node.attrs.get("property") or
+                    node.attrs.get("name") or "").lower() in (
+                        "og:image", "twitter:image"):
+                og_image = seller_image(node.attrs.get("content"))
+            if node.tag != "script" or str(
+                    node.attrs.get("type")).lower() != "application/ld+json":
+                continue
+            try:
+                raw = json.loads(node.text())
+            except (ValueError, RecursionError):
+                continue
+            for product in json_nodes(raw):
+                typ = product.get("@type", [])
+                if not ("Product" == typ or
+                        isinstance(typ, list) and "Product" in typ):
+                    continue
+                offers = product.get("offers") or {}
+                if isinstance(offers, list):
+                    offers = offers[0] if offers else {}
+                url = product.get("url") or (
+                    offers.get("url") if isinstance(offers, dict) else None)
+                if not isinstance(url, str) or not re.match(
+                        r".*/items/(\d+)", url) or \
+                        listing_id(url) != str(item_id):
+                    continue
+                imgs = all_seller_images(product.get("image"))
+                if imgs:
+                    candidates.append(imgs)
+        if not candidates and og_image:
+            # og:image är detaljsidans eget huvudfoto; bara reserv
+            # när exakt-id-källorna inte gav något.
+            candidates.append([og_image])
+        if not candidates:
+            return []
+        candidates.sort(key=len, reverse=True)
+        return merge_seller_images(*candidates)
+    if not main:
+        # Utan huvudfoto och utan id går annonsens foton inte att
+        # skilja från relaterade annonser — gissa aldrig.
+        return []
     for mark in ('"photos":', '"images":'):
         at = stream.find(mark)
         while at >= 0:
@@ -1281,6 +1336,21 @@ def merge_previous_photos(listings, old):
         # Pausa omhämtning för samma annons-id även om huvudfoto saknas.
         if prev.get("detailRetryAfter") and main == prev_main:
             item["detailRetryAfter"] = prev["detailRetryAfter"]
+        if not main and not item.get("sellerImages") and (
+                prev.get("sellerImage") or prev.get("sellerImages")):
+            # Katalogen tappade bilden den här körningen (samma
+            # annons-id): förra körningens säljarfoto är fortfarande
+            # annonsens eget, så behåll det i stället för
+            # platshållaren. Byter säljaren foto syns det nästa gång
+            # katalogen ger ett huvudfoto (då kontrolleras om).
+            item["sellerImage"] = prev.get("sellerImage")
+            item["sellerImageLarge"] = prev.get("sellerImageLarge")
+            item["sellerImages"] = merge_seller_images(
+                prev.get("sellerImages"))
+            if prev.get("imagesChecked"):
+                item["imagesChecked"] = True
+                kept += 1
+            continue
         # En saknad bildidentitet är inte bevis på oförändrad bild.
         if not main or main != prev_main:
             continue
@@ -1361,7 +1431,16 @@ def enrich_detail_photos(cards, delay, limit, deadline=None, robots_text=None, s
     todo = [c for c in cards
             if (not c.get("imagesChecked")
                 or (c.get("sellerId") and not c.get("seller")
-                    and not c.get("sellerChecked"))) and not deferred(c)][:limit]
+                    and not c.get("sellerChecked"))) and not deferred(c)]
+    # Annonser helt utan säljarfoto först (platshållare på kortet),
+    # sedan okontrollerade gallerier, sist bara säljarnamn. Stabil
+    # sortering behåller visningsordningen inom varje grupp.
+    def _photo_rank(c):
+        if not c.get("sellerImage") and not c.get("sellerImages"):
+            return 0
+        return 1 if not c.get("imagesChecked") else 2
+    todo.sort(key=_photo_rank)
+    todo = todo[:limit]
     if not todo:
         return 0
     if os.environ.get("VINTED_SCRAPING_AUTHORIZED") != "1":
@@ -1435,10 +1514,15 @@ def enrich_detail_photos(cards, delay, limit, deadline=None, robots_text=None, s
         card.pop("detailRetryAfter", None)
         if re.search(r"verify (?:that )?you are human|access denied|request blocked|captcha challenge", html, re.I):
             raise PauseScrape("Vinted visade ett åtkomst- eller verifieringshinder; inga fler anrop.")
-        imgs = extract_item_photos(html, card.get("sellerImage"))
+        imgs = extract_item_photos(html, card.get("sellerImage"),
+                                    card.get("id"))
         if imgs:
             card["sellerImages"] = merge_seller_images(
                 imgs, card.get("sellerImages"))
+            if not card.get("sellerImage"):
+                card["sellerImage"] = card["sellerImages"][0]
+            if not card.get("sellerImageLarge"):
+                card["sellerImageLarge"] = card["sellerImages"][0]
             main = photo_token(card.get("sellerImage"))
             same = [u for u in card["sellerImages"]
                     if photo_token(u) == main]
