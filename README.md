@@ -289,3 +289,39 @@ Webbnotiser kräver fortsatt att appen är öppen. På äldre Android-APK
 är favorit- och prislarm i bakgrundsjobbet gemensamma: båda måste vara på
 för att bakgrundsjobbet ska få favoriter. När appen är öppen fungerar
 reglagen separat. Se ADMIN-SETUP.md för regeltest och publicering.
+
+## POKÉX – marknadsläget (Avslutade)
+
+Direkt under Träffsäkerhet i Tradera och Mix. POKÉX använder den gemensamma
+sålda-historiken, oberoende av personliga filter, märkningar och skickbetyg.
+Ingen ny tjänst eller API-nyckel krävs; befintlig GitHub Pages/Actions-drift
+och Firebase Spark behålls.
+
+- **Marknadsindex:** 100 × summan verifierade slutpriser / summan positiva
+  sparade Cardmarket-referensvärden, exklusive frakt. Marknadsrabatt = 100
+  minus index (negativ rabatt = premie). Detta är relativvärde, inte en
+  skattning av hela Sveriges Pokémonmarknad eller garanterad nettovinst.
+- **Potentiella fynd:** andel slutpriser på eller under arkivets sparade
+  positiva maxbud, av de jämförbara försäljningar som har ett sådant maxbud.
+  Träffar med okänd frakt anges separat; inget maxbud gissas.
+- **Underlag:** upp till 30 föregående kalenderdagar + aktuell arkivdag
+  (Stockholmstid), exakt matchade ograderade enskilda kort med verkligt
+  positivt slutpris och värde; osäkra/flaggade poster, dubbletter och
+  Vinteds osålda fastpriser utesluts. Sparade referenspriser kan ha
+  berikats senare och kan avvika från dagens blandvärde.
+- **Historik:** värdeindex per avslutad kalenderdag med minst fem giltiga
+  försäljningar. Faktisk arkivhistorik, inga påhittade punkter.
+- **Trend:** medianen av procentförändringar i slutprismedianen per samma
+  produkt-ID och finish, två hela sjudagarsperioder. Minst 30 försäljningar
+  och fem observerade dagar i varje period, minst tio produkter med
+  minst två försäljningar per period. Över +5 % = Bull market, under −5 %
+  = Bear market, annars Neutral. Återhämtning om föregående motsvarande
+  veckojämförelse var under −5 % och senaste över +5 %. Trösklar är
+  heuristik, inte investeringssignaler; skick/språk kan skilja sig.
+  Otillräckligt underlag visas som Ej fastställd.
+- Indexet kontrolleras när Avslutade öppnas/uppdateras (högst var femte
+  minut); relevanta månadsfiler laddas vid ny arkivgeneration, gamla data
+  behålls vid fel. Arkivets senaste tid och period visas. En äldre månad
+  som ännu inte finns lokalt markeras som ofullständig.
+
+Offline: `node tests/test_pokex.js` (mått, filter, historik, trend och arkivuppdatering).

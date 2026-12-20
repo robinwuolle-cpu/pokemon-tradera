@@ -537,3 +537,19 @@ body.listing-profile-open{overflow:hidden}
 .profile-sold{margin:10px 0}
 .listing-profile-foot{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg,#14161c)}
 .listing-profile-foot .profile-go{background:var(--gold);color:#14161c;box-shadow:0 6px 18px rgba(255,203,5,.22);display:flex;align-items:center;justify-content:center;min-height:56px;font-size:18px;font-weight:800;border-radius:14px;text-decoration:none}
+
+/* POKÉX — samma panel- och sifferkort som Träffsäkerhet. */
+.pokex-panel .quick{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pokex-panel .quick strong{font-size:clamp(17px,4vw,25px);overflow-wrap:anywhere}
+.pokex-panel .quick>div{min-width:0}
+.pokex-panel .quick>div:last-child{grid-column:1/-1}
+.pokex-panel .quick span{min-height:0}
+.pokex-panel p{margin:6px 0 10px}
+.px-analysis,.px-history{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.px-analysis p{font-size:14px;color:var(--txt)}
+.px-history svg{display:block;width:100%;max-width:620px;height:auto;margin:8px auto}
+.px-history svg text{font-size:11px;fill:var(--dim)}
+.px-ref{stroke:var(--dim);stroke-dasharray:4 4;stroke-width:1}
+.px-line{stroke:var(--gold);stroke-width:2;fill:none}
+.px-dot{fill:var(--gold)}
+@media(min-width:720px){.pokex-panel .quick{grid-template-columns:repeat(5,minmax(0,1fr))}.pokex-panel .quick>div:last-child{grid-column:auto}}
