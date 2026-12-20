@@ -1,0 +1,26 @@
+name: Testa POKÉX marknadsstatistik
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'assets/pokex.js'
+      - 'assets/statistik.js'
+      - 'assets/style.css'
+      - 'tests/test_pokex.js'
+      - 'tests/test_pokex_browser.cjs'
+      - '.github/workflows/test-pokex.yml'
+permissions:
+  contents: read
+jobs:
+  market:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/test_pokex.js
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/test_pokex_browser.cjs

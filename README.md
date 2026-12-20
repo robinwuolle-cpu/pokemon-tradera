@@ -290,9 +290,9 @@ Webbnotiser kräver fortsatt att appen är öppen. På äldre Android-APK
 för att bakgrundsjobbet ska få favoriter. När appen är öppen fungerar
 reglagen separat. Se ADMIN-SETUP.md för regeltest och publicering.
 
-## POKÉX – marknadsläget (Avslutade)
+## POKÉX – marknadsläget (Statistik)
 
-Direkt under Träffsäkerhet i Tradera och Mix. POKÉX använder den gemensamma
+Under Statistik, i POKÉX-panelen. POKÉX använder den gemensamma
 sålda-historiken, oberoende av personliga filter, märkningar och skickbetyg.
 Ingen ny tjänst eller API-nyckel krävs; befintlig GitHub Pages/Actions-drift
 och Firebase Spark behålls.
@@ -319,9 +319,18 @@ och Firebase Spark behålls.
   veckojämförelse var under −5 % och senaste över +5 %. Trösklar är
   heuristik, inte investeringssignaler; skick/språk kan skilja sig.
   Otillräckligt underlag visas som Ej fastställd.
-- Indexet kontrolleras när Avslutade öppnas/uppdateras (högst var femte
-  minut); relevanta månadsfiler laddas vid ny arkivgeneration, gamla data
-  behålls vid fel. Arkivets senaste tid och period visas. En äldre månad
+- **Säljtrycksindex:** 0–100, där 50 är neutralt, högre värde betyder prispress
+  och lägre betyder prislyft. Utgår från samma produkt-ID/finish som trenden,
+  och räknar försäljningar för just dessa gemensamma korttyper. Två hela
+  sjudagarsperioder efter arkivets första observerade dag, alla sju dagar
+  observerade, minst 30 gemensamma försäljningar per vecka och tio korttyper.
+  Prisförändringens neutralzon ±5 %, därefter linjär skala till 50 poäng vid
+  ±20 %. Volymfaktor = 1 + volymförändring (andel), begränsad till 0,5–1,5;
+  index begränsas till 0–100. Volymändring över ±15 % märks som ökande/avtagande.
+  Volym ensam ger aldrig sälj- eller köpsignal. Ofullständigt arkiv eller
+  otillräckligt underlag ger ingen signal. Arkivets täckning kan variera;
+  indikatorn mäter observerade avslut, inte osålda annonser eller orsakssamband.
+- Statistik laddar hela arkivet vid öppning/omladdning; Arkivets senaste tid och period visas. En äldre månad
   som ännu inte finns lokalt markeras som ofullständig.
 
 Offline: `node tests/test_pokex.js` (mått, filter, historik, trend och arkivuppdatering).

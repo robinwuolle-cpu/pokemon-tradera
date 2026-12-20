@@ -49,6 +49,39 @@ assert.match(X.panel([],{generatedAt:stamp},S.isVerified,new Set()),/Inväntar/)
 assert.match(fs.readFileSync(root+"/assets/statistik.js","utf8"),/window\.PokeX\.panel\(records, index, SA\.isVerified, SA\.loadedMonths\)/);
 assert.doesNotMatch(fs.readFileSync(root+"/assets/app.js","utf8"),/PokeX\.panel/);
 assert.match(fs.readFileSync(root+"/sw.js","utf8"),/"assets\/pokex.js"/);
+
+ // Säljtryck: två fulla veckor efter arkivets startdag. Jämför
+ // volym för exakt samma produkt/finish; nya produkter och pågående
+ // dag får inte skapa falskt säljtryck.
+const seed=row("2026-12-05",100);
+const pressureSample=(prices,extraCopies=0)=>{
+ const rs=[seed,...sample(prices)];
+ const newest=rs.filter(r=>r.endDate>="2026-12-13");
+ for(let i=0;i<extraCopies;i++)for(const r of newest)
+   rs.push({...r,id:++id});
+ return rs;
+};
+const fall=X.calculate(pressureSample([100,90],1),stamp,S.isVerified).pressure;
+assert.equal(fall.signal,"Ökat säljtryck");
+assert.equal(fall.score,75);assert.equal(fall.volume,100);
+assert.equal(fall.previousCount,70);assert.equal(fall.recentCount,140);
+const rise=X.calculate(pressureSample([100,110],1),stamp,S.isVerified).pressure;
+assert.equal(rise.signal,"Ökat köptryck");assert.equal(rise.score,25);
+assert.equal(X.calculate(pressureSample([100,100],2),stamp,S.isVerified).pressure.score,50);
+assert.equal(X.calculate(sample([100,90]),stamp,S.isVerified).pressure,null,"arkivets startdag ska inte ingå");
+assert.equal(X.calculate(pressureSample([100,90]).filter(r=>!r.endDate.startsWith("2026-12-15")),stamp,S.isVerified).pressure,null,"saknad dag");
+const other=pressureSample([100,90]);
+for(let i=0;i<50;i++)other.push(row("2026-12-18",5,{cardmarket:{idProduct:999,confidence:"exact",candidates:1,finish:"standardtryck"}}));
+other.push(row("2026-12-20",999,{endDate:"2026-12-20T01:00:00+01:00"}));
+const normal=X.calculate(other,stamp,S.isVerified).pressure;
+assert.equal(normal.volume,0);assert.equal(normal.recentCount,70);assert.equal(normal.score,67);
+assert.equal(X.sellingPressure({change:-10,previousCount:70,recentCount:35,previousDays:7,recentDays:7,products:10},1,20).signal,"Prispress · lägre aktivitet");
+assert.equal(X.sellingPressure({change:50,previousCount:70,recentCount:140,previousDays:7,recentDays:7,products:10},1,20).score,0);
+const pHtml=X.panel(pressureSample([100,90],1),{generatedAt:stamp,months:[{month:"2026-12"}]},S.isVerified,new Set(["2026-12"]));
+assert.match(pHtml,/Säljtrycksindex/);assert.match(pHtml,/75 \/ 100/);assert.match(pHtml,/Ökat säljtryck/);
+assert.match(X.panel(pressureSample([100,90],1),{generatedAt:stamp,months:[{month:"2026-12"}]},S.isVerified,new Set()),/Ingen signal ännu/);
+assert.match(X.panel(rows,{generatedAt:stamp},S.isVerified,new Set()),/Inväntar jämförbart underlag/);
+
 console.log("POKÉX OK");
 
 // Uppdatering av delat arkiv: två månader laddas, ny generation ersätter

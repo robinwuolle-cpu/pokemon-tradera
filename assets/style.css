@@ -685,3 +685,9 @@ body.listing-profile-open{overflow:hidden}
 /* Avslutad medan listan är öppen: ligger kvar nedtonad på sin plats (Robin 2026-12-20) */
 .card.ended-kept{opacity:.55}
 .card.ended-kept .time-badge{font-weight:700}
+
+/* POKÉX säljtryck: tre kompakta mått, fullbredd för signalen på mobil. */
+.px-pressure .quick{grid-template-columns:repeat(2,minmax(0,1fr))}
+.px-pressure .quick>div:first-child{grid-column:1/-1}
+.px-pressure .quick>div:last-child{grid-column:auto}
+@media(min-width:720px){.px-pressure .quick{grid-template-columns:repeat(3,minmax(0,1fr))}.px-pressure .quick>div:first-child{grid-column:auto}}

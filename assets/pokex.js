@@ -41,11 +41,41 @@
       return m;
     };
     const g1=groups(a), g2=groups(b), changes=[];
+    let previousCount=0, recentCount=0;
     for (const [k,v] of g1) {
       const w=g2.get(k);
-      if (v.length>=2 && w?.length>=2) changes.push(100*(median(w)/median(v)-1));
+      if (v.length>=2 && w?.length>=2) {
+        changes.push(100*(median(w)/median(v)-1));
+        previousCount+=v.length; recentCount+=w.length;
+      }
     }
-    return changes.length>=10 ? {change:median(changes), products:changes.length} : null;
+    return changes.length>=10 ? {change:median(changes), products:changes.length,
+      previousCount, recentCount, previousDays:new Set(a.map(r=>r.day)).size,
+      recentDays:new Set(b.map(r=>r.day)).size} : null;
+  }
+  // Säljtrycksindikator: jämför samma produkt-ID + finish i båda veckorna.
+  // Volym förstärker prisriktningen, men ensam kan den aldrig ange köp/sälj.
+  // En observerad dag före fönstret krävs för att inte räkna arkivets startdag.
+  function sellingPressure(recent, first, end) {
+    if (!recent || first==null || first>=end-14 ||
+        recent.previousDays!==7 || recent.recentDays!==7 ||
+        recent.previousCount<30 || recent.recentCount<30) return null;
+    const price=recent.change;
+    const volume=100*(recent.recentCount/recent.previousCount-1);
+    const activity= Math.max(.5,Math.min(1.5,1+volume/100));
+    // 50 = neutral; ±5 % prisförändring neutralzon. Vid ±20 %
+    // och oförändrad volym når index ytterläget. Volym är en modifierare.
+    const delta=Math.sign(price)*Math.max(0,Math.abs(price)-5)/15*50*activity;
+    const score=Math.round(Math.max(0,Math.min(100,50-delta)));
+    const direction=price < -5 ? "fallande" : price > 5 ? "stigande" : "stabil";
+    const activityLabel=volume>15?"Ökande":volume < -15?"Avtagande":"Stabil";
+    const signal=direction==="fallande"
+      ? (volume>15?"Ökat säljtryck":volume < -15?"Prispress · lägre aktivitet":"Prispress")
+      : direction==="stigande"
+        ? (volume>15?"Ökat köptryck":volume < -15?"Prislyft · lägre aktivitet":"Prislyft")
+        : "Neutral prisriktning";
+    return {score,price,volume,signal,direction,activityLabel,
+      previousCount:recent.previousCount,recentCount:recent.recentCount,products:recent.products};
   }
   function calculate(records, generatedAt, verify) {
     const cutoff = Date.parse(generatedAt);
@@ -78,8 +108,10 @@
     if (recent) trend=recent.change>5
       ? (previous && previous.change < -5 ? "Återhämtning" : "Bull market")
       : recent.change < -5 ? "Bear market" : "Neutral";
-    return {...metrics(rows), history, recent, trend, end,
-      first:rows.length ? Math.min(...groups.keys()) : null,
+    const first=rows.length ? Math.min(...groups.keys()) : null;
+    const pressure=sellingPressure(recent,first,end);
+    return {...metrics(rows), history, recent, trend, pressure, end,
+      first,
       last:rows.length ? Math.max(...groups.keys()) : null};
   }
   const num = n=>n.toLocaleString("sv-SE",{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -99,6 +131,13 @@
     });
     return `<div class="px-history"><strong>Historik · värdeindex per dag</strong><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Värdeindex per avslutad dag, ${label(first)} till ${label(last)}. Referens 100."><line x1="${L}" y1="${y(100)}" x2="${W-R}" y2="${y(100)}" class="px-ref"/><text x="2" y="${y(100)+4}">100</text>${lines}<text x="${L}" y="${H-5}">${label(first).slice(5)}</text><text x="${W-R}" y="${H-5}" text-anchor="end">${label(last).slice(5)}</text></svg><div class="small">Varje punkt = verkliga slutpriser mot sparade referensvärden. Saknade dagar lämnas tomma.</div></div>`;
   }
+  function pressureHtml(m,partial) {
+    const p=partial?null:m.pressure;
+    const head='<div class="px-analysis px-pressure"><strong>Säljtrycksindex</strong>';
+    if(!p) return head+'<div class="small">Inväntar jämförbart underlag: två hela sjudagarsperioder efter arkivets startdag, minst 30 matchade avslut och 10 gemensamma korttyper per jämförelse. Ingen signal ännu.</div></div>';
+    const color=p.direction==="fallande"?"q-bad":p.direction==="stigande"?"q-good":"";
+    return head+`<div class="quick"><div class="${color}"><span>Säljtryck (50 = neutral)</span><strong>${p.score} / 100</strong><small>${p.signal}</small></div><div><span>Prisförändring</span><strong>${signed(p.price)}</strong><small>Samma kort och finish</small></div><div><span>Handelsaktivitet</span><strong>${signed(p.volume)}</strong><small>${p.activityLabel} · ${p.recentCount} mot ${p.previousCount} sålda</small></div></div><p class="small">${p.products} jämförbara korttyper · ${label(m.end-7)}–${label(m.end-1)} jämfört med ${label(m.end-14)}–${label(m.end-8)}. Högt index = fallande priser, förstärkt av ökande aktivitet; lågt = stigande priser. Indikator för appens urval, inte direkt mått på utbud/efterfrågan eller bevis för orsaken till prisrörelser.</p></div>`;
+  }
   function panel(records,index,verify,loadedMonths) {
     const m=calculate(records,index?.generatedAt,verify);
     const head='<section class="panel pokex-panel" aria-label="POKÉX marknadsläge"><strong>📈 POKÉX · Marknadsläget</strong>';
@@ -117,8 +156,8 @@
       cell("Marknadstrend",m.trend,m.recent?`${signed(m.recent.change)} · ${m.recent.products} jämförbara kort`:"För lite jämförbar historik",trendClass)+
       '</div><div class="px-analysis"><strong>Marknadsanalys</strong><p>'+analysis+
       (m.recent?" Trenden mäter medianförändringen för samma kort och finish mellan två hela sjudagarsperioder.":" Prisriktningen kan ännu inte fastställas.")+
-      '</p></div>'+graph(m.history)+
+      '</p></div>'+pressureHtml(m,partial)+graph(m.history)+
       `<div class="small">Arkiv uppdaterat ${new Date(index.generatedAt).toLocaleString("sv-SE",{timeZone:"Europe/Stockholm"})}.${stale?" ⚠️ Arkivet är äldre än 6 timmar.":""}${partial?" Äldre månad saknas i laddat arkiv — historiken är ofullständig.":""} Oberoende av dina filter. Slutpris exkl. frakt; skick och språk kan variera. Inga Vinted-fastpriser.</div></section>`;
   }
-  window.PokeX={calculate,panel};
+  window.PokeX={calculate,panel,sellingPressure};
 })();
