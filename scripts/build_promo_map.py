@@ -25,6 +25,16 @@ from build_setdb import get_json, compact, CM_PRODUCTS, TCGDEX
 ROOT = Path(__file__).resolve().parent.parent
 PROMO_RE = re.compile(r"promo", re.I)
 
+# Individuellt verifierade produkter där namn+attacker inte räcker:
+# Rayquaza EX XY66 (grön) och XY69 (shiny) i XY Black Star Promos
+# har identiska attacker (Mega Ascension/Aeroscream) och fyra
+# Cardmarket-produkter delar namn+attacker, så attackpoängen blir
+# oavgjord och båda tappades. ID verifierade 2026-12-20 mot
+# Cardmarkets prisguide + externa kortdatabaser (se CM_VERIFIED i
+# fetch.py). Tillämpas efter attackmappningen så en omkörning av
+# det här skriptet inte tappar dem igen.
+VERIFIED = {"xyp": {"XY66": 289723, "XY69": 289780}}
+
 
 def is_promo(s):
     return bool(PROMO_RE.search(s["name"])) or s["id"].startswith("pop") \
@@ -96,6 +106,9 @@ def main():
             best = [p for score, p in scored if score == top]
             if top > 0 and len(best) == 1:
                 mapping[lid] = best[0]["idProduct"]
+        for lid, pid in VERIFIED.get(s["id"], {}).items():
+            if any(p["idProduct"] == pid for p in prods):
+                mapping[lid] = pid
         s["cmProducts"] = mapping
         print(f"{s['id']} {s['name']}: expansion {exp}, "
               f"{len(mapping)}/{len(s['cards'])} exakt via nummer/attack")

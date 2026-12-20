@@ -1191,3 +1191,33 @@ check("japansk promokod parsas",
 check("PC-sökning japansk promo",
       "Japanese" in fetch.pricecharting_query(
           "Rayquaza EX 123/XY-P japansk CGC 8", DB))
+
+# XY Black Star Promos Rayquaza EX XY66/XY69 (Robin 2026-12-20:
+# "Den har inget set matchning"): samma namn+attacker
+# (Mega Ascension/Aeroscream) och fyra Cardmarket-produkter med
+# samma namn+attacker i expansion 1612 gjorde attackmappningen
+# oavgjord, så båda tappades. Verifierade ID (CM_VERIFIED):
+# XY66 grön = 289723, XY69 shiny = 289780 — aldrig 2018-
+# dubbletterna 363674/363675 och aldrig varandras pris.
+xy_cm_prods = [
+    {"idProduct": pid, "name": "Rayquaza EX [Mega Ascension | Aeroscream]",
+     "idExpansion": 1612}
+    for pid in (289723, 289780, 363674, 363675)]
+xy_cm = ({}, {289723: {"trend": 63.18, "avg30": 40.57},
+              289780: {"trend": 63.37, "avg30": 75.08},
+              363674: {"trend": 9.79, "avg30": 8.96},
+              363675: {"trend": 23.8, "avg30": 21.24}},
+         None, {1612: xy_cm_prods})
+for title, pid, avg30 in [
+        ("Rayquaza EX XY66 XY Black Star Promos Pokemon", 289723, 40.57),
+        ("Rayquaza EX XY69 XY Black Star Promos Pokemon", 289780, 75.08)]:
+    m = fetch.match_by_number(title, xy_cm, DB)
+    check(f"XY-promo {pid} exakt setmatchning",
+          m and m["confidence"] == "exact"
+          and m["setName"] == "XY Black Star Promos"
+          and m["idProduct"] == pid and m["avg30Eur"] == avg30, m)
+xy_index = fetch.build_manual_index(xy_cm, DB)["cards"]
+check("XY66/XY69 i manual_index",
+      xy_index.get("xyp|xy66", [None] * 4)[3] == 289723
+      and xy_index.get("xyp|xy69", [None] * 4)[3] == 289780,
+      {k: xy_index.get(k) for k in ("xyp|xy66", "xyp|xy69")})

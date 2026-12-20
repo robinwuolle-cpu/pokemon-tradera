@@ -191,6 +191,21 @@ CM_VERIFIED = {
     # Syskon: Celebrations Classic Collection Gardevoir ex δ
     # tappades för att δ i produktnamnet inte matchar setdb-namnet.
     ("cel25cc", "cc14"): (576784, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=576784"),
+    # XY Black Star Promos Rayquaza EX XY66 (vanlig grön) och XY69
+    # (shiny svart/guld) har samma namn, HP, illustratör och attacker
+    # (Mega Ascension/Aeroscream), så attackmappningen i
+    # build_promo_map.py kan inte skilja dem — båda tappades ur
+    # matchningen/manual_index (Robin 2026-12-20: "Den har inget set
+    # matchning"). Fyra produkter med samma namn+attacker finns i
+    # expansion 1612 (289723/289780 + 2018-dubbletterna
+    # 363674/363675). XY66=289723 verifierat mot Cardmarkets
+    # prisguide 2026-12-20 (trend 63,18 €, avg30 40,57 €, low 10 € =
+    # XY66 hos getmint/eyevotcg/cardlogs) och XY69=289780 (trend
+    # 63,37 €, avg30 75,08 €, low 20 € = XY69 hos tcggraph/
+    # dexoverse). TCGdex thirdParty pekar fel för båda (XY66 ->
+    # XY64:s produkt, XY69 -> 289723), använd den inte här.
+    ("xyp", "xy66"): (289723, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=289723"),
+    ("xyp", "xy69"): (289780, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=289780"),
 }
 
 # Dessa fyra 30th Celebration Pikachu ex är holo i sitt standardtryck.
