@@ -184,10 +184,20 @@
     clone.querySelector(".sold-table-btn")?.remove();
     clone.querySelectorAll("[data-manual],[data-owned-key]," +
       "[data-mark],[data-star]").forEach(el => el.remove());
+    // Säljaren i profilen är ingången till säljarvyn (Robin
+    // 2026-12-20): tryck stänger profilen och samlar alla
+    // säljarens kvarvarande annonser i listan bakom.
     clone.querySelectorAll("[data-seller]").forEach(el => {
-      const span = document.createElement("span");
-      span.textContent = el.textContent;
-      el.replaceWith(span);
+      el.title = "Visa alla säljarens kvarvarande annonser";
+      el.addEventListener("click", () => {
+        const key = el.dataset.seller;
+        closeProfile();
+        const target = [...document.querySelectorAll("[data-seller]")]
+          .find(x => x.dataset.seller === key &&
+            !x.closest(".listing-profile"));
+        if (target) target.click();
+        else if (window.PokeFilterSeller) window.PokeFilterSeller(key);
+      });
     });
     const profileHeading = arrangeProfileGallery(clone, href);
     // Rubrik/bildkredit-länkarna i klonen ska inte loopa tillbaka

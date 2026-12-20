@@ -589,3 +589,4 @@ body.listing-profile-open{overflow:hidden}
 .match-flag-button:disabled{opacity:.65;cursor:default}
 .listing-profile .match-flag-button{top:8px}
 .imgwrap:has(.match-flag-button)>.cardimg,.imgwrap:has(.match-flag-button)>.noimg{width:calc(100% - 58px);margin-right:58px}
+.seller-panel button{margin-top:8px;min-height:44px}

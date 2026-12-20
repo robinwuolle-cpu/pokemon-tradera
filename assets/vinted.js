@@ -406,13 +406,27 @@
       opts.map(([k,e])=>`<option value="${esc(k)}">${esc(e.name)} (${e.n} st)</option>`).join("");
     $("seller").disabled=!counts.size;
   }
+  // Säljarvy (Robin 2026-12-20): alla säljarens kvarvarande
+  // annonser samlade, andra filter får inte gömma några.
+  function sellerRemainingPanel(list,name){
+    return `<div class="panel seller-panel"><strong>👤 ${esc(name)} · Vinted</strong>`+
+      `<div class="small">${list.length} kvarvarande annonser samlade.</div>`+
+      `<button type="button" data-clear-seller>Visa alla säljare</button></div>`; }
   function filterSeller(key){
     const sel=$("seller");
     if(key&&![...sel.options].some(o=>o.value===key)){
       const c=cards.find(x=>sellerKey(x)===key), o=document.createElement("option");
       o.value=key; o.textContent=`${c?.seller||"Säljare"} (${c?.sellerCount??1} st)`; sel.appendChild(o);}
-    sel.value=key; shown=PAGE; render(); window.scrollTo({top:0,behavior:"smooth"});
+    sel.value=key; view="all";
+    document.querySelectorAll("[data-view]").forEach(x=>
+      x.classList.toggle("active",x.dataset.view==="all"));
+    for(const id of ["q","kind","condition"])if($(id))$(id).value="";
+    for(const id of ["onlyMatched","hideOverMaxbid","profitFirst",
+        "quickBuy","dupCheapest","hideOwned"])if($(id))$(id).checked=false;
+    shown=Math.max(PAGE,cards.filter(c=>sellerKey(c)===key).length);
+    render(); window.scrollTo({top:0,behavior:"smooth"});
   }
+  window.PokeFilterSeller=filterSeller;
   // Bara säljarbilder visas (ingen kortbild, Robin 2026-12-19).
   window.imgFallbackVinted=function(img){
     if(img.dataset.seller&&img.src!==img.dataset.seller&&!img.dataset.triedSeller){img.dataset.triedSeller="1";
@@ -629,7 +643,7 @@
       // ograderat/Fast pris/Följer (Robin 2026-12-19 19:00).
       const sellerRow=c.seller
         ?`<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
-          (c.sellerCount>1?` · ${c.sellerCount} annonser`:` · 1 annons`)+
+          (c.sellerCount>1?` · ${c.sellerCount} kvar · visa alla`:` · 1 annons`)+
           (sellerUrl?` · <a href="${esc(sellerUrl)}" aria-label="Alla säljarens Pokémonkort på Vinted">alla ↗</a>`:"")+`</div>`
         :sellerUrl?`<div class="small seller seller-row">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`:"";
       const profit=potentialProfitSek(c);
@@ -715,7 +729,7 @@
       hideOwned=$("hideOwned")?.checked;
     updateCounts();
     let list=visibleCards().filter(c=>
-      (view==="all"?markOf(c)!=="uninterested"
+      (view==="all"?(seller||markOf(c)!=="uninterested")
         :view==="mismatched"?!!(c.suspect||manualOf(c)||window.PokeCorrections?.flagFor("vinted",c.id))
         :view==="favorites"?isFavorite(c)
         :markOf(c)===view)&&
@@ -750,7 +764,10 @@
     by.quick=(a,b)=>((priceRatio(a)??9)-(priceRatio(b)??9))||by.deal(a,b);
     list.sort(quickBuy?by.quick:profitFirst?by.profit:(by[sort]||by.deal));
     let panels="";
-    if(seller&&list.length)panels+=combinedPanel(list,list.find(c=>c.seller)?.seller||"vald säljare");
+    if(seller&&view==="all"){const name=list.find(c=>c.seller)?.seller||
+        cards.find(c=>sellerKey(c)===seller)?.seller||"vald säljare";
+      panels+=sellerRemainingPanel(list,name);
+      if(list.length)panels+=combinedPanel(list,name);}
     else if(view==="interested"){ const bySeller=new Map();
       for(const c of list){ const k=sellerKey(c); if(!k)continue;
         if(!bySeller.has(k))bySeller.set(k,[]); bySeller.get(k).push(c); }
@@ -778,6 +795,8 @@
     restoreAnchor(anchor);
     const find=k=>visibleCards().find(x=>cardKey(x)===k);
     document.querySelectorAll("[data-seller]").forEach(b=>b.addEventListener("click",()=>filterSeller(b.dataset.seller)));
+    document.querySelectorAll("[data-clear-seller]").forEach(b=>b.addEventListener("click",()=>{
+      $("seller").value="";shown=PAGE;render();window.scrollTo({top:0,behavior:"smooth"});}));
     document.querySelectorAll("[data-mark]").forEach(b=>b.addEventListener("click",()=>{
       const c=find(b.dataset.key); if(c)setMark(c,b.dataset.mark);}));
     document.querySelectorAll("[data-manual]").forEach(b=>b.addEventListener("click",()=>{

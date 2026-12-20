@@ -1154,6 +1154,19 @@ function fillSellers(){
   if (prevSeller && [...$("seller").options].some(o => o.value === prevSeller))
     $("seller").value = prevSeller;
 }
+// Säljarvy (Robin 2026-12-20): tryck på säljaren samlar ALLA
+// säljarens kvarvarande annonser på ett ställe, närmast avslut
+// först — andra filter/vyer får inte gömma några av dem.
+function sellerRemainingPanel(list, name){
+  const next = list.filter(c => !isVinted(c) && c.endDate)
+    .sort((a,b) => endTime(a) - endTime(b))[0];
+  const source = list[0] ? SOURCE_LABEL[list[0].source || "tradera"] : "";
+  return `<div class="panel seller-panel"><strong>👤 ${esc(name)}${source ? " · " + source : ""}</strong>` +
+    `<div class="small">${list.length} kvarvarande ${list.some(isVinted) ? "annonser" : "auktioner"} samlade` +
+    (next ? ` · nästa avslut om ${timeLeft(next.endDate)}` : "") +
+    ` · närmast avslut först.</div>` +
+    `<button type="button" data-clear-seller>Visa alla säljare</button></div>`;
+}
 function filterSeller(key){
   const sel = $("seller");
   if (key && ![...sel.options].some(o => o.value === key)) {
@@ -1163,10 +1176,24 @@ function filterSeller(key){
     o.textContent = `${c?.seller || "Säljare"}${MIX && c ? " (" + SOURCE_LABEL[c.source || "tradera"] + ")" : ""} (${c?.sellerCount ?? 1} st)`;
     sel.appendChild(o);
   }
-  sel.value = key; shown = PAGE; render();
+  sel.value = key;
+  // Samla allt kvar: nollställ filter som kan gömma säljarens
+  // annonser, gå till huvudvyn och sortera på närmast avslut.
+  view = "all";
+  document.querySelectorAll("[data-view]").forEach(x =>
+    x.classList.toggle("active", x.dataset.view === "all"));
+  for (const id of ["q","kind","condition"]) if ($(id)) $(id).value = "";
+  for (const id of ["onlyMatched","hideOverMaxbid","profitFirst",
+      "quickBuy","dupCheapest","hideOwned"])
+    if ($(id)) $(id).checked = false;
+  if ($("sort")) $("sort").value = "end";
+  shown = Math.max(PAGE, cards.filter(c =>
+    sellerKey(c) === key && !isEndedCard(c)).length);
+  render();
   window.scrollTo({top: 0, behavior: "smooth"});
 }
 
+window.PokeFilterSeller = filterSeller;
 function verifiedComparison(c) {
   const cm=c.cardmarket;
   return !!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
@@ -1562,7 +1589,7 @@ function cardHtml(c, dupGroups){
     const sellerRow = c.seller
       ? `<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
         (c.sellerCount > 1
-          ? ` · ${c.sellerCount} ${isVinted(c) ? "annonser" : "auktioner idag"}`
+          ? ` · ${c.sellerCount} kvar · visa alla`
           : ` · 1 ${isVinted(c) ? "annons" : "auktion idag"}`) +
         (sellerUrl ? ` · <a href="${esc(sellerUrl)}" aria-label="Alla säljarens Pokémonkort på Vinted">alla ↗</a>` : "") + `</div>`
       : sellerUrl
@@ -1679,7 +1706,7 @@ function render(keepKey){
   let list = sourceList.filter(c =>
     // Huvudlistan döljer ointressanta och alla avslutade (avslutade
     // syns bara i Avslutade-arkivet); märkta vyer visar bara sina egna.
-    (view === "all" ? markOf(c) !== "uninterested" && !isEndedCard(c)
+    (view === "all" ? (seller || markOf(c) !== "uninterested") && !isEndedCard(c)
       : view === "ended" ? isEndedCard(c)
       : view === "mismatched" ? !!(c.suspect || manualOf(c) ||
           window.PokeCorrections?.flagFor(c.source || "tradera", c.id))
@@ -1753,6 +1780,7 @@ function render(keepKey){
   by.quick = (a,b) => ((priceRatio(a) ?? 9) - (priceRatio(b) ?? 9)) ||
     endTime(a) - endTime(b);
   list.sort(quickBuy ? by.quick : profitFirst ? by.profit
+    : seller && view === "all" && sort === "deal" ? by.end
     : view === "all" ? by[sort]
     : view === "ended" ? (a,b)=>endTime(b)-endTime(a)
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
@@ -1806,9 +1834,13 @@ function render(keepKey){
       }
     }
   }
-  if (seller && list.length)
-    panels += combinedShippingPanel(list,
-      list.find(c => c.seller)?.seller || "vald säljare");
+  if (seller && view === "all") {
+    const name = list.find(c => c.seller)?.seller ||
+      cards.find(c => sellerKey(c) === seller)?.seller || "vald säljare";
+    panels += sellerRemainingPanel(list, name);
+    if (list.length)
+      panels += combinedShippingPanel(list, name);
+  }
   else if (view === "interested") {
     const bySeller = new Map();
     for (const c of list) {
@@ -1876,6 +1908,11 @@ function render(keepKey){
   restoreAnchor(anchor);
   document.querySelectorAll("[data-seller]").forEach(b =>
     b.addEventListener("click", () => filterSeller(b.dataset.seller)));
+  document.querySelectorAll("[data-clear-seller]").forEach(b =>
+    b.addEventListener("click", () => {
+      $("seller").value = ""; shown = PAGE; render();
+      window.scrollTo({top: 0, behavior: "smooth"});
+    }));
   document.querySelectorAll("[data-mark]").forEach(b =>
     b.addEventListener("click", () => {
       const c = visibleCards().find(x => cardKey(x) === b.dataset.key);
