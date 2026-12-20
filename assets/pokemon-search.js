@@ -458,16 +458,22 @@
   // PriceCharting är länken till produkten/sökningen.
   function pcLine(cand, parsed) {
     const pc = cache.pc;
-    const p = pc && pc.prices ? pc.prices[cand.key] : null;
+    const base = pc && pc.prices ? pc.prices[cand.key] : null;
+    // Variant i sökningen (reverse holo m.fl., Robin 2026-12-20:
+    // "Ditto 63/113 Reverse Holo"): variantpriset hämtas separat
+    // till variantPrices och visas — baspriset visas aldrig som
+    // variantens. Saknas variantpriset ännu sägs det ärligt.
+    const slug = parsed && parsed.variant && parsed.variant !== "holo"
+      ? parsed.variant.replace(/ /g, "-") : null;
+    const vp = slug && pc && pc.variantPrices
+      ? pc.variantPrices[cand.key + "|" + slug] : null;
+    const p = (vp && vp[0] != null) ? vp : base;
     if (!p || p[0] == null)
-      return `inget hämtat pris ännu för det här kortet ` +
+      return `inget hämtat ${slug ? esc(parsed.variantLabel) + "-" : ""}pris ännu för det här kortet ` +
         `<span class="poke-search-meta">(seten hämtas i rotation ` +
         `i workflowen)</span>`;
-    // Hämtade priser är basproduktens; reverse/non-holo/1st
-    // edition är egna produkter hos PriceCharting — säg det
-    // ärligt i stället för att visa baspriset som variantens.
-    if (parsed && parsed.variant && parsed.variant !== "holo")
-      return `inget hämtat ${esc(parsed.variantLabel)}-pris ` +
+    if (slug && !(vp && vp[0] != null))
+      return `inget hämtat ${esc(parsed.variantLabel)}-pris ännu ` +
         `<span class="poke-search-meta">(basprodukt ograderad ` +
         `$${p[0].toLocaleString("en-US",
           {minimumFractionDigits: 2, maximumFractionDigits: 2})})</span>`;
@@ -478,7 +484,7 @@
     const grades = [p[1] != null ? `Grade 9 ${usd(p[1])}` : null,
       p[2] != null ? `PSA 10 ${usd(p[2])}` : null]
       .filter(Boolean).join(" · ");
-    return `ograderad <strong>${usd(p[0])}</strong>${sek}` +
+    return `${slug ? esc(parsed.variantLabel) + " " : ""}ograderad <strong>${usd(p[0])}</strong>${sek}` +
       (grades ? ` · ${grades}` : "") +
       ` <span class="poke-search-meta">hämtat ${esc(p[3] || "")}` +
       (pc.usdSek ? ` · 1 $ = ${pc.usdSek} kr` : "") + `</span>`;
@@ -603,14 +609,20 @@
       const basis = priceBasisEur(trendEur, avg30Eur);
       const cmSek = basis.eur ? Math.round(basis.eur * cache.eurSek) : null;
       // Snitt CM+PC+sålda även i söken (Robin 2026-12-19): samma
-      // värde som annonskorten, lika vikt per källa. Bara
-      // basprodukten — variantpåstående (reverse/non-holo/1st/
+      // värde som annonskorten, lika vikt per källa. Reverse
+      // holo snittas mot hämtade reverse-priset (variantPrices)
+      // + Cardmarkets holo-pris; annan variant (non-holo/1st/
       // shadowless/stamped) får inget snitt, och osäkert
       // Cardmarket-pris snittas aldrig. Sålda-delen är bara
-      // verifierade slutpriser med bud ur arkivet.
-      const pcP = cache.pc && cache.pc.prices ? cache.pc.prices[cand.key] : null;
+      // verifierade slutpriser med bud ur arkivet (basprodukten,
+      // räknas inte för variant).
+      const pcP = parsed.variant === "reverse holo"
+        ? (cache.pc && cache.pc.variantPrices
+            ? cache.pc.variantPrices[cand.key + "|reverse-holo"] : null)
+        : cache.pc && cache.pc.prices ? cache.pc.prices[cand.key] : null;
       const pcSek = pcP && pcP[0] != null && cache.pc.usdSek &&
-        (!parsed.variant || parsed.variant === "holo")
+        (!parsed.variant || parsed.variant === "holo" ||
+         parsed.variant === "reverse holo")
         ? Math.round(pcP[0] * cache.pc.usdSek) : null;
       const soldSt = window.SoldArchive && cand.idProduct != null &&
         (!parsed.variant || parsed.variant === "holo")

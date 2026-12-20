@@ -504,3 +504,18 @@ main{gap:18px;padding-bottom:32px}
 .notice-body{margin-top:3px;overflow-wrap:anywhere}
 .notice-links{margin-top:5px}
 .notice-links a{color:#8ab8ff}
+
+/* Annonsprofil i appen först (Robin 2026-12-20): helskärmsvy
+   med bild, priser och börstabell; Till annonsen-knappen sitter
+   fast i botten. */
+body.listing-profile-open{overflow:hidden}
+.listing-profile{position:fixed;inset:0;z-index:190;background:rgba(8,9,13,.88);display:flex;align-items:stretch;justify-content:center}
+.listing-profile-box{width:min(720px,100%);background:var(--bg,#14161c);display:flex;flex-direction:column;max-height:100dvh}
+.listing-profile-top{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}
+.listing-profile-close{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--txt);font-size:18px;cursor:pointer}
+.listing-profile-scroll{overflow:auto;padding:12px 12px 20px;-webkit-overflow-scrolling:touch}
+.listing-profile .profile-card{box-shadow:none}
+.listing-profile .imgwrap img.cardimg{max-height:52dvh;width:100%;object-fit:contain;cursor:zoom-in}
+.profile-sold{margin:10px 0}
+.listing-profile-foot{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg,#14161c)}
+.listing-profile-foot .profile-go{background:var(--gold);color:#14161c;box-shadow:0 6px 18px rgba(255,203,5,.22);display:flex;align-items:center;justify-content:center;min-height:56px;font-size:18px;font-weight:800;border-radius:14px;text-decoration:none}

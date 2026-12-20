@@ -48,10 +48,18 @@ by_name = {r["name"]: r for r in rows}
 check("pikachu row parsed", by_name["Pikachu"]["ungraded"] == 16.66
       and by_name["Pikachu"]["grade9"] == 126.0
       and by_name["Pikachu"]["psa10"] == 151.0)
-check("reverse holo skipped", len(
-    [r for r in rows if r["name"] == "Gengar"]) == 1
-    and by_name["Gengar"]["ungraded"] == 90.0)
-check("1st edition skipped", "Charizard" not in by_name)
+# Robin 2026-12-20: reverse holo (och andra kända varianter) ska
+# sökas och hämtas från PriceCharting — separat från baspriset,
+# aldrig som baspris. Ditto 63/113 Reverse Holo var exemplet.
+gengar_rows = [r for r in rows if r["name"] == "Gengar"]
+check("reverse holo egen rad", len(gengar_rows) == 2
+      and any(r["variant"] is None and r["ungraded"] == 90.0
+              for r in gengar_rows)
+      and any(r["variant"] == "reverse-holo"
+              and r["ungraded"] == 1859.48 for r in gengar_rows))
+check("1st edition egen rad",
+      by_name["Charizard"]["variant"] == "1st-edition"
+      and by_name["Charizard"]["ungraded"] == 5444.46)
 check("gold star identity kept", "Mew Gold Star" in by_name)
 
 check("mcdonalds slug", pc.console_slug(
@@ -81,8 +89,11 @@ check("update ok", stats["status"] == "ok" and stats["sets"] == 2)
 check("pikachu price stored",
       index["pricecharting"]["prices"]["2019sm|6"][:3]
       == [16.66, 126.0, 151.0])
-check("charizard variant not stored",
+check("charizard variant ej baspris",
       "base1|4" not in index["pricecharting"]["prices"])
+check("charizard 1st edition variantpris lagrat",
+      index["pricecharting"]["variantPrices"]["base1|4|1st-edition"][:1]
+      == [5444.46])
 
 # Rotation: redan hämtade set står sist nästa körning.
 stats = pc.update_pricecharting(
@@ -151,6 +162,29 @@ m = pc.match_rows({"id": "dp4", "name": "Great Encounters",
                    "cards": [["15", "Claydol"]]},
                   classic_rows, {"dp4|15": []})
 check("holo-rad ej baspris vanligt set", "dp4|15" not in m)
+
+# Ditto 63/113 Delta Species Reverse Holo (Robins skärmbild):
+# reverse-raden lagras under variantnyckeln, basraden separat.
+ditto_html = "<table>" + "".join([
+    row("/game/pokemon-delta-species/ditto-63", "Ditto #63",
+        "$12.00", "$30.00", "$80.00"),
+    row("/game/pokemon-delta-species/ditto-reverse-holo-63",
+        "Ditto [Reverse Holo] #63", "$210.50", "$400.00",
+        "$900.00"),
+]) + "</table>"
+m = pc.match_rows({"id": "ex11", "name": "Delta Species",
+                   "cards": [["63", "Ditto"]]},
+                  pc.parse_console(ditto_html), {"ex11|63": []})
+check("Ditto baspris", m.get("ex11|63") == [12.0, 30.0, 80.0])
+check("Ditto reverse holo-pris",
+      m.get("ex11|63|reverse-holo") == [210.5, 400.0, 900.0])
+# Reverse-rad på delad classic-konsol är originalet, aldrig
+# nytrycket (reverse Lugia #149 != Lugia 029/30).
+rev_classic = pc.parse_console("<table>" + row(
+    "/game/pokemon-30th-celebration/lugia-reverse-holo-149",
+    "Lugia [Reverse Holo] #149", "$999.00", "", "") + "</table>")
+m = pc.match_rows(s30c, rev_classic, idx_cards)
+check("reverse ej classic-nytryck", not m)
 
 print(f"\n{len(FAIL)} fel" if FAIL else "\nAlla gröna")
 sys.exit(1 if FAIL else 0)

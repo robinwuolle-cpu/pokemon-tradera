@@ -13,9 +13,13 @@ config/pricecharting.json, paus mellan anrop, robots.txt
 kontrolleras, 401/403/429 stoppar körningen och behåller gamla
 priser). Resultatet lagras i manual_index.json under
 "pricecharting" — den filen committar workflowen redan, och
-söken (assets/pokemon-search.js) läser den. Bara basprodukten
-tas med: variantprodukter ([Reverse Holo], [1st Edition] m.fl.)
-skulle ge fel pris för standardkortet sökningen visar.
+söken (assets/pokemon-search.js) läser den. Basprodukten lagras
+i "prices"; kända variantprodukter ([Reverse Holo], [Non-Holo],
+[1st Edition], [Shadowless], [Stamped]) lagras separat i
+"variantPrices" med nyckeln "<set>|<nummer>|<variant>", så en
+sökning på t.ex. "Ditto 63/113 Reverse Holo" får reverse-priset
+och aldrig baspriset utklätt till variantens (Robin 2026-12-20).
+Övriga varianter hoppas över.
 
 Avstängning: "authorized": false i config/pricecharting.json
 eller miljövariabeln PRICECHARTING_SCRAPING_AUTHORIZED=0.
@@ -33,10 +37,18 @@ BASE = "https://www.pricecharting.com"
 USER_AGENT = ("PokeScalperGang/1.0 (owner-approved PriceCharting price "
               "lookup; github.com/robinwuolle-cpu/pokemon-tradera)")
 
-# Variantprodukter som INTE är basprodukten sökningen visar.
+# Variantprodukter med eget pris, lagrade separat (variantPrices).
+# Bara varianter klienten kan namnge ur rubrik/sökfråga; övriga
+# (staff, prerelease, poke ball m.fl.) hoppas över som förut.
+VARIANT_KEYS = {
+    "reverse holo": "reverse-holo",
+    "non-holo": "non-holo", "non holo": "non-holo",
+    "1st edition": "1st-edition",
+    "shadowless": "shadowless",
+    "stamped": "stamped",
+}
 SKIP_VARIANTS = {
-    "reverse holo", "1st edition", "shadowless", "non-holo",
-    "non holo", "stamped", "staff", "prerelease", "pre-release",
+    "staff", "prerelease", "pre-release",
     "poke ball", "master ball", "cosmos", "galaxy", "cracked ice",
     "confetti", "crosshatch", "mirror holo", "winner",
     "championship", "prize pack", "jumbo", "holo", "unlimited",
@@ -96,11 +108,13 @@ ROW_RE = re.compile(
 
 
 def parse_console(page_html):
-    """Rader ur en konsolsida: basprodukter med priser.
+    """Rader ur en konsolsida: bas- och variantprodukter.
 
-    Returnerar [{name, num, ungraded, grade9, psa10, path}].
-    Variantprodukter hoppas över (se SKIP_VARIANTS);
-    identitetsvarianter ([Gold Star]) läggs till namnet."""
+    Returnerar [{name, num, variant, ungraded, grade9, psa10,
+    path}] där variant är None för basprodukten eller en
+    VARIANT_KEYS-slug ("reverse-holo" m.fl.). Okända varianter
+    hoppas över; identitetsvarianter ([Gold Star]) läggs till
+    namnet."""
     rows = []
     for m in ROW_RE.finditer(page_html or ""):
         title = html_lib.unescape(m.group("title")).strip()
@@ -120,6 +134,9 @@ def parse_console(page_html):
                 # ÄR [Holo]-produkten; match_rows släpper bara
                 # igenom den för classic-kort som väntar den.
                 name = vm.group(1).strip()
+            elif variant in VARIANT_KEYS:
+                name = vm.group(1).strip()
+                variant = VARIANT_KEYS[variant]
             elif variant in SKIP_VARIANTS or variant:
                 continue
         ungraded = _usd(m.group("used"))
@@ -137,8 +154,9 @@ def match_rows(s, rows, index_cards):
     """Koppla konsolrader till manual_index-nycklar för setet.
 
     Bara entydiga namn+nummer-träffar som finns i indexet tas
-    med; två basrader med olika pris för samma kort = osäkert,
-    priset utelämnas hellre än att gissa."""
+    med; två rader med olika pris för samma kort/variant =
+    osäkert, priset utelämnas hellre än att gissa. Variantpriser
+    nycklas "<set>|<nummer>|<variant>", baspriser "<set>|<nummer>"."""
     by_key = {}
     for lid, name in s["cards"]:
         classic = fetch.PC_CLASSIC.get((s["id"], fetch.lid_key(lid)))
@@ -157,7 +175,7 @@ def match_rows(s, rows, index_cards):
         lids = by_key.get((fetch.lid_key(row["num"]),
                            fetch.compact(fetch.pc_name(row["name"]))),
                           [])
-        if row.get("variant"):
+        if row.get("variant") == "holo":
             # [Holo]-rad bara för classic-kort vars PriceCharting-
             # namn är "<namn> Holo" (Claydol); annars är holo en
             # egen produkt skild från baspriset.
@@ -165,10 +183,22 @@ def match_rows(s, rows, index_cards):
                     if (fetch.PC_CLASSIC.get(
                         (s["id"], fetch.lid_key(lid))) or (0, ""))[1]
                     == f"{row['name']} Holo"]
+        elif row.get("variant"):
+            # Variantpriset gäller originaltrycket, aldrig ett
+            # classic-nytryck som delar konsol/tryckt nummer
+            # (reverse Lugia #149 är Aquapolis, inte 029/30).
+            if s["id"] in ("30th-c", "cel25cc"):
+                continue
+            lids = [lid for lid in lids
+                    if (s["id"], fetch.lid_key(lid))
+                    not in fetch.PC_CLASSIC]
         if len(lids) != 1:
             continue
         key = f"{s['id']}|{fetch.lid_key(lids[0])}"
-        if key not in index_cards:
+        if row.get("variant") and row["variant"] != "holo":
+            key += f"|{row['variant']}"
+        if key.split("|")[0] + "|" + key.split("|")[1] \
+                not in index_cards:
             continue
         price = [row["ungraded"], row["grade9"], row["psa10"]]
         if key in out and out[key] != price:
@@ -250,12 +280,16 @@ def update_pricecharting(index, db, priority_set_ids=(),
         "usdSekSource": prev.get("usdSekSource"),
         "sets": dict(prev.get("sets") or {}),
         "prices": dict(prev.get("prices") or {}),
+        "variantPrices": dict(prev.get("variantPrices") or {}),
         "status": prev.get("status") or "ok",
     }
     index["pricecharting"] = section
     # Priser för kort som lämnat indexet rensas.
     section["prices"] = {k: v for k, v in section["prices"].items()
                          if k in index.get("cards", {})}
+    section["variantPrices"] = {
+        k: v for k, v in section["variantPrices"].items()
+        if "|".join(k.split("|")[:2]) in index.get("cards", {})}
     if cfg.get("authorized") is not True:
         section["status"] = "avstängd i config"
         return {"sets": 0, "prices": len(section["prices"]),
@@ -312,7 +346,10 @@ def update_pricecharting(index, db, priority_set_ids=(),
             for s in sets:
                 for key, price in match_rows(
                         s, rows, index.get("cards", {})).items():
-                    section["prices"][key] = price + [stamp[:10]]
+                    target = (section["variantPrices"]
+                              if key.count("|") == 2
+                              else section["prices"])
+                    target[key] = price + [stamp[:10]]
                 section["sets"][s["id"]] = stamp
                 fetched_sets += 1
     except StopScrape as e:
@@ -325,7 +362,9 @@ def update_pricecharting(index, db, priority_set_ids=(),
         section["generatedAt"] = stamp
     section["status"] = status
     return {"sets": fetched_sets,
-            "prices": len(section["prices"]), "status": status}
+            "prices": len(section["prices"]),
+            "variantPrices": len(section["variantPrices"]),
+            "status": status}
 
 
 def main():
@@ -345,8 +384,9 @@ def main():
         json.dumps(index, ensure_ascii=False,
                    separators=(",", ":")), encoding="utf-8")
     print(f"PriceCharting: {stats['sets']} set hämtade, "
-          f"{stats['prices']} priser i indexet, "
-          f"status {stats['status']}")
+          f"{stats['prices']} priser + "
+          f"{stats.get('variantPrices', 0)} variantpriser i "
+          f"indexet, status {stats['status']}")
     return 0 if stats["status"] == "ok" else 2
 
 

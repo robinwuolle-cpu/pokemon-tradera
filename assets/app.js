@@ -1699,7 +1699,11 @@ function render(keepKey){
       ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
     const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     const corrBadge = correctionBadge(c);
-    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}>
+    const soldExact = cm && cm.confidence === "exact" &&
+      Number.isInteger(cm.idProduct) && cm.name &&
+      (cm.candidates === 1 || cm.productMatch === "verified-id" ||
+       cm.productMatch === "manual");
+    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}" data-key="${esc(cardKey(c))}"${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}"` : ""}>
       <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">

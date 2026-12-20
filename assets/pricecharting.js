@@ -381,28 +381,42 @@ function pcVariantLabel(c) {
   if (/stamped/i.test(t)) return "Stamped";
   return null;
 }
+const PC_VARIANT_SLUGS = {"Reverse Holo": "reverse-holo",
+  "Non-Holo": "non-holo", "1st Edition": "1st-edition",
+  "Shadowless": "shadowless", "Stamped": "stamped"};
+function pcVariantPrice(key, variant) {
+  const slug = variant && PC_VARIANT_SLUGS[variant];
+  const vp = pcSection && pcSection.variantPrices;
+  const p = slug && vp ? vp[key + "|" + slug] : null;
+  return p && p[0] != null ? p : null;
+}
 function pcLineHtml(key, url, variant) {
   const pc = pcSection;
-  const p = pc && pc.prices ? pc.prices[key] : null;
+  const base = pc && pc.prices ? pc.prices[key] : null;
+  // Variantpriser hämtas separat (variantPrices, Robin
+  // 2026-12-20): reverse holo i rubriken/sökningen ska visa
+  // reverse-priset, aldrig baspriset som om det vore variantens.
+  const vp = pcVariantPrice(key, variant);
+  const p = vp || base;
   if (!p || p[0] == null) return "";
   const usd = n => n == null ? null
     : "$" + n.toLocaleString("en-US",
         {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const link = `<a href="${pcEsc(url)}" target="_blank" ` +
     `rel="noopener">PriceCharting ↗</a>: `;
-  // Hämtade priser är basproduktens; reverse/non-holo/1st
-  // edition/shadowless/stamped är egna produkter hos
-  // PriceCharting — säg det ärligt, som i sökfunktionen.
-  if (variant)
-    return link + `inget hämtat ${pcEsc(variant)}-pris ` +
-      `(basprodukt ograderad ${usd(p[0])})`;
+  if (variant && !vp) {
+    if (!base || base[0] == null) return "";
+    return link + `inget hämtat ${pcEsc(variant)}-pris ännu ` +
+      `(basprodukt ograderad ${usd(base[0])})`;
+  }
   const sek = pc.usdSek
     ? ` (≈${Math.round(p[0] * pc.usdSek).toLocaleString("sv-SE")} kr)`
     : "";
   const grades = [p[1] != null ? `Grade 9 ${usd(p[1])}` : null,
     p[2] != null ? `PSA 10 ${usd(p[2])}` : null]
     .filter(Boolean).join(" · ");
-  return link + `ograderad <strong>${usd(p[0])}</strong>${sek}` +
+  return link + (variant ? `${pcEsc(variant)} ` : "") +
+    `ograderad <strong>${usd(p[0])}</strong>${sek}` +
     (grades ? ` · ${grades}` : "") +
     ` · hämtat ${pcEsc(p[3] || "")}` +
     (pc.usdSek ? ` · 1 $ = ${pc.usdSek} kr` : "");
@@ -417,7 +431,7 @@ function pcFillPlaceholders() {
 function pcLoadSection() {
   if (pcSection || pcLoading) return;
   try {
-    const cached = sessionStorage.getItem("poketradera-pc-section");
+    const cached = sessionStorage.getItem("poketradera-pc-section-v2");
     if (cached) { pcSection = JSON.parse(cached); pcFillPlaceholders(); return; }
   } catch {}
   pcLoading = fetch("data/manual_index.json", {cache: "no-store"})
@@ -425,7 +439,7 @@ function pcLoadSection() {
     .then(idx => {
       pcSection = (idx && idx.pricecharting) || {prices: {}};
       try {
-        sessionStorage.setItem("poketradera-pc-section",
+        sessionStorage.setItem("poketradera-pc-section-v2",
           JSON.stringify(pcSection));
       } catch {}
       pcFillPlaceholders();
@@ -434,16 +448,18 @@ function pcLoadSection() {
 }
 // Snittvärde Cardmarket+PriceCharting (Robin 2026-12-19, valde
 // snitt i stället för varning): när båda priserna finns för ett
-// exakt matchat ograderat kort utan variantpåstående räknas
-// värde/maxbud på snittet av Cardmarket-standardpriset och
-// PriceChartings ograderade pris i SEK. Saknas PC-pris (setet
-// inte roterat in) eller är det variant/graderat/osäkert används
-// Cardmarket som förut — aldrig ett gissat snitt.
+// exakt matchat ograderat kort räknas värde/maxbud på snittet av
+// Cardmarket-priset och PriceChartings ograderade pris i SEK.
+// Reverse holo snittas bara mot det hämtade reverse-priset
+// (variantPrices) och Cardmarkets holo-pris (normalPriceSek för
+// reverse-annonser) — aldrig mot baspriset. Saknas PC-pris
+// (setet inte roterat in) eller är det annan variant/graderat/
+// osäkert används Cardmarket som förut — aldrig ett gissat snitt.
 window.pcSetSection = function (sec) {
   if (!sec || !sec.prices) return;
   pcSection = sec;
   try {
-    sessionStorage.setItem("poketradera-pc-section", JSON.stringify(sec));
+    sessionStorage.setItem("poketradera-pc-section-v2", JSON.stringify(sec));
   } catch {}
   pcFillPlaceholders();
 };
@@ -454,11 +470,13 @@ window.pcBlendedSek = function (c) {
       cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
       !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
         cm.productMatch === "manual") ||
-      !Number.isFinite(c.normalPriceSek) || c.normalPriceSek <= 0 ||
-      pcVariantLabel(c))
+      !Number.isFinite(c.normalPriceSek) || c.normalPriceSek <= 0)
     return null;
+  const variant = pcVariantLabel(c);
+  if (variant && variant !== "Reverse Holo") return null;
   const key = pcCardKey(c);
-  const price = key && pcSection.prices ? pcSection.prices[key] : null;
+  const price = variant ? pcVariantPrice(key, variant)
+    : key && pcSection.prices ? pcSection.prices[key] : null;
   if (!price || price[0] == null || !pcSection.usdSek) return null;
   const pcSek = Math.round(price[0] * pcSection.usdSek);
   if (!(pcSek > 0)) return null;

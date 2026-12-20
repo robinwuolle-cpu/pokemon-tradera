@@ -291,7 +291,19 @@
   // Cardmarket returneras null (värdet är då Cardmarket som
   // förut). Sålda-delen är bara verifierade slutpriser med bud.
   function blended(c){
-    if (!eligibleForAvg(c) || c.priceUncertain ||
+    // Reverse holo snittas mot hämtade reverse-priset
+    // (pcBlendedSek) + Cardmarkets holo-pris; sålda-snittet är
+    // basproduktens och räknas inte för variant (avgStats ger
+    // null då). Annan variant snittas aldrig.
+    const variantOk = !VARIANT_RE.test(c.title || "") ||
+      /reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo/i
+        .test(c.title || "");
+    const cm0 = c.cardmarket || {};
+    const exactOk = c.kind === "ungraded" && !c.suspect &&
+      cm0.confidence === "exact" && Number.isInteger(cm0.idProduct) &&
+      (cm0.candidates === 1 || cm0.productMatch === "verified-id" ||
+        cm0.productMatch === "manual");
+    if (!exactOk || !variantOk || c.priceUncertain ||
         (c.cardmarket && c.cardmarket.priceUncertain) ||
         !Number.isFinite(c.normalPriceSek) || c.normalPriceSek <= 0)
       return null;
