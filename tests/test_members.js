@@ -29,9 +29,9 @@ assert.equal(M.canChange(admin,suspended,"member","active"),true);
 assert.equal(M.canChange(owner,member,"admin","invalid"),false);
 for(const page of ["index.html","vinted.html","mix.html"]){
   const html=read(page);
-  assert.match(html,/assets\/members\.css\?v=20261220logout/);
-  assert.match(html,/assets\/members\.js\?v=20261220admin1234/);
-  assert.match(html,/assets\/auth-chat\.js\?v=20261220logout/);
+  assert.match(html,/assets\/members\.css\?v=20261220account/);
+  assert.match(html,/assets\/members\.js\?v=20261220account/);
+  assert.match(html,/assets\/auth-chat\.js\?v=20261220account/);
 }
 const rules=read("firestore.rules");
 assert.match(rules,/allow create: if signedIn\(\) && request.auth.uid == uid\s+&& request.resource.data.keys\(\).hasOnly\(\['name', 'photo', 'lastSeen', 'firstSeen'\]\)/);

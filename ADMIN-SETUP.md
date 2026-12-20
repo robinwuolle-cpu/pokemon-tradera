@@ -37,3 +37,21 @@ firebase emulators:exec --only firestore --project demo-poketradera "node tests/
 ```
 
 Publicera inga regler till produktion om emulatortesterna misslyckas. Den lokala emulatorn och en riktig Google-session är två separata kontroller.
+
+## Privat kontosynk (v123)
+
+Reglerna för `accountData/{uid}` utökar v119 med en separat, privat samling.
+Varje aktiv inloggad medlem får läsa/skriva endast sitt eget dokument.
+Ingen listning, ingen klientradering och ingen admin-/owner-genväg till
+andra UID:n. JSON-fälten är storleksbegränsade; klienten validerar innehåll
+och transaktioner slår ihop ändringar per kort/set/inställning utan att
+en annan enhets orelaterade ändringar skrivs över. Profilbilden komprimeras
+i klienten och sparas privat i samma dokument. Spark räcker inom kvoterna;
+ingen Cloud Storage eller fakturerad serverfunktion behövs.
+
+Kör `node tests/test_account_data.js` och den utökade
+`tests/firestore_members.emulator.cjs` i lokal demoemulator innan
+`firestore.rules` publiceras. Publicera reglerna **före** distribution av
+v123 på main/GitHub Pages för att nya kontofunktioner ska kunna ansluta.
+Gamla lokala listor finns kvar och migreras först när medlemmen väljer
+Importera tidigare data i Mitt konto. 

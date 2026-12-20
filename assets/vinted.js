@@ -61,22 +61,18 @@
   const FAV_KEY="pokemon-tradera-favorites-v1", SEEN_KEY="pokemon-vinted-seen-ids-v1";
   let marks=store(MARKS_KEY,{}), markedCards=store(MARKED_KEY,{});
   let manualMatches=store(MANUAL_KEY,{}), conditions=store(CONDITIONS_KEY,{});
-  let favorites=store(FAV_KEY,[]);
+  let favorites=window.PokeAccount.read("favorites");
   function syncStoresFromStorage(){
     marks=mergeStored(store(MARKS_KEY,{}),marks,tombstones.marks);
     markedCards=mergeStored(store(MARKED_KEY,{}),markedCards,tombstones.markedCards);
     conditions=mergeStored(store(CONDITIONS_KEY,{}),conditions,tombstones.conditions);
     manualMatches=mergeStored(store(MANUAL_KEY,{}),manualMatches,tombstones.manual);
-    const seenKw=new Set();
-    favorites=[...store(FAV_KEY,[]),...favorites].filter(f=>{
-      if(!f||!f.keyword)return false;const k=normText(f.keyword);
-      if(tombstones.favorites.has(k)||seenKw.has(k))return false;
-      seenKw.add(k);return true;});
+    favorites=window.PokeAccount.read("favorites");
   }
   const saveMarks=()=>{syncStoresFromStorage();save(MARKS_KEY,marks);save(MARKED_KEY,markedCards);};
   const saveConditions=()=>{syncStoresFromStorage();save(CONDITIONS_KEY,conditions);};
   const saveManual=()=>{syncStoresFromStorage();save(MANUAL_KEY,manualMatches);};
-  const saveFavorites=()=>{syncStoresFromStorage();save(FAV_KEY,favorites);};
+  const saveFavorites=()=>{if(!window.PokeAccount.write("favorites",favorites))favorites=window.PokeAccount.read("favorites");};
   const cardKey=c=>String(c.id??c.url??c.title);
   const markOf=c=>marks[cardKey(c)]||"";
   const manualOf=c=>manualMatches[cardKey(c)]||
@@ -173,6 +169,7 @@
     return toks.length&&toks.every(t=>hay.split(" ").includes(t)||hay.replace(/ /g,"").includes(t));};
   const isFavorite=c=>favorites.some(f=>keywordMatches(f.keyword,c));
   function toggleFavorite(c){
+    favorites=window.PokeAccount.read("favorites");
     const kw=favoriteKeyword(c), i=favorites.findIndex(f=>normText(f.keyword)===normText(kw));
     if(i>=0){tombstones.favorites.add(normText(kw));favorites.splice(i,1);}
     else { tombstones.favorites.delete(normText(kw));
@@ -187,7 +184,7 @@
     const ids=cards.map(cardKey);
     const fresh=seen?cards.filter(c=>!seen.includes(cardKey(c))):[];
     save(SEEN_KEY,[...new Set([...(seen||[]),...ids])].slice(-5000));
-    if(seen&&favorites.length){
+    if(seen&&favorites.length&&window.PokeAccount.pref("favoriteMatches")){
       const hits=fresh.filter(isFavorite);
       if(hits.length){
         // Alla notiser i 🔔-dropdownen högst upp (Robin 2026-12-20).
@@ -210,7 +207,7 @@
   const NEW_DEAL_MIN_VALUE_SEK=500, NEW_DEAL_MAX_RATIO=0.10;
   const NEW_DEAL_KEY="pokemon-newdeal-notify-v1";
   const NOTIFIED_KEY="pokemon-tradera-notified-v1";
-  const newDealEnabled=()=>{try{return localStorage.getItem(NEW_DEAL_KEY)!=="0";}catch{return true;}};
+  const newDealEnabled=()=>window.PokeAccount.pref("newDeals");
   function showNotice(title,body,url,links){
     if(window.PokeNotices){window.PokeNotices.add(title,body,url,links);return;}
     const box=$("favNotice"); box.hidden=false;
@@ -281,7 +278,8 @@
     const box=$("newDealNotify"); if(!box)return;
     box.checked=newDealEnabled();
     box.addEventListener("change",()=>{
-      try{localStorage.setItem(NEW_DEAL_KEY,box.checked?"1":"0");}catch{}
+      const prefs=window.PokeAccount.read("preferences");
+      if(!window.PokeAccount.write("preferences",{...prefs,newDeals:box.checked}))box.checked=newDealEnabled();
       if(box.checked&&window.Notification&&Notification.permission==="default")
         Notification.requestPermission().catch(()=>{});
     });
@@ -293,7 +291,7 @@
   // 1 Prislarm även på Vinted: favorit under maxpris (total inkl.
   // avgift), samma notisnycklar som Mix så det inte dubbelnotiserar.
   function checkPriceAlarms(){
-    if(!favorites.length)return;
+    if(!window.PokeAccount.pref("priceAlarms")||!favorites.length)return;
     for(const c of cards){
       if(!isFavorite(c))continue;
       const mp=maxPriceSek(c), tot=totalSek(c);
@@ -321,7 +319,7 @@
       (separate?` · separata maxpris summerar ${kr(separate)}`:"")+`.</div></div>`;
   }
   // 6/7/8/4 hjälpare (speglar app.js).
-  const ownedList=()=>store("pokemon-owned-v1",[]);
+  const ownedList=()=>window.PokeAccount.read("owned");
   const ownedKey=c=>c.cardmarket?.idProduct?"p:"+c.cardmarket.idProduct:
     [c.cardmarket?.name||c.title,c.cardmarket?.setName||"",c.cardmarket?.cardNumber||""].join("|");
   const isOwned=c=>ownedList().some(o=>o.key===ownedKey(c));
@@ -775,12 +773,17 @@
     for(const set of Object.values(tombstones))set.clear();
     marks=store(MARKS_KEY,{});markedCards=store(MARKED_KEY,{});
     conditions=store(CONDITIONS_KEY,{});manualMatches=store(MANUAL_KEY,{});
-    favorites=store(FAV_KEY,[]);
+    favorites=window.PokeAccount.read("favorites");
   }
   window.addEventListener("storage",e=>{
     if(!e.key||e.key.startsWith("pokemon-")){
       reloadStoresFromStorage();render();}});
   window.addEventListener("focus",()=>{reloadStoresFromStorage();render();});
+  document.addEventListener("poke-account",()=>{
+    favorites=window.PokeAccount.read("favorites");
+    const box=$("newDealNotify");if(box){box.checked=newDealEnabled();box.disabled=!window.PokeAccount.status().ready;}
+    render();
+  });
   function loadVinted(){
   reloadStoresFromStorage();
   return fetch("data/vinted.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})

@@ -55,6 +55,36 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,query,limit,writeBatch,ser
     await assertFails(getDoc(doc(db("other"),"systemNotices","current")));
     await assertSucceeds(change(db("admin"),"admin","other","premium","premium","suspended","active","good4"));
     assert.equal((await getDoc(doc(db("other"),"users","other"))).data().status,"active");
-    console.log("Firestore emulator membership rules OK");
+    const stored={favorites:'[]',owned:'[]',watches:'[]',preferences:'{}',profile:'{}',updatedAt:serverTimestamp()};
+    const account=(actor,target)=>doc(db(actor),"accountData",target);
+    await assertSucceeds(setDoc(account("new","new"),stored));
+    await assertSucceeds(getDoc(account("new","new")));
+    await assertSucceeds(updateDoc(account("new","new"),{favorites:'[{"keyword":"Pikachu"}]',updatedAt:serverTimestamp()}));
+    await assertFails(getDoc(account("admin","new")));
+    await assertFails(getDoc(account("owner","new")));
+    await assertFails(getDoc(doc(anon,"accountData","new")));
+    await assertFails(getDocs(collection(db("new"),"accountData")));
+    await assertFails(setDoc(account("new","member"),stored));
+    await assertFails(updateDoc(account("new","new"),{role:"owner",updatedAt:serverTimestamp()}));
+    await assertFails(updateDoc(account("new","new"),{favorites:"x".repeat(120001),updatedAt:serverTimestamp()}));
+    await assertFails(updateDoc(account("new","new"),{profile:123,updatedAt:serverTimestamp()}));
+    await assertFails(updateDoc(account("new","new"),{profile:"{}"}));
+    await assertSucceeds(setDoc(account("other","other"),stored));
+    await assertSucceeds(change(db("admin"),"admin","other","premium","premium","active","suspended","good5"));
+    await assertFails(getDoc(account("other","other")));
+    await assertFails(updateDoc(account("other","other"),{favorites:'[]',updatedAt:serverTimestamp()}));
+    const warning={warningText:"Test",warningCount:1,mutedUntil:new Date(Date.now()+3600000),actorUid:"admin",ts:serverTimestamp()};
+    const mod=(a,t)=>doc(db(a),"moderation",t);
+    await assertFails(setDoc(mod("admin","owner"),warning));
+    await assertFails(setDoc(mod("admin","member"),warning)); // target is admin
+    await assertFails(setDoc(mod("new","admin"),{...warning,actorUid:"new"}));
+    await assertSucceeds(setDoc(mod("admin","new"),warning));
+    await assertSucceeds(getDoc(mod("new","new")));
+    await assertFails(getDoc(mod("other","new")));
+    await assertFails(setDoc(doc(db("new"),"chatMessages","muted"),{uid:"new",name:"new",text:"hello",ts:serverTimestamp()}));
+    await assertFails(setDoc(doc(db("new"),"whispers","muted"),{fromUid:"new",fromName:"new",toUid:"owner",toName:"owner",participants:["new","owner"],text:"hi",ts:serverTimestamp()}));
+    await assertSucceeds(updateDoc(mod("admin","new"),{mutedUntil:null,ts:serverTimestamp()}));
+    await assertSucceeds(setDoc(doc(db("new"),"chatMessages","unmuted"),{uid:"new",name:"new",text:"hello",ts:serverTimestamp()}));
+    console.log("Firestore emulator membership, moderation and private account rules OK");
   } finally {await env.cleanup();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

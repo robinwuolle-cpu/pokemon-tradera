@@ -12,6 +12,8 @@
   const KEY = "pokemon-notice-history-v1";
   const READ_KEY = "pokemon-notice-read-v1";
   const MAX = 50;
+  const uid=()=>window.poketraderaFirebase?.()?.user?.uid||"";
+  const scoped=key=>key+":"+uid();
   const nav = document.querySelector(".market-tabs-inner");
   if (!nav) return;
 
@@ -21,16 +23,16 @@
 
   function load() {
     try {
-      const list = JSON.parse(localStorage.getItem(KEY));
+      const list = uid()?JSON.parse(localStorage.getItem(scoped(KEY))):null;
       return Array.isArray(list) ? list.filter(n => n && n.title) : [];
     } catch { return []; }
   }
   function save(list) {
-    try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); }
+    try { if(uid())localStorage.setItem(scoped(KEY), JSON.stringify(list.slice(0, MAX))); }
     catch {}
   }
   function lastRead() {
-    try { return Number(localStorage.getItem(READ_KEY)) || 0; }
+    try { return Number(localStorage.getItem(scoped(READ_KEY))) || 0; }
     catch { return 0; }
   }
 
@@ -118,7 +120,7 @@
       render();
       // Öppnad meny = läst: siffran släcks, olästa markeringen i
       // listan behålls tills nästa öppning så man ser vad som var nytt.
-      try { localStorage.setItem(READ_KEY, String(Date.now())); } catch {}
+      try { localStorage.setItem(scoped(READ_KEY), String(Date.now())); } catch {}
       badge.hidden = true;
     }
   }
@@ -135,7 +137,7 @@
   });
   panel.querySelector("#noticeClear").addEventListener("click", () => {
     save([]);
-    try { localStorage.setItem(READ_KEY, String(Date.now())); } catch {}
+    try { localStorage.setItem(scoped(READ_KEY), String(Date.now())); } catch {}
     render();
   });
 
@@ -151,5 +153,6 @@
       render();
     }
   };
+  document.addEventListener("poketradera-auth",()=>{setOpen(false);render();});
   render();
 })();

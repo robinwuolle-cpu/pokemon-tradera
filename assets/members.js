@@ -122,7 +122,7 @@
   let activeTab = "directory", records = [], cursor = null, more = true;
   let generation = 0, loading = false, writing = false, auditGeneration = 0;
   let openedAs = "", currentUid = "", noticeUnsub = null, noticeKey = "";
-  let logoutPending = false, logoutError = "", accountSession = 0;
+  let logoutPending = false, logoutError = "", accountSession = 0, accountSignature = "";
   let moderation = {}, ownModeration = null, ownModUid = "";
 
   function clearDirectory() {
@@ -147,15 +147,17 @@
     const card = $("memberAccount");
     card.replaceChildren();
     if (!u) return;
-    card.append(el("h3", "", u.displayName || u.email || "Medlem"));
-    card.append(el("p", "member-muted", m.verified ? ROLES[roleOf(m.profile)] : "Medlemsstatus väntar på servern"));
+    accountSignature=JSON.stringify([u.uid,m.verified,roleOf(m.profile),statusOf(m.profile),fmt(m.profile?.firstSeen)]);
+    card.append(el("h3", "member-account-name", u.displayName || u.email || "Medlem"));
+    card.append(el("p", "member-muted", m.verified ? ROLES[roleOf(m.profile)] + " · " + (statusOf(m.profile)==="active"?"Aktiv":"Avstängd") : "Medlemsstatus väntar på servern"));
+    const since=m.profile?.firstSeen ? fmt(m.profile.firstSeen) : (u.metadata?.creationTime ? new Date(u.metadata.creationTime).toLocaleDateString("sv-SE") : "Okänt");
+    card.append(el("p","member-muted","Medlem sedan: "+since));
     if (m.verified) card.append(el("p", "member-muted", isPremium(m.profile)
       ? "⭐ Premium: upp till 50 setbevakningar."
       : "Medlem: upp till 3 setbevakningar. Premium ger upp till 50."));
-    if (ownModeration?.warningText)
-      card.append(el("p", "member-error", "⚠️ Varning från admin: " + ownModeration.warningText));
-    if (isMuted(ownModeration))
-      card.append(el("p", "member-error", "🔇 Du är mutad i chatt/PM till " + fmt(ownModeration.mutedUntil) + "."));
+    const modBox=el("div","account-moderation");
+    card.append(modBox);
+    paintOwnModeration();
     loadOwnModeration(u.uid);
     const uid = el("code", "member-uid", u.uid);
     const copy = el("button", "", "Kopiera UID");
@@ -165,11 +167,13 @@
       catch { copy.textContent = "Kopiera texten manuellt"; }
     });
     card.append(uid, copy);
+    window.PokeAccountUI?.mount(card,u);
     const logout = el("button", "member-danger member-logout", logoutPending ? "Loggar ut…" : "Logga ut");
     logout.type = "button";
     logout.disabled = logoutPending;
     logout.addEventListener("click", async () => {
       if (logoutPending || ctx()?.user?.uid !== u.uid) return;
+      if(window.PokeAccount?.hasPending() && !confirm("Du har ändringar som ännu inte synkroniserats. Logga ut ändå?"))return;
       const session = accountSession;
       logoutPending = true; logoutError = "";
       renderAccount();
@@ -191,6 +195,14 @@
       card.append(error);
     }
   }
+  function paintOwnModeration(){
+    const box=$("memberAccount").querySelector(".account-moderation");
+    if(!box)return;
+    box.replaceChildren();
+    if(ownModeration?.warningText)box.append(el("p","member-error","⚠️ Varning från admin: "+ownModeration.warningText));
+    if(isMuted(ownModeration))box.append(el("p","member-error","🔇 Du är mutad i chatt/PM till "+fmt(ownModeration.mutedUntil)+"."));
+    box.hidden=!box.children.length;
+  }
   async function loadOwnModeration(uid) {
     if (ownModUid === uid) return;
     ownModUid = uid;
@@ -199,7 +211,7 @@
       const snap = await x.fb.getDoc(x.fb.doc(x.db, "moderation", uid));
       if (ownModUid !== uid || ctx()?.user?.uid !== uid) return;
       ownModeration = snap.exists() ? snap.data() : null;
-      if (dialog.open && openedAs === "account") renderAccount();
+      if (dialog.open && openedAs === "account") paintOwnModeration();
     } catch { ownModUid = ""; /* regler ej publicerade ännu */ }
   }
   async function moderate(r, kind) {
@@ -422,7 +434,10 @@
     accountBtn.hidden=!uid;
     adminBtn.hidden=!isStaff(a);
     if(dialog.open && openedAs==="admin" && !isStaff(a)){dialog.close();clearDirectory();}
-    else if(dialog.open&&openedAs==="account")renderAccount();
+    else if(dialog.open&&openedAs==="account"){
+      const m=membership(),sig=JSON.stringify([uid,m.verified,roleOf(m.profile),statusOf(m.profile),fmt(m.profile?.firstSeen)]);
+      if(sig!==accountSignature)renderAccount();
+    }
     watchNotice();
   }
   function open(mode){

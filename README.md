@@ -268,3 +268,24 @@ Adminpanelen har medlemslista, systemnotis och revisionslogg.
 Inga betalda molnfunktioner behövs. Följ [ADMIN-SETUP.md](ADMIN-SETUP.md)
 för att testa/publicera Firestore-reglerna och utse första ägaren i Firebase Console.
 Den statiska annonsdatan är fortfarande publik på GitHub Pages.
+
+### Mitt konto och privat synkning (Spark)
+
+Öppna ☰ → Mitt konto. Där visas roll, medlemsdatum, ett privat visningsnamn
+och en uppladdad profilbild (komprimerad till JPEG; Google-/chattnamnet ändras inte).
+Favoritsökord, setbevakningar, samlingen "Äger" och fyra notiskategorier
+sparas i ett privat Firestore-dokument per konto och uppdateras mellan enheter.
+Befintliga lokala favoriter/samling/setbevakningar kan föras över med
+**Importera tidigare data från den här enheten** efter inloggning. Inget
+gammalt lokalt underlag tas bort eller flyttas automatiskt till ett konto.
+Annonsmärkningar (Följer/ointressant), skick och manuella matchningar är fortsatt
+lokala och använder den tidigare synkkoden. Notishistoriken är lokal men
+separerad per inloggat kontos UID.
+
+Synkstatus visas under Mitt konto. Ändringar köas i aktuell flik tills
+Firestore bekräftar dem; behåll fliken öppen och försök igen vid nätfel.
+Kontot fungerar utan nya fakturerade tjänster på Spark inom gratisgränserna.
+Webbnotiser kräver fortsatt att appen är öppen. På äldre Android-APK
+är favorit- och prislarm i bakgrundsjobbet gemensamma: båda måste vara på
+för att bakgrundsjobbet ska få favoriter. När appen är öppen fungerar
+reglagen separat. Se ADMIN-SETUP.md för regeltest och publicering.

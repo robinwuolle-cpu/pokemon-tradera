@@ -56,15 +56,20 @@
   }
   function sync() {
     try {
+      const a=window.PokeAccount, ready=a.status().ready;
+      const ending=ready&&a.pref("endingSoon");
+      // Older APKs use one favorites list for both kinds of alerts. If
+      // either is disabled, send none rather than send unwanted alerts.
       bridge.syncState(JSON.stringify({
-        marks: readJson("pokemon-tradera-marks-v1", {}),
-        vintedMarks: readJson("pokemon-vinted-marks-v1", {}),
-        markedCards: readJson("pokemon-tradera-marked-cards-v1", {}),
-        favorites: readJson("pokemon-tradera-favorites-v1", []),
-        newDeal: localStorage.getItem("pokemon-newdeal-notify-v1") !== "0"
+        marks: ending ? readJson("pokemon-tradera-marks-v1", {}) : {},
+        vintedMarks: ending ? readJson("pokemon-vinted-marks-v1", {}) : {},
+        markedCards: ending ? readJson("pokemon-tradera-marked-cards-v1", {}) : {},
+        favorites: ready&&a.pref("favoriteMatches")&&a.pref("priceAlarms") ? a.read("favorites") : [],
+        newDeal: ready&&a.pref("newDeals")
       }));
     } catch (e) {}
   }
+  document.addEventListener("poke-account",sync);
   sync();
   setInterval(sync, 30000);
   document.addEventListener("visibilitychange", function () {

@@ -357,11 +357,9 @@ function applyAllManual(){
 // tillstånd getts. Allt sparas i localStorage per enhet.
 const FAV_KEY = "pokemon-tradera-favorites-v1";
 const SEEN_KEY = "pokemon-tradera-seen-ids-v1";
-let favorites = [];
-try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { favorites = []; }
+let favorites = window.PokeAccount.read("favorites");
 function saveFavorites(){
-  syncStoresFromStorage();
-  safeSetStore(FAV_KEY, favorites);
+  if(!window.PokeAccount.write("favorites",favorites))favorites=window.PokeAccount.read("favorites");
 }
 function favoriteKeyword(c){
   const cm = c.cardmarket;
@@ -380,6 +378,7 @@ function isFavorite(c){
   return favorites.some(f => keywordMatches(f.keyword, c));
 }
 function toggleFavorite(c){
+  favorites=window.PokeAccount.read("favorites");
   const keyword = favoriteKeyword(c);
   const i = favorites.findIndex(f =>
     normText(f.keyword) === normText(keyword));
@@ -416,7 +415,7 @@ function checkFavoriteNotifications(){
       JSON.stringify([...new Set([...(seen || []), ...ids])].slice(-5000))); }
     catch {}
     if (seen) freshGroups.push({source, fresh, total: group.length});
-    if (!seen || !favorites.length) continue;
+    if (!seen || !favorites.length || !window.PokeAccount.pref("favoriteMatches")) continue;
     const hits = fresh.filter(c => isFavorite(c) && !isEndedCard(c));
     if (!hits.length) continue;
     // Alla notiser i 🔔-dropdownen högst upp (Robin 2026-12-20),
@@ -486,15 +485,7 @@ function syncStoresFromStorage(){
     conditions, tombstones.conditions);
   manualMatches = mergeStored(load(MANUAL_KEY, VINTED_MANUAL_KEY),
     manualMatches, tombstones.manual);
-  let storedFav = [];
-  try { storedFav = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch {}
-  const seenKw = new Set();
-  favorites = [...storedFav, ...favorites].filter(f => {
-    if (!f || !f.keyword) return false;
-    const k = normText(f.keyword);
-    if (tombstones.favorites.has(k) || seenKw.has(k)) return false;
-    seenKw.add(k); return true;
-  });
+  favorites = window.PokeAccount.read("favorites");
 }
 // Skickjusterat marknadspris: trendpris x skickfaktor när betyg satt,
 // annars trendpriset som det är. Maxbud/vinst räknas på detta pris.
@@ -606,6 +597,8 @@ async function parseSyncCode(code){
 }
 async function importSyncCode(code){
   const d = await parseSyncCode(code);
+  await window.PokeAccount.whenReady();
+  favorites=window.PokeAccount.read("favorites");
   const imp = MIX
     ? {marks:prefixStore(d.marks || {}, "tradera"),
        markedCards:prefixStore(d.markedCards || {}, "tradera"),
@@ -624,7 +617,7 @@ async function importSyncCode(code){
   const seenKw = new Set(favorites.map(f => normText(f.keyword)));
   for (const f of d.favorites || [])
     if (f && f.keyword && !seenKw.has(normText(f.keyword))) favorites.push(f);
-  saveMarks(); saveConditions(); saveFavorites(); saveManual();
+  saveFavorites(); saveMarks(); saveConditions(); saveManual();
   applyAllManual(); render();
   return Object.keys(d.marks || {}).length;
 }
@@ -707,7 +700,7 @@ function showNotice(title, body, url, links){
 // Prislarm: favoritannons vars nuvarande bud ligger under maxbudet
 // för 35% profit. Kollas vid laddning och varje datauppdatering.
 function checkPriceAlarms(){
-  if (!favorites.length) return;
+  if (!window.PokeAccount.pref("priceAlarms") || !favorites.length) return;
   for (const c of cards) {
     if (isEndedCard(c) || !isFavorite(c)) continue;
     const mb = maxBidFor(c);
@@ -738,8 +731,7 @@ const NEW_DEAL_MIN_VALUE_SEK = 500;
 const NEW_DEAL_MAX_RATIO = 0.10;
 const NEW_DEAL_KEY = "pokemon-newdeal-notify-v1";
 function newDealEnabled(){
-  try { return localStorage.getItem(NEW_DEAL_KEY) !== "0"; }
-  catch { return true; }
+  return window.PokeAccount.pref("newDeals");
 }
 function isNewDeal(c){
   if (isEndedCard(c) || markOf(c) === "uninterested") return false;
@@ -782,8 +774,8 @@ function checkNewDealNotifications(freshGroups){
   if (!box) return;
   box.checked = newDealEnabled();
   box.addEventListener("change", () => {
-    try { localStorage.setItem(NEW_DEAL_KEY, box.checked ? "1" : "0"); }
-    catch {}
+    const prefs=window.PokeAccount.read("preferences");
+    if(!window.PokeAccount.write("preferences",{...prefs,newDeals:box.checked}))box.checked=newDealEnabled();
     if (box.checked && window.Notification &&
         Notification.permission === "default")
       Notification.requestPermission().catch(() => {});
@@ -791,6 +783,7 @@ function checkNewDealNotifications(freshGroups){
 })();
 // Intresserade med ≤5 min kvar: notis en gång per annons.
 function checkEndingSoonNotifications(){
+  if(!window.PokeAccount.pref("endingSoon"))return;
   const now = Date.now();
   for (const c of visibleCards()) {
     if (markOf(c) !== "interested") continue;
@@ -809,7 +802,7 @@ document.addEventListener("visibilitychange", () => {
 
 // --- Robins 10 uppdateringar: delade hjälpare -----------------------
 // 7 Samling: ägda kort per produkt (delas alla vyer via localStorage).
-function ownedList(){ try{return JSON.parse(localStorage.getItem("pokemon-owned-v1"))||[];}catch{return [];} }
+function ownedList(){ return window.PokeAccount.read("owned"); }
 function ownedKey(c){ const cm=c.cardmarket;
   return cm&&cm.idProduct?"p:"+cm.idProduct:
     [cm?.name||c.title,cm?.setName||"",cm?.cardNumber||""].join("|"); }
@@ -2132,8 +2125,7 @@ function reloadStoresFromStorage(){
   markedCards = load(MARKED_CARDS_KEY, VINTED_MARKED_KEY);
   conditions = load(CONDITIONS_KEY, VINTED_CONDITIONS_KEY);
   manualMatches = load(MANUAL_KEY, VINTED_MANUAL_KEY);
-  try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; }
-  catch { favorites = []; }
+  favorites = window.PokeAccount.read("favorites");
 }
 window.addEventListener("storage", e => {
   if (!e.key || e.key.startsWith("pokemon-")) {
@@ -2142,6 +2134,11 @@ window.addEventListener("storage", e => {
 });
 window.addEventListener("focus", () => {
   reloadStoresFromStorage(); render();
+});
+document.addEventListener("poke-account",()=>{
+  favorites=window.PokeAccount.read("favorites");
+  const box=$("newDealNotify");if(box){box.checked=newDealEnabled();box.disabled=!window.PokeAccount.status().ready;}
+  render();
 });
 // Synklänk (#sync=...): importera direkt och rensa hash så koden
 // inte ligger kvar i adressfältet/historiken.

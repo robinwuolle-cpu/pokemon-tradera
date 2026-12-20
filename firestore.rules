@@ -266,6 +266,30 @@ service cloud.firestore {
       allow delete: if activeMember() && resource.data.byUid == request.auth.uid;
     }
 
+    // Privat kontodata: även admin/ägare får endast läsa sin egen data.
+    // JSON-fält är strikt avgränsade; ingen medlemsroll eller annan samling
+    // kan modifieras via denna dokumenttyp.
+    match /accountData/{uid} {
+      function ownAccount() {
+        return activeMember() && request.auth.uid == uid;
+      }
+      function validAccount() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['favorites', 'owned', 'watches', 'preferences', 'profile', 'updatedAt'])
+          && d.keys().hasAll(['favorites', 'owned', 'watches', 'preferences', 'profile', 'updatedAt'])
+          && d.favorites is string && d.favorites.size() <= 120000
+          && d.owned is string && d.owned.size() <= 120000
+          && d.watches is string && d.watches.size() <= 120000
+          && d.preferences is string && d.preferences.size() <= 1000
+          && d.profile is string && d.profile.size() <= 65000
+          && d.updatedAt == request.time;
+      }
+      allow get: if ownAccount();
+      allow list: if false;
+      allow create, update: if ownAccount() && validAccount();
+      allow delete: if false;
+    }
+
     // Allt annat stängt.
     match /{document=**} {
       allow read, write: if false;
