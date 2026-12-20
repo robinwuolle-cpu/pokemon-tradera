@@ -208,7 +208,8 @@ service cloud.firestore {
 
     // Rättningssystem för osäker matchning (Robin 2026-12-19/20):
     // medlemmar och uppåt gör manuell matchning (kortnumret gult),
-    // PREMIUM-medlem eller högre accepterar den (grön, styr
+    // en annan medlem accepterar den tills vidare (Robin
+    // 2026-12-20 21:22, premiumkravet pausat; grön, styr
     // pris/maxbud, rättaren får 1 poäng räknat klient-side).
     // Egen rättning kan aldrig accepteras av en själv. Ändra
     // rättning: bara egen, eller accepterad/grön rättning — då
@@ -259,10 +260,11 @@ service cloud.firestore {
       allow read: if activeMember();
       allow create: if activeMember() && validCorrection();
       allow update: if activeMember() && (
-        // Acceptans: bara premium+, bara acceptansfälten ändras,
-        // aldrig egen rättning, aldrig redan accepterad, och
-        // rollen som skrivs måste vara den egna serverrollen.
-        (premiumPlus()
+        // Acceptans: alla aktiva medlemmar tills vidare, bara
+        // acceptansfälten ändras, aldrig egen rättning, aldrig
+        // redan accepterad, och rollen som skrivs måste vara den
+        // egna serverrollen (medlem om profildokument saknas).
+        (activeMember()
          && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['acceptedByUid', 'acceptedByName', 'acceptedRole'])
          && resource.data.byUid != request.auth.uid
@@ -271,7 +273,11 @@ service cloud.firestore {
          && request.resource.data.acceptedByName is string
          && request.resource.data.acceptedByName.size() <= 100
          && ownName(request.resource.data.acceptedByName)
-         && request.resource.data.acceptedRole == myRole())
+         && request.resource.data.acceptedRole in
+              ['member', 'premium', 'admin', 'owner']
+         && (!exists(memberPath(request.auth.uid))
+              ? request.resource.data.acceptedRole == 'member'
+              : request.resource.data.acceptedRole == myRole()))
         // Ändrad rättning: egen, eller accepterad/grön rättning.
         || (validCorrection()
             && (resource.data.byUid == request.auth.uid

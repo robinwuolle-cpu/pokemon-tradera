@@ -445,7 +445,7 @@
       info.append(el("strong","member-name", r.title || "Annons "+r.itemId),
         el("span","member-muted",
           (r.source === "vinted" ? "Vinted" : "Tradera") + " · " +
-          (green ? "✅ accepterad" : "🟡 väntar på premium+") +
+          (green ? "✅ accepterad" : "🟡 väntar på acceptans") +
           " · bytt av " + (r.byName || "Okänd") + " · " + (r.byUid || "") +
           " · " + fmt(r.ts)),
         el("span","member-muted",

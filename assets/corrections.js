@@ -1,8 +1,9 @@
 // Rättningssystem för osäker matchning (Robin 2026-12-19, roller
 // 2026-12-20): medlemmar och uppåt kan göra en manuell matchning;
 // den delas via Firestore (matchCorrections) med kortnumret i GUL
-// text tills en PREMIUM-medlem eller högre (premium/admin/ägare)
-// accepterar den. Då blir texten GRÖN, rättningen används för
+// text tills en annan medlem accepterar den (Robin 2026-12-20
+// 21:22: alla kan rätta/acceptera tills vidare, premiumkravet
+// pausat). Då blir texten GRÖN, rättningen används för
 // pris/maxbud hos alla, det finns ett Ändra-alternativ, och den som
 // rättade får 1 poäng (räknas ur gröna rättningar, dubbelräknas
 // aldrig). Egen rättning kan man inte acceptera själv. Äldre gröna
@@ -54,17 +55,17 @@
     if (green) {
       const total = points && corr.byUid ? (points[corr.byUid] || 0) : 1;
       const acceptedBy = corr.acceptedByUid
-        ? `accepterad av ${esc(corr.acceptedByName || "premium")}` +
+        ? `accepterad av ${esc(corr.acceptedByName || "en annan medlem")}` +
           (ROLE_LABEL[corr.acceptedRole] ? ` (${ROLE_LABEL[corr.acceptedRole]})` : "")
         : `godkänd av ${n}`;
-      html = `<span class="badge correction correction-green" title="Rättningen är accepterad av premium eller högre och används för pris/maxbud">✅ Rättat kortnummer: ${num} · ${acceptedBy} · av ${who} · +1 poäng (totalt ${total} poäng)</span>`;
+      html = `<span class="badge correction correction-green" title="Rättningen är accepterad och används för pris/maxbud">✅ Rättat kortnummer: ${num} · ${acceptedBy} · av ${who} · +1 poäng (totalt ${total} poäng)</span>`;
     } else {
-      html = `<span class="badge correction correction-yellow" title="Manuell matchning som väntar på acceptans av en premium-medlem eller högre — först då blir den grön och styr pris/maxbud hos alla">✏️ Rättat kortnummer: ${num} · av ${who} · väntar på acceptans av premium+</span>`;
+      html = `<span class="badge correction correction-yellow" title="Manuell matchning som väntar på acceptans av en annan medlem — först då blir den grön och styr pris/maxbud hos alla">✏️ Rättat kortnummer: ${num} · av ${who} · väntar på acceptans av en annan medlem</span>`;
     }
-    if (!own && meUid && !green && isPremiumRole(myRole))
-      html += `<button type="button" class="badge correction-approve" data-correction-approve="${esc(docId(corr.source, corr.itemId))}" title="Acceptera rättningen som ${ROLE_LABEL[myRole] || "premium"} — den blir grön, styr pris/maxbud hos alla och ${who} får 1 poäng">👍 Acceptera rättning (premium+)</button>`;
+    if (!own && meUid && !green)
+      html += `<button type="button" class="badge correction-approve" data-correction-approve="${esc(docId(corr.source, corr.itemId))}" title="Acceptera rättningen som ${ROLE_LABEL[myRole] || "Medlem"} — den blir grön, styr pris/maxbud hos alla och ${who} får 1 poäng">👍 Acceptera rättning</button>`;
     if (green || own)
-      html += `<button type="button" class="badge correction-change" data-correction-change="${esc(key)}" title="Föreslå en annan rättning — den måste accepteras av premium+ på nytt">Ändra rättning</button>`;
+      html += `<button type="button" class="badge correction-change" data-correction-change="${esc(key)}" title="Föreslå en annan rättning — den måste accepteras av en annan medlem på nytt">Ändra rättning</button>`;
     return html;
   }
 
@@ -264,13 +265,13 @@
     });
   };
 
-  // Acceptera manuell matchning: bara premium/admin/ägare, aldrig
-  // egen. Reglerna kontrollerar rollen server-side.
+  // Acceptera manuell matchning: alla inloggade medlemmar
+  // tills vidare (Robin 2026-12-20), aldrig egen. Reglerna
+  // kontrollerar samma sak server-side.
   api.approve = async id => {
     const ctx = fbCtx();
     if (!ctx || !ctx.db || !ctx.user) throw new Error("inte inloggad");
-    if (!isPremiumRole(readRole()))
-      throw new Error("bara premium-medlemmar eller högre kan acceptera en manuell matchning");
+    readRole();
     const corr = byKey[id];
     if (corr && corr.byUid === ctx.user.uid)
       throw new Error("egen rättning kan inte accepteras av dig själv");
@@ -533,7 +534,7 @@
   // Acceptera/flagga/granska sköts här; Ändra öppnar sidans
   // rätta-ruta via händelse (app.js/vinted.js lyssnar med nyckeln).
   const rulesHint = ". Firestore-reglerna kan behöva publiceras om " +
-    "(se firestore.rules i repot) för premium-acceptans/flaggor.";
+    "(se firestore.rules i repot) för acceptans/flaggor.";
   const flagWrites = new Set();
   document.addEventListener("click", async e => {
     const approveBtn = e.target.closest("[data-correction-approve]");

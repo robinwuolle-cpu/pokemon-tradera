@@ -1,6 +1,7 @@
 // Rättningssystem + matchningsflaggor (assets/corrections.js,
 // Robin 2026-12-20): medlemmar gör manuell matchning (gul),
-// premium/admin/ägare accepterar (grön + 1 poäng). Medlemmar
+// alla medlemmar accepterar tills vidare (Robin 2026-12-20
+// 21:22, premiumkravet pausat; grön + 1 poäng). Medlemmar
 // flaggar felaktig matchning; admin/ägare granskar — accepterad
 // flagga spärrar pris/maxbud för den matchningen.
 const C = require("../assets/corrections.js");
@@ -24,22 +25,24 @@ check("medlem ej premium+", C.isPremiumRole("member") === false);
 check("admin är staff", C.isStaffRole("admin") === true);
 check("premium ej staff", C.isStaffRole("premium") === false);
 
-// Grön = accepterad av premium+ (eller äldre >5 godkännanden).
+// Grön = accepterad (eller äldre >5 godkännanden).
 check("ej accepterad ej grön", C.isGreen(corr()) === false);
 check("accepterad grön",
   C.isGreen(corr({acceptedByUid: "p1", acceptedRole: "premium"})) === true);
 check("äldre 6 godkända grön", C.isGreen(corr({approvals: uids(6)})) === true);
 check("äldre 5 godkända ej grön", C.isGreen(corr({approvals: uids(5)})) === false);
 
-// Gul badge: väntar premium+, acceptera-knapp bara för premium+.
+// Gul badge: väntar på en annan medlem, acceptera-knapp för alla.
 let html = C.badgeHtml(corr(), "123", "annan", {}, "member");
 check("gul text", html.includes('correction-number yellow">64/86'));
-check("väntar premium+", html.includes("väntar på acceptans av premium+"));
-check("medlem ingen acceptera-knapp", !html.includes("data-correction-approve"));
+check("väntar annan medlem", html.includes("väntar på acceptans av en annan medlem"));
+check("medlem acceptera-knapp", html.includes("data-correction-approve") &&
+      html.includes("👍 Acceptera rättning") && !html.includes("(premium+)"));
+check("utloggad ingen acceptera-knapp",
+  !C.badgeHtml(corr(), "123", null, {}, "member").includes("data-correction-approve"));
 check("ingen poäng gul", !html.includes("+1 poäng"));
 html = C.badgeHtml(corr(), "123", "p1", {}, "premium");
-check("premium acceptera-knapp", html.includes("data-correction-approve") &&
-      html.includes("Acceptera rättning (premium+)"));
+check("premium acceptera-knapp", html.includes("data-correction-approve"));
 html = C.badgeHtml(corr(), "123", "a1", {}, "admin");
 check("admin acceptera-knapp", html.includes("data-correction-approve"));
 html = C.badgeHtml(corr(), "123", "u1", {}, "premium");
@@ -108,11 +111,13 @@ check("ny rättning annat nummer går före",
 check("avvisad spärrar ej",
   C.flagBlocks(flag("rejected"), {name: "Cobalion ex", cardNumber: "64/86"}) === false);
 
-// Regler + koppling: premium accepterar, staff granskar flagga.
+// Regler + koppling: alla medlemmar accepterar tills vidare,
+// staff granskar flagga.
 const rules = read("firestore.rules");
-check("premiumPlus-regel", /function premiumPlus\(\)/.test(rules) &&
-  /myRole\(\) in \['premium', 'admin', 'owner'\]/.test(rules));
-check("acceptans bara premium+", /\(premiumPlus\(\)/.test(rules) &&
+check("acceptans alla medlemmar", /\(activeMember\(\)\s*\n\s*&& request\.resource\.data\.diff/.test(rules) &&
+  !/\(premiumPlus\(\)/.test(rules));
+check("acceptans aldrig egen + roll ärlig",
+  /resource\.data\.byUid != request\.auth\.uid/.test(rules) &&
   /acceptedRole == myRole\(\)/.test(rules));
 check("matchFlags-regler", /match \/matchFlags\/\{id\}/.test(rules) &&
   /function reviewValid\(\)/.test(rules) && /match \/matchFlagReviews\/\{eventId\}/.test(rules));
@@ -128,8 +133,8 @@ check("adminpanelens flaggkö",
   read("assets/members.js").includes("pendingFlags"));
 for (const page of ["index.html", "vinted.html", "mix.html"])
   check(page + " cache-bust flaggor",
-    read(page).includes("assets/corrections.js?v=20261220setbyte"));
-check("SW v155", read("sw.js").includes("pokescalpergang-v155"));
+    read(page).includes("assets/corrections.js?v=20261220allakan"));
+check("SW v158", read("sw.js").includes("pokescalpergang-v158"));
 
 console.log(fails ? fails + " FAIL" : "corrections OK");
 process.exit(fails ? 1 : 0);

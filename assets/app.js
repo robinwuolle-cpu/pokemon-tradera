@@ -266,7 +266,7 @@ manualMatches = MIX
   : loadStore(MANUAL_KEY);
 function manualOf(c){
   // Egen lokal rättning gäller direkt för en själv; delad rättning
-  // gäller för pris/maxbud hos alla först när premium+ accepterat
+  // gäller för pris/maxbud hos alla först när en annan medlem accepterat
   // den (grön).
   return window.PokeCorrections?.adminEntry?.(c.source || "tradera",c.id) || manualMatches[cardKey(c)] ||
     (window.PokeCorrections
@@ -1776,7 +1776,7 @@ function cardHtml(c, dupGroups){
           : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ "+timeLeft(c.endDate):"🏁 Avslutad"}</span>`}${markStar}</div>
         ${sellerRow}
         ${setRow}
-        ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||flagReview||(watch&&msLeft>0)||c.suspect||manualOf(c)||flagBlocked(c)||(cm&&cm.confidence==="uncertain")?`<div class="badge-row-secondary">${corrBadge}${flagReview}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:flagBlocked(c)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Matchningen är godkänt felaktig av admin — tryck för att skriva in rätt kortnummer/set; premium+ accepterar den nya matchningen">⚠️ rätta matchningen</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
+        ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||flagReview||(watch&&msLeft>0)||c.suspect||manualOf(c)||flagBlocked(c)||(cm&&cm.confidence==="uncertain")?`<div class="badge-row-secondary">${corrBadge}${flagReview}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:flagBlocked(c)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Matchningen är godkänt felaktig av admin — tryck för att skriva in rätt kortnummer/set; en annan medlem accepterar den nya matchningen">⚠️ rätta matchningen</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickGrid}
         <div class="links">${mb && underMax && !isEnded
