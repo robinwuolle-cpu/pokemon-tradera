@@ -1862,8 +1862,30 @@ function render(keepKey){
       return da-db || (potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity)
         || endTime(a)-endTime(b); },
     end:(a,b)=>endTime(a)-endTime(b),
+    // Datum/tid omvänt: slutar senast först; utan sluttid (Vinted
+    // i Mix) sist, aldrig först.
+    endDesc:(a,b)=>{const ta=endTime(a),tb=endTime(b);
+      if(ta===Infinity&&tb===Infinity)return 0;
+      if(ta===Infinity)return 1; if(tb===Infinity)return -1;
+      return tb-ta;},
     priceAsc:(a,b)=>(a.currentPriceSek??1e12)-(b.currentPriceSek??1e12),
     priceDesc:(a,b)=>(b.currentPriceSek??-1)-(a.currentPriceSek??-1),
+    // Maxbud/värde (Robin 2026-12-20, sorteringsikonen): samma
+    // siffror som kortet visar; kort utan siffra sist åt båda håll.
+    maxBidDesc:(a,b)=>((displayNumbers(b)?.mb??-Infinity)-
+      (displayNumbers(a)?.mb??-Infinity))||endTime(a)-endTime(b),
+    maxBidAsc:(a,b)=>{const ma=displayNumbers(a)?.mb,mb=displayNumbers(b)?.mb;
+      if(ma==null&&mb==null)return endTime(a)-endTime(b);
+      if(ma==null)return 1; if(mb==null)return -1;
+      return ma-mb||endTime(a)-endTime(b);},
+    valueDesc:(a,b)=>((displayNumbers(b)?.value??-Infinity)-
+      (displayNumbers(a)?.value??-Infinity))||endTime(a)-endTime(b),
+    valueAsc:(a,b)=>{const va=displayNumbers(a)?.value,vb=displayNumbers(b)?.value;
+      if(va==null&&vb==null)return endTime(a)-endTime(b);
+      if(va==null)return 1; if(vb==null)return -1;
+      return va-vb||endTime(a)-endTime(b);},
+    bidsDesc:(a,b)=>((b.bidCount??0)-(a.bidCount??0))||
+      endTime(a)-endTime(b),
     // Gruppera samma säljare: flest auktioner idag först, sedan namn,
     // inom säljaren närmast sluttid (bra för samfrakt).
     seller:(a,b)=>(sellerRemainingCount(b)-sellerRemainingCount(a)) ||
@@ -1878,6 +1900,11 @@ function render(keepKey){
   by.profit = (a,b)=>((potentialProfitSek(b) ?? -Infinity) -
       (potentialProfitSek(a) ?? -Infinity)) ||
     endTime(a)-endTime(b);
+  by.profitAsc = (a,b)=>{const pa=potentialProfitSek(a),
+      pb=potentialProfitSek(b);
+    if(pa==null&&pb==null)return endTime(a)-endTime(b);
+    if(pa==null)return 1; if(pb==null)return -1;
+    return pa-pb||endTime(a)-endTime(b);};
   // Märkta listor alltid i sluttidsordning (närmast sluttid först),
   // oavsett vald sortering — det är bevakningslistan inför avslut.
   // Avslutade: senaste avslutade först.
@@ -1900,7 +1927,7 @@ function render(keepKey){
   // oavsett sorteringsval/fyndkryssrutor — panelen lovar det.
   list.sort(seller && view === "all" ? by.end
     : quickBuy ? by.quick : profitFirst ? by.profit
-    : view === "all" ? by[sort]
+    : view === "all" ? (by[sort]||by.end)
     : view === "ended" ? (a,b)=>endTime(b)-endTime(a)
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
   const total = list.length;

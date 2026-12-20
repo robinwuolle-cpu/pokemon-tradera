@@ -129,6 +129,23 @@
   // okänd på Vinted); jämförs mot total inkl. köparskydd.
   const maxPriceSek=c=>{ if(!isMatched(c)) return null;
     const m=Math.floor(effectivePriceSek(c)/1.35); return m>0?m:null; };
+  // Siffrorna kortet skriver ut, för värde-/maxprissorteringen:
+  // exakt ograderat ur snittet, exakt graderat ur betygstabellen,
+  // osäkert får ingen siffra och hamnar sist.
+  const gradedValueSek=c=>{ if(isMatched(c)||c.kind!=="graded"||
+      isNonSingle(c)||c.suspect||flagBlocked(c))return null;
+    const cm=c.cardmarket;
+    const pcShow=(!!cm&&cm.confidence==="exact"&&
+      Number.isInteger(cm.idProduct)&&(cm.candidates===1||
+      cm.productMatch==="verified-id"||cm.productMatch==="manual"))||
+      (window.pcIsJapanese&&window.pcIsJapanese(c));
+    return pcShow&&window.pcGradedSek
+      ?(window.pcGradedSek(c)?.value??null):null; };
+  const displayValueSek=c=>isMatched(c)?effectivePriceSek(c)
+    :gradedValueSek(c);
+  const displayMaxSek=c=>{const mp=maxPriceSek(c); if(mp!=null)return mp;
+    const v=displayValueSek(c);
+    return v!=null?Math.floor(v/1.35):null; };
   // Utfall vid nuvarande pris (Robin 2026-12-20, som app.js):
   // värde minus pris just nu, före frakt (frakt okänd på
   // Vinted). Negativt = potentiell förlust med kr och %;
@@ -818,12 +835,25 @@
         return da-db||(potentialProfitSek(b)??-Infinity)-(potentialProfitSek(a)??-Infinity);},
       priceAsc:(a,b)=>(totalSek(a)??a.currentPriceSek??1e12)-(totalSek(b)??b.currentPriceSek??1e12),
       priceDesc:(a,b)=>(totalSek(b)??b.currentPriceSek??-1)-(totalSek(a)??a.currentPriceSek??-1),
+      // Maxpris/värde (Robin 2026-12-20, sorteringsikonen): samma
+      // siffror som kortet visar; kort utan siffra sist åt båda håll.
+      maxBidDesc:(a,b)=>(displayMaxSek(b)??-Infinity)-(displayMaxSek(a)??-Infinity),
+      maxBidAsc:(a,b)=>{const ma=displayMaxSek(a),mb=displayMaxSek(b);
+        if(ma==null&&mb==null)return 0; if(ma==null)return 1;
+        if(mb==null)return -1; return ma-mb;},
+      valueDesc:(a,b)=>(displayValueSek(b)??-Infinity)-(displayValueSek(a)??-Infinity),
+      valueAsc:(a,b)=>{const va=displayValueSek(a),vb=displayValueSek(b);
+        if(va==null&&vb==null)return 0; if(va==null)return 1;
+        if(vb==null)return -1; return va-vb;},
       seller:(a,b)=>(sellerRemainingCount(b)-sellerRemainingCount(a))||
         (a.seller||"￿").localeCompare(b.seller||"￿","sv")};
     // "Högst potentiell vinst först": samma vinstsiffra som kortet
     // visar, högst först; kort utan vinst sist. Vinner över sortvalet.
     by.profit=(a,b)=>((potentialProfitSek(b)??-Infinity)-
       (potentialProfitSek(a)??-Infinity))||by.deal(a,b);
+    by.profitAsc=(a,b)=>{const pa=potentialProfitSek(a),pb=potentialProfitSek(b);
+      if(pa==null&&pb==null)return by.deal(a,b);
+      if(pa==null)return 1; if(pb==null)return -1; return pa-pb;};
     const dupGroups=new Map();
     for(const c of list){ if(!isMatched(c)||!c.cardmarket?.idProduct)continue;
       const k=c.cardmarket.idProduct;

@@ -65,8 +65,8 @@ html:not(.auth-pending) #authGate{display:none}
 .loading-sub{color:#9aa3b8;font-size:14px;margin-top:4px}
 @media (prefers-reduced-motion:reduce){.loading-ball{animation:loading-pulse 1.6s ease-in-out infinite}@keyframes loading-pulse{50%{transform:scale(1.07)}}}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261220setpaannons" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="assets/style.css?v=20261220setpaannons"></noscript>
+<link rel="stylesheet" href="assets/style.css?v=20261220sortikon" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="assets/style.css?v=20261220sortikon"></noscript>
 <link rel="stylesheet" href="assets/members.css?v=20261220flagadmin" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="assets/members.css?v=20261220flagadmin"></noscript>
 </head>
@@ -175,12 +175,20 @@ html:not(.auth-pending) #authGate{display:none}
     <select id="seller">
       <option value="">Alla säljare</option>
     </select>
-    <select id="sort">
-      <option value="end" selected>Slutar snart (Tradera först)</option>
+    <select id="sort" aria-label="Sortering">
+      <option value="end" selected>Datum/tid: slutar snart (Tradera först)</option>
+      <option value="endDesc">Datum/tid: slutar senast</option>
+      <option value="priceAsc">Pris: lägst först</option>
+      <option value="priceDesc">Pris: högst först</option>
+      <option value="maxBidDesc">Maxbud: högst först</option>
+      <option value="maxBidAsc">Maxbud: lägst först</option>
+      <option value="profit">Potentiell vinst: högst först</option>
+      <option value="profitAsc">Potentiell vinst: lägst först</option>
+      <option value="valueDesc">Värde: högst först</option>
+      <option value="valueAsc">Värde: lägst först</option>
+      <option value="bidsDesc">Flest bud först</option>
       <option value="deal">Fynd: störst underpris</option>
       <option value="seller">Samma säljare (grupperat)</option>
-      <option value="priceAsc">Pris lägst</option>
-      <option value="priceDesc">Pris högst</option>
     </select>
     <label><input type="checkbox" id="onlyMatched"> Bara med prisjämförelse</label>
     <label><input type="checkbox" id="hideOverMaxbid"> Dölj annonser som äter upp Maxbudet</label>
@@ -207,7 +215,7 @@ html:not(.auth-pending) #authGate{display:none}
 <script src="assets/account-data.js?v=20261220account"></script>
 <script src="assets/android-bridge.js?v=20261220account"></script>
 <script src="assets/corrections.js?v=20261220setpaannons"></script>
-<script src="assets/app.js?v=20261220setpaannons"></script>
+<script src="assets/app.js?v=20261220sortikon"></script>
 <script src="assets/upgrades10.js?v=20261220skickprofil"></script>
 <script src="assets/listing-profile.js?v=20261220saljarvy"></script>
 <script src="assets/scroll-arrows.js?v=20261218scrollarrow"></script>
@@ -217,6 +225,7 @@ if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js?v=20261220account").catch(() => {});
 </script>
 <script src="assets/menu-panel.js?v=20261220kategorier"></script>
+<script src="assets/sort-bar.js?v=20261220sortikon"></script>
 <script src="assets/notice-menu.js?v=20261220account"></script>
 <script src="assets/market-ticker.js?v=20261220grafanim"></script>
 <script src="assets/stale-refresh.js?v=20261219felsokning"></script>

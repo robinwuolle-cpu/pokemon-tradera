@@ -642,3 +642,36 @@ body.listing-profile-open{overflow:hidden}
 .mt-graph svg{width:26px;height:14px}
 .chat-btn,.menu-btn,.notice-btn{min-width:38px;padding:7px 6px}
 }
+
+/* Sorteringsikon under sökfältet (Robin 2026-12-20): sliders-ikon
+   + aktuell sortering i det inringade området under sökraden,
+   tryck öppnar listan med ordningar (datum/tid, pris, maxbud,
+   vinst …). Panelen fälls ut i den sticky menyraden. */
+.sort-bar{max-width:1200px;margin:8px auto 0}
+.sort-bar-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;
+  padding:8px 14px;border:1px solid var(--line);border-radius:12px;
+  background:var(--card);color:var(--txt);font:inherit;font-weight:600;
+  cursor:pointer}
+.sort-bar-btn:active{transform:scale(.98)}
+.sort-bar-icon{flex:none;color:var(--gold)}
+.sort-bar-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sort-bar-chevron{color:var(--dim);transition:transform .15s ease}
+.sort-bar.open .sort-bar-chevron{transform:rotate(180deg)}
+.sort-bar-panel{margin-top:8px;border:1px solid var(--line);
+  border-radius:14px;background:var(--card);padding:6px;
+  display:grid;grid-template-columns:1fr 1fr;gap:2px;
+  box-shadow:0 10px 28px rgba(0,0,0,.35)}
+.sort-bar-panel[hidden]{display:none}
+.sort-bar-item{display:flex;align-items:center;gap:8px;text-align:left;
+  min-height:44px;padding:10px 12px;border:0;border-radius:10px;
+  background:transparent;color:var(--txt);font:inherit;cursor:pointer}
+.sort-bar-item:hover{background:rgba(255,203,5,.08)}
+.sort-bar-item.active{background:rgba(255,203,5,.14);color:var(--gold);
+  font-weight:700}
+.sort-bar-check{flex:none;width:16px;text-align:center;visibility:hidden}
+.sort-bar-item.active .sort-bar-check{visibility:visible}
+@media (max-width:560px){
+.sort-bar-btn{min-height:40px;padding:7px 12px;font-size:13.5px;max-width:100%}
+.sort-bar-panel{grid-template-columns:1fr}
+.sort-bar-item{min-height:42px;padding:9px 10px;font-size:14px}
+}
