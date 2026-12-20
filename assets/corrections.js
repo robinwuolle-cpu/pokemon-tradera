@@ -164,6 +164,10 @@
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
                approvalsOf, isGreen, docId, pointsByUid, badgeHtml,
                flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates,
+               // Alla delade rättningar/setbyten, nyast först —
+               // adminpanelen visar vem som bytt (missbruksspårning).
+               allCorrections: () => Object.values(byKey)
+                 .sort((a,b) => (b.ts?.toMillis?.() || 0) - (a.ts?.toMillis?.() || 0)),
                _setForTest(list, uid, role, flags) { byKey = {};
                  points = pointsByUid(list);
                  for (const c of list) byKey[docId(c.source, c.itemId)] = c;

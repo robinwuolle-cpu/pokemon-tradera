@@ -182,8 +182,21 @@
     clone.querySelector(".star")?.remove();
     clone.querySelector(".marks")?.remove();
     clone.querySelector(".sold-table-btn")?.remove();
-    clone.querySelectorAll("[data-manual],[data-owned-key]," +
+    clone.querySelectorAll("[data-manual]:not([data-set-switch]),[data-owned-key]," +
       "[data-mark],[data-star]").forEach(el => el.remove());
+    // Setraden i profilen byter set som i listan: stäng profilen
+    // och tryck på originalkortets setrad (samma kontrollerade
+    // lista där namn + nummer måste stämma).
+    clone.querySelectorAll("[data-set-switch]").forEach(el => {
+      el.addEventListener("click", () => {
+        const key = el.dataset.manual;
+        closeProfile();
+        const target = [...document.querySelectorAll("[data-set-switch]")]
+          .find(x => x.dataset.manual === key &&
+            !x.closest(".listing-profile"));
+        if (target) target.click();
+      });
+    });
     // Säljaren i profilen är ingången till säljarvyn (Robin
     // 2026-12-20): tryck stänger profilen och samlar alla
     // säljarens kvarvarande annonser i listan bakom.
@@ -407,7 +420,7 @@
     const card = e.target.closest("article.card");
     if (!card) return;
     if (e.target.closest("[data-gallery-prev],[data-gallery-next]," +
-        ".star,.mark-star,[data-manual],[data-seller]," +
+        ".star,.mark-star,[data-manual],[data-set-switch],[data-seller]," +
         "[data-mark],[data-star],[data-owned-key],select,button"))
       return;
     const a = e.target.closest("a");

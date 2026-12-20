@@ -118,6 +118,7 @@
         <section id="memberFlags" hidden>
           <div class="member-toolbar"><select id="memberFlagFilter" aria-label="Visa flaggade annonser"><option value="pending">Väntar på granskning</option><option value="reviewed">Granskade annonser</option></select></div>
           <div id="memberFlagList" class="member-list"></div>
+          <div class="member-card"><h3>Rättningar &amp; setbyten — vem har bytt</h3><div id="memberCorrectionList" class="member-list"></div></div>
           <div class="member-card"><h3>Granskningshistorik</h3><button type="button" id="memberFlagHistoryRefresh">Hämta senaste 100</button><div id="memberFlagHistory" class="member-list"></div></div>
         </section>
         <section id="memberNotice" class="member-card" hidden>
@@ -425,7 +426,37 @@
       }
     } catch (e) {if (g===flagHistoryGeneration) list.textContent=messageFor(e);}
   }
+  // Vem har bytt set/rättat matchning (missbruksspårning):
+  // namn + UID + från → till + status, nyast först.
+  function renderCorrections() {
+    const list = $("memberCorrectionList");
+    if (!list || !isStaff(actor())) return;
+    const C = window.PokeCorrections;
+    list.replaceChildren();
+    const rows = C?.allCorrections ? C.allCorrections() : [];
+    if (!rows.length) {
+      list.append(el("p","member-muted","Inga delade rättningar eller setbyten ännu."));
+      return;
+    }
+    for (const r of rows.slice(0, 100)) {
+      const row = el("article","member-row");
+      const info = el("div","member-info");
+      const green = C.isGreen(r);
+      info.append(el("strong","member-name", r.title || "Annons "+r.itemId),
+        el("span","member-muted",
+          (r.source === "vinted" ? "Vinted" : "Tradera") + " · " +
+          (green ? "✅ accepterad" : "🟡 väntar på premium+") +
+          " · bytt av " + (r.byName || "Okänd") + " · " + (r.byUid || "") +
+          " · " + fmt(r.ts)),
+        el("span","member-muted",
+          (r.input ? r.input + " · " : "") +
+          "nu: " + [r.name, r.label, r.setName].filter(Boolean).join(" · ") +
+          (r.acceptedByName ? " · accepterad av " + r.acceptedByName : "")));
+      row.append(info); list.append(row);
+    }
+  }
   function renderFlags() {
+    renderCorrections();
     const list = $("memberFlagList");
     if (!list || !isStaff(actor())) return;
     const C = window.PokeCorrections;

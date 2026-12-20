@@ -41,7 +41,7 @@ check("picker listar passande set direkt",
 // synlig (inte under Visa mer), saknat set går att lägga till.
 for (const f of ["assets/app.js","assets/vinted.js"]) {
   const src = read(f);
-  check(f+" setrad", src.includes('class="small set-row">Set: <strong>'));
+  check(f+" setrad", src.includes('class="small set-row set-switch"') && src.includes("byt set"));
   check(f+" saknat set-knapp", src.includes("Set: saknas — tryck för att lägga till set"));
   check(f+" setlista i manuell matchning",
     src.includes("Lägg till set / välj rätt kort — set som passar, exakt först"));
@@ -60,8 +60,8 @@ check("flagga visar set", read("assets/members.js").includes(
 
 // Cache-bust + SW.
 for (const f of ["index.html","vinted.html","mix.html"])
-  check(f+" bust", read(f).includes("assets/corrections.js?v=20261220setpaannons"));
-check("SW v150", read("sw.js").includes("pokescalpergang-v150"));
+  check(f+" bust", read(f).includes("assets/corrections.js?v=20261220setbyte"));
+check("SW v155", read("sw.js").includes("pokescalpergang-v155"));
 
 console.log(fails ? fails + " FAIL" : "test_set_row OK");
 process.exit(fails ? 1 : 0);
