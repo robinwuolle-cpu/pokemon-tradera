@@ -43,8 +43,29 @@
       muted: records.filter(r => isMuted(moderation[r.uid], now)).length,
     };
   }
+  // Varning/mute ska hamna i medlemmens notifikationer (Robin
+  // 2026-12-20), inte bara under Mitt konto. Ren jämförelse
+  // före/efter så varje händelse ger exakt en notis: ny varning
+  // (räknaren ökar), ny/förlängd mute, borttagen mute. Oförändrat
+  // fält vid den andra åtgärden ger ingen dubblett.
+  function moderationNotices(prev, cur, now = Date.now()) {
+    const out = [];
+    const prevWarn = prev?.warningCount || 0, warn = cur?.warningCount || 0;
+    if (warn > prevWarn)
+      out.push({kind: "warn", title: "⚠️ Varning från admin",
+        body: String(cur.warningText || "Du har fått en varning.")});
+    const prevUntil = tsMs(prev?.mutedUntil), until = tsMs(cur?.mutedUntil);
+    if (until != null && until > now && (prevUntil == null || until > prevUntil))
+      out.push({kind: "mute", title: "🔇 Du är mutad i chatt/PM",
+        body: "Mutad till " + new Date(until).toLocaleString("sv-SE",
+          {dateStyle: "short", timeStyle: "short"}) + "."});
+    else if (prevUntil != null && prevUntil > now && cur?.mutedUntil == null)
+      out.push({kind: "unmute", title: "🔊 Mute borttagen",
+        body: "Du kan skriva i chatt/PM igen."});
+    return out;
+  }
   const api = {roleOf, statusOf, isStaff, canEdit, allowedRoles, canChange,
-    isPremium, watchLimit, isMuted, memberStats};
+    isPremium, watchLimit, isMuted, memberStats, moderationNotices};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
 
@@ -124,6 +145,7 @@
   let openedAs = "", currentUid = "", noticeUnsub = null, noticeKey = "";
   let logoutPending = false, logoutError = "", accountSession = 0, accountSignature = "";
   let moderation = {}, ownModeration = null, ownModUid = "";
+  let modUnsub = null, modKey = "";
 
   function clearDirectory() {
     generation++; auditGeneration++; records = []; moderation = {}; cursor = null; more = true;
@@ -221,7 +243,7 @@
     let warningText = cur.warningText || "", warningCount = cur.warningCount || 0;
     let mutedUntil = cur.mutedUntil || null;
     if (kind === "warn") {
-      const text = prompt("Varning till " + (r.name || r.uid) + " (visas under Mitt konto):", warningText);
+      const text = prompt("Varning till " + (r.name || r.uid) + " (hamnar i medlemmens notifikationer och under Mitt konto):", warningText);
       if (!text?.trim()) return;
       warningText = text.trim().slice(0, 300); warningCount++;
     } else if (kind === "mute") {
@@ -239,7 +261,7 @@
       await fb.setDoc(fb.doc(db, "moderation", r.uid), data);
       if (g !== generation) return;
       moderation[r.uid] = {...data, ts: null};
-      msg(kind === "warn" ? "Varningen är sparad." : kind === "mute" ? "Medlemmen är mutad 24 timmar." : "Mute borttagen.");
+      msg(kind === "warn" ? "Varningen är sparad och hamnar i medlemmens notifikationer." : kind === "mute" ? "Medlemmen är mutad 24 timmar och får en notifikation." : "Mute borttagen — medlemmen får en notifikation.");
     } catch (e) { if (g === generation) msg(messageFor(e), true); }
     finally { if (g === generation) { writing = false; renderDirectory(); } }
   }
@@ -395,6 +417,49 @@
     }catch(e){if(g===generation)msg(messageFor(e),true);}
     finally{if(g===generation)writing=false;}
   }
+  // Egen moderation bevakas live: varning/mute/unmute läggs i
+  // 🔔-menyn (oläst-siffran tänds) + mobilnotis om tillstånd
+  // finns, en gång per händelse och enhet. Senast visade läge
+  // sparas per UID så omladdning/sidbyte aldrig dubblerar, och
+  // en varning som kom medan appen var stängd visas vid nästa
+  // öppning. Ingen push med helt stängd app (kräver push-server).
+  function watchModeration() {
+    const x = ctx(), uid = x?.user?.uid || "";
+    if (uid === modKey) return;
+    if (modUnsub) modUnsub();
+    modUnsub = null; modKey = uid;
+    if (!uid || !x?.db) return;
+    const key = "pokescalpergang-moderation-notice-v1-" + uid;
+    modUnsub = x.fb.onSnapshot(x.fb.doc(x.db, "moderation", uid), snap => {
+      if (modKey !== uid || ctx()?.user?.uid !== uid) return;
+      const cur = snap.exists() ? snap.data() : null;
+      ownModeration = cur; ownModUid = uid;
+      if (dialog.open && openedAs === "account") paintOwnModeration();
+      if (!cur?.ts?.toMillis || !window.PokeNotices) return;
+      let prev = null;
+      try { prev = JSON.parse(localStorage.getItem(key)); } catch {}
+      const prevState = prev ? {warningCount: prev.warningCount || 0,
+        mutedUntil: prev.mutedUntil ? new Date(prev.mutedUntil) : null} : null;
+      for (const n of moderationNotices(prevState, cur)) {
+        window.PokeNotices.add(n.title, n.body);
+        if (window.__psgNotify) window.__psgNotify(n.title, n.body, "index.html");
+        else if (window.Notification && Notification.permission === "granted") {
+          const opts = {body: n.body,
+            tag: "moderation-" + n.kind + "-" + cur.ts.toMillis(),
+            icon: "assets/icon-192.png?v=20261217pokeball2",
+            badge: "assets/icon-192.png?v=20261217pokeball2",
+            data: {url: "index.html"}};
+          if (navigator.serviceWorker?.ready)
+            navigator.serviceWorker.ready.then(reg =>
+              reg.showNotification(n.title, opts)).catch(() => {});
+          else try { new Notification(n.title, opts); } catch {}
+        }
+      }
+      try { localStorage.setItem(key, JSON.stringify({
+        warningCount: cur.warningCount || 0,
+        mutedUntil: tsMs(cur.mutedUntil)})); } catch {}
+    }, () => {}); // äldre regler: inte aktiverat ännu
+  }
   function watchNotice() {
     const x=ctx(), uid=x?.user?.uid || "", m=membership();
     if(uid===noticeKey)return;
@@ -439,6 +504,7 @@
       if(sig!==accountSignature)renderAccount();
     }
     watchNotice();
+    watchModeration();
   }
   function open(mode){
     if(!ctx()?.user||mode==="admin"&&!isStaff(actor()))return;

@@ -30,7 +30,7 @@ assert.equal(M.canChange(owner,member,"admin","invalid"),false);
 for(const page of ["index.html","vinted.html","mix.html"]){
   const html=read(page);
   assert.match(html,/assets\/members\.css\?v=20261220account/);
-  assert.match(html,/assets\/members\.js\?v=20261220account/);
+  assert.match(html,/assets\/members\.js\?v=20261220modnotis/);
   assert.match(html,/assets\/auth-chat\.js\?v=20261220account/);
 }
 const rules=read("firestore.rules");
@@ -68,3 +68,24 @@ assert.match(rules,/match \/moderation\/\{uid\}/);
 assert.match(rules,/notMuted\(\)/);
 assert.match(read("assets/upgrades10.js"),/Premium ger upp till 50/);
 console.log("test_members OK (client permissions and wiring; rules require emulator)");
+
+// Varning/mute i notifikationerna (Robin 2026-12-20)
+const warn1={warningText:"Skärp dig",warningCount:1,mutedUntil:null};
+assert.deepEqual(M.moderationNotices(null,warn1,now).map(n=>n.kind),["warn"]);
+assert.equal(M.moderationNotices(null,warn1,now)[0].body,"Skärp dig");
+assert.deepEqual(M.moderationNotices(warn1,warn1,now),[]); // ingen dubblett
+const muted={warningText:"Skärp dig",warningCount:1,mutedUntil:ts(now+86400000)};
+assert.deepEqual(M.moderationNotices(warn1,muted,now).map(n=>n.kind),["mute"]);
+assert.deepEqual(M.moderationNotices(muted,muted,now),[]);
+assert.deepEqual(M.moderationNotices(muted,{...muted,mutedUntil:null},now).map(n=>n.kind),["unmute"]);
+// mute som bara löper ut ger ingen notis
+assert.deepEqual(M.moderationNotices(muted,{...muted,mutedUntil:ts(now-1000)},now),[]);
+// första öppningen med både varning och mute: båda, en gång
+assert.deepEqual(M.moderationNotices(null,muted,now).map(n=>n.kind),["warn","mute"]);
+// ny varning medan mutad: bara varningen
+assert.deepEqual(M.moderationNotices(muted,{...muted,warningText:"Igen",warningCount:2},now).map(n=>n.kind),["warn"]);
+assert.match(read("assets/members.js"),/watchModeration\(\)/);
+assert.match(read("assets/members.js"),/window\.PokeNotices\.add\(n\.title, n\.body\)/);
+assert.match(read("assets/members.js"),/pokescalpergang-moderation-notice-v1-/);
+assert.match(read("sw.js"),/pokescalpergang-v124/);
+console.log("moderation notices OK");
