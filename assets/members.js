@@ -447,7 +447,9 @@
         const priority=C.priorityOf(voters.length);
         chips.append(el("span","flag-priority "+priority,({high:"Hög",medium:"Förhöjd",normal:"Normal"})[priority]+" · "+voters.length+" flaggningar"));
       }
-      info.append(chips,el("span","member-muted","Rapporterad matchning: "+[f.matchName,f.matchLabel].filter(Boolean).join(" ")));
+      info.append(chips,el("span","member-muted","Rapporterad matchning: "+[f.matchName,f.matchLabel].filter(Boolean).join(" ")+
+        (f.adminCorrection ? " · Set: "+f.adminCorrection.setName
+                           : " · Set: saknas — Korrigera direkt listar set som passar")));
       if (f.adminCorrection) info.append(el("span","member-muted","Aktuell adminrättning: "+f.adminCorrection.name+" "+f.adminCorrection.label+" · "+f.adminCorrection.setName));
       if (f.reviewedByName) info.append(el("span","member-muted","Granskad av "+f.reviewedByName+" · "+fmt(f.reviewedTs)));
       if (/^https:\/\//i.test(f.url||"")) {

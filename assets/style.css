@@ -484,6 +484,9 @@ main{gap:18px;padding-bottom:32px}
 .imgcredit-overlay a{color:#8ab8ff}
 /* Säljarens namn + antal annonser under raden ograderat/tid/Följer
    (Robin 2026-12-19 19:00), centrerad likt primärraden. */
+.set-row{text-align:center}
+.set-row strong{color:var(--txt)}
+button.set-missing{display:block;width:100%;background:none;border:0;color:#ffd54a;cursor:pointer;padding:2px 0;font:inherit}
 .seller-row{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seller-row button{color:#8ab8ff;font-weight:600}
 .seller-row a{color:#8ab8ff}

@@ -123,6 +123,39 @@
     return labelOk && nameOk;
   }
 
+  // Set som passar en rapporterad matchning (Robin 2026-12-20,
+  // Shining Celebi 106/105 utan set): lista ur kortindexet med
+  // exakt namn+nummer först, sedan samma kort i andra set, så
+  // admin kan lägga till rätt set. PriceCharting-status per set
+  // (pris hämtat eller hämtas i rotationen) visas i listan.
+  const normKey = s => String(s || "").normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9/]+/g, " ").trim();
+  function setCandidates(rows, flag, pcPrices) {
+    const name = normKey(flag && flag.matchName);
+    const label = normKey(flag && flag.matchLabel);
+    const num = (label.match(/\d+/) || [])[0] || "";
+    const title = " " + normKey(flag && flag.title) + " ";
+    const out = [];
+    for (const [key, v] of rows || []) {
+      if (!Array.isArray(v) || !Number.isInteger(v[3]) || v[3] <= 0) continue;
+      const vName = normKey(v[0]), vLabel = normKey(v[2]);
+      let score = 0;
+      if (name && vName === name) score += 4;
+      else if (name && name.split(" ").every(p => vName.includes(p))) score += 2;
+      if (label && vLabel === label) score += 4;
+      else if (num && (vLabel.match(/\d+/) || [])[0] === num &&
+               name && vName === name) score += 1;
+      if (v[1] && title.includes(" " + normKey(v[1]) + " ")) score += 1;
+      if (score < 4) continue;
+      out.push({key, setId: key.split("|")[0], name: v[0], setName: v[1],
+                label: v[2], idProduct: v[3], entry: v, score,
+                pc: !!(pcPrices && pcPrices[key])});
+    }
+    return out.sort((a, b) => b.score - a.score ||
+      String(a.setName).localeCompare(String(b.setName)));
+  }
+
   let byKey = {};        // docId -> rättning
   let flagsByKey = {};   // docId -> matchningsflagga
   let points = {};       // uid -> poäng
@@ -130,7 +163,7 @@
   let myRole = "member";
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
                approvalsOf, isGreen, docId, pointsByUid, badgeHtml,
-               flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels,
+               flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates,
                _setForTest(list, uid, role, flags) { byKey = {};
                  points = pointsByUid(list);
                  for (const c of list) byKey[docId(c.source, c.itemId)] = c;
@@ -337,30 +370,49 @@
   };
   // Bara verifierade produkter från befintlig prisindexdata får väljas.
   api.pickAdminCorrection = async flag => {
-    const r = await fetch("data/manual_index.json",{cache:"no-store"});
-    if (!r.ok) throw new Error("Kunde inte läsa kortindexet.");
-    const rows = Object.entries((await r.json()).cards || {});
-    const norm = s => String(s || "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9/]+/g," ").trim();
-    let input = prompt("Sök rätt kort: kortnummer (t.ex. 4/102), kortnamn, set eller Cardmarket-ID.",flag.matchLabel || flag.matchName || "");
-    while (input != null) {
-      const q = norm(input);
-      const hits = q ? rows.filter(([k,v])=>Number.isInteger(v[3]) && v[3]>0 &&
-        (String(v[3]) === q || q.split(" ").every(part=>norm(v.slice(0,3).join(" ")).includes(part)))) : [];
-      const shown = hits.slice(0,20);
-      if (!shown.length) { input = prompt("Ingen verifierad träff. Sök igen:",input);continue; }
-      const choice = prompt("Välj rätt kort (1–"+shown.length+"). "+(hits.length>20?"Visar 20 av "+hits.length+". ":"")+
-        "\n"+shown.map(([k,v],i)=>(i+1)+". "+v[0]+" · "+v[1]+" "+v[2]).join("\n")+
-        "\nSkriv ett nytt sökord för att söka igen.","");
-      if (choice == null) return null;
-      const n = Number(choice.trim());
-      if (!Number.isInteger(n) || !shown[n-1]) { input = choice; continue; }
-      const [k,v] = shown[n-1];
-      const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=v;
+    const data = await (async () => {
+      const r = await fetch("data/manual_index.json",{cache:"no-store"});
+      if (!r.ok) throw new Error("Kunde inte läsa kortindexet.");
+      return r.json();
+    })();
+    const rows = Object.entries(data.cards || {});
+    const pcPrices = data.pricecharting?.prices || {};
+    const norm = normKey;
+    const line = (c,i) => (i+1)+". "+c.setName+" · "+c.name+" "+c.label+
+      " · PriceCharting: "+(c.pc?"pris finns":"pris hämtas");
+    const toCorrection = c => {
+      const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=c.entry;
       const num = x => typeof x === "number" && Number.isFinite(x) ? x : null;
-      return {name,setName,label,setId:k.split("|")[0],idProduct,trendEur:num(trendEur),avg30Eur:num(avg30Eur),
+      return {name,setName,label,setId:c.setId,idProduct,trendEur:num(trendEur),avg30Eur:num(avg30Eur),
         trendHoloEur:num(trendHoloEur),avg30HoloEur:num(avg30HoloEur),
         cardImage:/^https:\/\//i.test(cardImage||"")?String(cardImage).slice(0,500):null,
         cardImageStandard:!!cardImageStandard};
+    };
+    // Direkt till listan med set som passar rapporterade
+    // namn+nummer (exakt först) — inget sökord behövs.
+    let shown = setCandidates(rows, flag, pcPrices).slice(0,20);
+    let heading = shown.length
+      ? "Lägg till set — set som passar "+[flag.matchName,flag.matchLabel].filter(Boolean).join(" ")+
+        " (exakt namn+nummer först):"
+      : null;
+    let input = heading ? null
+      : prompt("Sök rätt kort/set: kortnummer (t.ex. 4/102), kortnamn, set eller Cardmarket-ID.",flag.matchLabel || flag.matchName || "");
+    while (heading || input != null) {
+      if (!heading) {
+        const q = norm(input);
+        const hits = q ? rows.filter(([k,v])=>Number.isInteger(v[3]) && v[3]>0 &&
+          (String(v[3]) === q || q.split(" ").every(part=>norm(v.slice(0,3).join(" ")).includes(part)))) : [];
+        shown = hits.slice(0,20).map(([k,v])=>({key:k,setId:k.split("|")[0],
+          name:v[0],setName:v[1],label:v[2],idProduct:v[3],entry:v,pc:!!pcPrices[k]}));
+        if (!shown.length) { input = prompt("Ingen verifierad träff. Sök kort/set igen:",input);continue; }
+        heading = "Välj set/kort (1–"+shown.length+")."+(hits.length>20?" Visar 20 av "+hits.length+".":"");
+      }
+      const choice = prompt(heading+"\n"+shown.map(line).join("\n")+
+        "\nSkriv bara numret — eller ett nytt sökord (kort/set) för att söka igen.","1");
+      if (choice == null) return null;
+      const n = Number(choice.trim());
+      if (Number.isInteger(n) && shown[n-1]) return toCorrection(shown[n-1]);
+      heading = null; input = choice;
     }
     return null;
   };

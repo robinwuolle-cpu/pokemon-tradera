@@ -73,7 +73,7 @@ check("Avslutade länkar till Statistik", app.includes('href="statistik.html"'))
 check("#avslutade djup-länk med kort", app.includes("#avslutade(?:=")
   && app.includes("soldHashMatch") && app.includes("soldTablePanel"));
 const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-check("SW v149 + statistik i skalet", sw.includes("pokescalpergang-v149")
+check("SW v150 + statistik i skalet", sw.includes("pokescalpergang-v150")
   && sw.includes('"statistik.html"') && sw.includes("market-ticker.js"));
 
 // Ticker: röd/grön % + sparkline, tryck = statistik.html.

@@ -1424,6 +1424,13 @@ async function manualMatchPrompt(c){
     hits = nameCandidates(cm.name, sets, c.title);
     if (hits.length) input = cm.name;
   }
+  // Samma kort i andra set listas också (set som passar), exakt
+  // träff först — t.ex. Shining Celebi: Neo Destiny 106/105,
+  // sedan 30th Classic Collection och SM Black Star Promos.
+  if (cm.name)
+    for (const h of nameCandidates(cm.name, sets, c.title))
+      if (!hits.some(x => x.set.id === h.set.id && lidKey(x.lid) === lidKey(h.lid)))
+        hits.push(h);
   const removeNote = existing
     ? `\nNuvarande manuell matchning: ${existing.name} · ${existing.setName} ${existing.label}. Skriv "ta bort" för att ta bort den.`
     : "";
@@ -1448,7 +1455,7 @@ async function manualMatchPrompt(c){
     // man smalnar av med eget kortnummer/set i samma ruta.
     const shownHits = hits.slice(0, 20);
     const list = shownHits.map((h,i) =>
-      `${i+1}. ${h.name} · ${h.set.name} ${h.lid}/${h.set.official ?? "?"}`).join("\n");
+      `${i+1}. ${h.set.name} · ${h.name} ${h.lid}/${h.set.official ?? "?"}`).join("\n");
     const moreNote = hits.length > shownHits.length
       ? `\nVisar ${shownHits.length} av ${hits.length} alternativ — skriv kortnummer/set för att smalna av.`
       : "";
@@ -1456,7 +1463,7 @@ async function manualMatchPrompt(c){
     // hela raden accepteras. Saknas rätt kort går det att skriva eget
     // kortnummer/set direkt i samma ruta.
     const choice = prompt(
-      `Välj rätt kort — skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}` +
+      `Lägg till set / välj rätt kort — set som passar, exakt först. Skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}` +
       moreNote +
       `\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102 eller 203/193 30th.` + removeNote,
       "1");
@@ -1684,6 +1691,15 @@ function cardHtml(c, dupGroups){
     // ograderat/tid/Följer (Robin 2026-12-19 19:00; förut pill på
     // bilden ovanför säljarfoto-raden). Tryck på namnet filtrerar
     // på säljaren som förut; omdöme/risk under Visa mer.
+    // Set synligt direkt på annonsen (Robin 2026-12-20), inte
+    // bara under Visa mer. Saknas set: tryck för att lägga till
+    // det ur listan med passande set (manuell matchning).
+    const setRow = isNonSingle(c) ? ""
+      : cm && cm.setName
+        ? `<div class="small set-row">Set: <strong>${esc(cm.setName)}</strong>${cm.cardNumber ? ` · ${esc(cm.cardNumber)}` : ""}${cm.confidence === "uncertain" ? " · osäker matchning" : ""}</div>`
+        : cm && (cm.name || cm.cardNumber)
+          ? `<button type="button" class="small set-row set-missing" data-manual="${esc(cardKey(c))}" title="Tryck för att lägga till set ur listan med passande set">Set: saknas — tryck för att lägga till set</button>`
+          : "";
     const sellerRow = c.seller
       ? `<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
         (sellerRemainingCount(c) > 1
@@ -1731,6 +1747,7 @@ function cardHtml(c, dupGroups){
         <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`
           : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ ":""}${timeLeft(c.endDate)}</span>`}${markStar}</div>
         ${sellerRow}
+        ${setRow}
         ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||flagReview||(watch&&msLeft>0)||c.suspect||manualOf(c)||flagBlocked(c)||(cm&&cm.confidence==="uncertain")?`<div class="badge-row-secondary">${corrBadge}${flagReview}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${watch&&msLeft>0?`<span class="badge ending-soon-badge" data-soon-badge${endingSoon?"":" hidden"}>🔥 slutar snart</span>`:""}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:flagBlocked(c)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Matchningen är godkänt felaktig av admin — tryck för att skriva in rätt kortnummer/set; premium+ accepterar den nya matchningen">⚠️ rätta matchningen</button>`:cm&&cm.confidence==="uncertain"?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
         ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
         ${quickGrid}
