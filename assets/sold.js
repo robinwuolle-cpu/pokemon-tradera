@@ -17,6 +17,8 @@
   let index = null;
   const byId = new Map();
   const loadedMonths = new Set();
+  const monthIds = new Map();
+  let marketRefresh = null, marketCheckedAt = 0, marketGeneration = null;
   let statsCache = null; // idProduct -> stats, byggs ur laddade månader
   let lineLoading = null;
   const get = url => fetch(url, {cache:"no-store"})
@@ -30,16 +32,23 @@
   async function loadMonth(m){
     if (!m || loadedMonths.has(m.month)) return;
     const d = await get(m.file);
+    applyMonth(m, d);
+  }
+  function applyMonth(m, d){
+    const ids = new Set();
+    for (const id of monthIds.get(m.month) || []) byId.delete(id);
     for (const r of d.cards || []) {
       if (!r || r.id == null) continue;
       if (!((r.finalBidCount || r.bidCount) > 0)) continue; // bara med bud
       // Äldre minimala (bara slutpris, ingen titel/bild) döljs tills
       // berikningen från Tradera gett dem titel/bild (Robin 2026-12-19).
       if (r.finalPriceOnly || !r.title) continue;
+      ids.add(String(r.id));
       byId.set(String(r.id), {...r, source:"tradera",
         title: r.title || `Såld annons ${r.id}`,
         kind: r.kind || "uncertain"});
     }
+    monthIds.set(m.month, ids);
     loadedMonths.add(m.month);
     statsCache = null;
     fillAvgPlaceholders();
@@ -48,6 +57,36 @@
     await loadIndex();
     if (index?.months?.[0]) await loadMonth(index.months[0]).catch(()=>{});
     return index;
+  }
+  // Marknadsrutan ska ha aktuellt arkiv även under en lång session.
+  // Kontrollera index högst var femte minut, och hämta bara de
+  // relevanta månadsfilerna när arkivet har en ny generation.
+  function refreshMarket(){
+    if (marketRefresh) return marketRefresh;
+    if (marketCheckedAt && Date.now()-marketCheckedAt<300000) return Promise.resolve(index);
+    marketCheckedAt=Date.now();
+    marketRefresh=(async()=>{
+      const next=await get("data/sold.json");
+      if (!Array.isArray(next?.months) || !Number.isFinite(Date.parse(next.generatedAt))) return index;
+      if (next.generatedAt===marketGeneration) return index;
+      const date=new Date(next.generatedAt).toLocaleDateString("sv-SE",{timeZone:"Europe/Stockholm"});
+      const lastMonth=date.slice(0,7);
+      const firstMonth=new Date(Date.parse(date+"T00:00:00Z")-30*864e5).toISOString().slice(0,7);
+      const relevant=next.months.filter(m=>m.month>=firstMonth && m.month<=lastMonth);
+      if (next.generatedAt===index?.generatedAt && relevant.every(m=>loadedMonths.has(m.month))) {
+        marketGeneration=next.generatedAt;
+        return index;
+      }
+      const fresh=await Promise.all(relevant.map(async m=>{
+        const d=await get(m.file);
+        if (!Array.isArray(d?.cards)) throw new Error("Ogiltigt sålda-arkiv");
+        return [m,d];
+      }));
+      for (const [m,d] of fresh) applyMonth(m,d);
+      index=next; marketGeneration=next.generatedAt;
+      return index;
+    })().catch(()=>index).finally(()=>{marketRefresh=null;});
+    return marketRefresh;
   }
   async function loadOlder(){
     await loadIndex();
@@ -499,7 +538,7 @@
     return `<div class="panel" data-sold-activity><strong>📈 Traderas säljaktivitet — Pokémon</strong>` +
       `<div class="small">Laddar sålda-arkivet…</div></div>`;
   }
-  window.SoldArchive = {loadIndex, ensureNewest, loadOlder, hasOlder,
+  window.SoldArchive = {loadIndex, ensureNewest, refreshMarket, loadOlder, hasOlder,
     records, rowsFor, stats, tableHtml, chartHtml, isVerified, flagOf, avgLine,
     aggregateActivity, activityChartHtml, activityPanel, loadActivity,
     avgStats, blended,
