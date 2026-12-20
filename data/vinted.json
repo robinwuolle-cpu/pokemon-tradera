@@ -19195,16 +19195,17 @@
     "setId": "sv04.5",
     "cardNumber": "018/91",
     "method": "name+number",
-    "candidates": 3,
-    "confidence": "uncertain",
+    "candidates": 1,
+    "confidence": "exact",
     "trendEur": null,
     "avg30Eur": null,
     "trendRangeEur": null,
-    "idProduct": 751545,
+    "idProduct": null,
     "idExpansion": 5546,
     "productMatch": "verified-id",
-    "cardmarketUrl": "https://www.cardmarket.com/en/Pokemon/Products?idProduct=751545&language=1",
-    "finish": "standardtryck"
+    "language": "ja",
+    "finish": "standardtryck",
+    "reason": "Japanskt kort — japanskt pris från PriceCharting/Cardmarket (language=7), aldrig engelska priset"
    },
    "normalPriceSek": null,
    "diffPct": null,
@@ -19218,7 +19219,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 32.28,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pikachu+18%2F103+PSA+9&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pikachu+18%2F103+Japanese+PSA+9&type=prices&exclude-variants=true",
    "sellerCount": 5
   },
   {
@@ -19249,16 +19250,17 @@
     "setId": "30th",
     "cardNumber": "033/128",
     "method": "name+number",
-    "candidates": 31,
-    "confidence": "uncertain",
+    "candidates": 1,
+    "confidence": "exact",
     "trendEur": null,
     "avg30Eur": null,
     "trendRangeEur": null,
-    "idProduct": 907640,
+    "idProduct": null,
     "idExpansion": 6601,
     "productMatch": "verified-id",
-    "cardmarketUrl": "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907640&language=1",
-    "finish": "standardtryck"
+    "language": "ja",
+    "finish": "standardtryck",
+    "reason": "Japanskt kort — japanskt pris från PriceCharting/Cardmarket (language=7), aldrig engelska priset"
    },
    "normalPriceSek": null,
    "diffPct": null,
@@ -19272,7 +19274,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 32.28,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pikachu+33%2F103+PSA+9&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pikachu+33%2F103+Japanese+PSA+9&type=prices&exclude-variants=true",
    "sellerCount": 5
   },
   {
@@ -19303,16 +19305,17 @@
     "setId": "30th",
     "cardNumber": "046/128",
     "method": "name+number",
-    "candidates": 31,
-    "confidence": "uncertain",
+    "candidates": 1,
+    "confidence": "exact",
     "trendEur": null,
     "avg30Eur": null,
     "trendRangeEur": null,
-    "idProduct": 907653,
+    "idProduct": null,
     "idExpansion": 6601,
     "productMatch": "verified-id",
-    "cardmarketUrl": "https://www.cardmarket.com/en/Pokemon/Products?idProduct=907653&language=1",
-    "finish": "standardtryck"
+    "language": "ja",
+    "finish": "standardtryck",
+    "reason": "Japanskt kort — japanskt pris från PriceCharting/Cardmarket (language=7), aldrig engelska priset"
    },
    "normalPriceSek": null,
    "diffPct": null,
@@ -19326,7 +19329,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 32.28,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pikachu+46%2F103+PSA+9&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pikachu+46%2F103+Japanese+PSA+9&type=prices&exclude-variants=true",
    "sellerCount": 5
   },
   {
@@ -20523,7 +20526,21 @@
    "grade": "PSA 10",
    "category": "single",
    "currentPriceSek": 892.17,
-   "cardmarket": null,
+   "cardmarket": {
+    "name": "Japansk promo",
+    "setName": "Japanese Promo",
+    "setId": "jp-promo",
+    "cardNumber": "1/SV-P",
+    "method": "japanese-promo",
+    "candidates": 1,
+    "confidence": "exact",
+    "language": "ja",
+    "trendEur": null,
+    "avg30Eur": null,
+    "trendRangeEur": null,
+    "idProduct": null,
+    "reason": "Japansk promo — japanskt pris från PriceCharting/Cardmarket (language=7)"
+   },
    "normalPriceSek": null,
    "diffPct": null,
    "maxPriceExclCostsSek": null,
@@ -20536,7 +20553,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 52.11,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=001%2Fsv-p+-+Pikachu+preorder+-+PSA+10&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=1%2FSV-P+Japanese&type=prices&exclude-variants=true",
    "sellerCount": 20
   },
   {
@@ -32442,16 +32459,17 @@
     "setId": "sv03.5",
     "cardNumber": "197/165",
     "method": "number",
-    "candidates": 3,
-    "confidence": "uncertain",
+    "candidates": 1,
+    "confidence": "exact",
     "trendEur": null,
     "avg30Eur": null,
     "trendRangeEur": null,
-    "idProduct": 733792,
+    "idProduct": null,
     "idExpansion": 5402,
     "productMatch": "verified-id",
-    "cardmarketUrl": "https://www.cardmarket.com/en/Pokemon/Products?idProduct=733792&language=1",
-    "finish": "standardtryck"
+    "language": "ja",
+    "finish": "standardtryck",
+    "reason": "Japanskt kort — japanskt pris från PriceCharting/Cardmarket (language=7), aldrig engelska priset"
    },
    "normalPriceSek": null,
    "diffPct": null,
@@ -32465,7 +32483,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 10.59,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Giovanni%27s+Charisma+197%2F165&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Giovanni%27s+Charisma+197%2F165+Japanese&type=prices&exclude-variants=true",
    "sellerCount": 4
   },
   {
@@ -34341,7 +34359,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 11.69,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemonkort+Blastoise+ex+186%2F165&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemonkort+Blastoise+ex+186%2F165+Japanese&type=prices&exclude-variants=true",
    "sellerCount": 4
   },
   {
@@ -38950,7 +38968,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 8.11,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemonkort+Gengar+049%2F080&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Pokemonkort+Gengar+049%2F080+Japanese&type=prices&exclude-variants=true",
    "sellerCount": 4
   },
   {
@@ -38988,7 +39006,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 34.19,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Gengar+074%2F071+CGC+8.5&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Gengar+074%2F071+Japanese+CGC+8.5&type=prices&exclude-variants=true",
    "sellerCount": 5
   },
   {
@@ -41597,7 +41615,7 @@
    "variantNote": null,
    "shippingSek": null,
    "buyerProtectionSek": 8.75,
-   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Meltan+081%2F071&type=prices&exclude-variants=true",
+   "priceChartingUrl": "https://www.pricecharting.com/search-products?q=Meltan+081%2F071+Japanese&type=prices&exclude-variants=true",
    "sellerCount": 1
   },
   {
@@ -51310,5 +51328,5 @@
  "sellerNames": 182,
  "sellerIds": 1200,
  "failureStage": null,
- "repricedAt": "2026-12-20T14:42:15+01:00"
+ "repricedAt": "2026-12-20T15:44:37+01:00"
 }
