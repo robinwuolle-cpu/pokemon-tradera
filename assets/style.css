@@ -425,8 +425,14 @@ main{gap:18px;padding-bottom:32px}
 .menu-panel .toolbtn{min-height:48px;border-radius:12px;align-self:stretch;text-align:left}
 .menu-panel-close{border-radius:12px}
 .menu-section{display:flex;flex-direction:column;gap:12px}
-.menu-section-head{margin:10px 2px 0;font-size:15px;letter-spacing:.02em;color:var(--muted,#9aa3b8);text-transform:uppercase}
-.menu-section:first-child .menu-section-head{margin-top:0}
+.menu-section-head{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:14px 16px;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:14px;font:inherit;font-size:17px;font-weight:700;text-align:left;cursor:pointer}
+.menu-section.open .menu-section-head{border-color:var(--gold)}
+.menu-section-name{flex:1}
+.menu-section-count{background:var(--gold);color:#1a1a1a;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
+.menu-section-chevron{color:var(--muted,#9aa3b8);font-size:18px;transition:transform .15s}
+.menu-section.open .menu-section-chevron{transform:rotate(90deg)}
+.menu-section-body{display:flex;flex-direction:column;gap:12px}
+.menu-section-body[hidden]{display:none}
 
 /* Kortsök, chatt, galleri, guide: samma radier/skuggor. */
 .poke-search-results{border-radius:var(--radius);padding:16px}

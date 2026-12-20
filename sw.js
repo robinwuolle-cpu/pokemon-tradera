@@ -2,7 +2,7 @@
 // alltid färskt från nätet — cacha aldrig priser/bud.
 // OBS: riktig push med stängd app kräver en push-server; den här
 // workern visar notiser som sidan själv triggar medan den är öppen.
-const CACHE = "pokescalpergang-v119";
+const CACHE = "pokescalpergang-v120";
 const SHELL = ["index.html", "vinted.html", "mix.html", "assets/style.css",
   "assets/category.js", "assets/corrections.js", "assets/android-bridge.js", "assets/app.js", "assets/vinted.js", "assets/firebase-config.js", "assets/auth-chat.js", "assets/scroll-arrows.js", "assets/menu-panel.js", "assets/members.js", "assets/members.css", "assets/notice-menu.js", "assets/stale-refresh.js", "assets/proxy-config.js", "assets/realtime-bids.js", "assets/pricecharting.js", "assets/pokemon-search.js", "assets/card-scan.js", "assets/sold.js", "assets/upgrades10.js", "assets/listing-profile.js", "assets/icon.svg?v=20261217pokeball2",
   "assets/icon-maskable.svg?v=20261217pokeball2", "assets/favicon.svg?v=20261217pokeball2",

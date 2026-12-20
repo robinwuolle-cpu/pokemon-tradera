@@ -32,12 +32,12 @@ for (const page of ["index.html", "vinted.html", "mix.html"]) {
         /rel="stylesheet"[^>]*media="print" onload="this\.media='all'"/.test(html));
   check(page + " noscript-css kvar",
         html.includes("<noscript><link rel=\"stylesheet\""));
-  check(page + " sw cache-bust ladddirekt",
+  check(page + " sw cache-bust members",
         html.includes("sw.js?v=20261220members"));
 }
 
 const sw = read("sw.js");
-check("SW v119", sw.includes("pokescalpergang-v119"));
+check("SW v120", sw.includes("pokescalpergang-v120"));
 check("SW skal cache-först (SWR)",
       sw.includes("caches.match(e.request)") &&
       sw.includes("ignoreSearch: true") &&

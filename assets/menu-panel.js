@@ -1,10 +1,12 @@
 // Menyknapp höger om Chatt: alla kontroller (flikar, sök, filter,
 // sortering, kryssrutor, synka) ligger i en separat panel/sida som
-// är uppdelad i kategorier — 📂 Visa, 🔎 Filter & sortering och
-// ⚙️ Inställningar (Robin 2026-12-20: inställningskategori i menyn
-// uppe till höger; notiser/bevakning/samling/export/synk/guide
-// samlas där i stället för bland filtren) — som
 // öppnas med ☰-knappen i den sticky menyn, i stället för på huvudsidan.
+// Panelen är uppdelad i klickbara kategorier — 📂 Visa, 🔎 Filter,
+// ↕️ Sortering, 🔔 Notiser & bevakning och ⚙️ Inställningar — som
+// alla är stängda när menyn öppnas (Robin 2026-12-20: fler kategorier,
+// t.ex. Filter, klickbara och stängda till en början). Tryck på en
+// kategori fäller ut dess alternativ; en liten räknare på kategorin
+// visar hur många aktiva val som gömmer sig där inne.
 // Samma delade logik på Tradera, Vinted och Mix: .controls flyttas
 // in i panelen (lyssnare på id:n behålls vid flytten).
 (function () {
@@ -41,36 +43,97 @@
   head.append(title, close);
   panel.appendChild(head);
   panel.appendChild(controls);
+
   // Kategorier i menyn: flytta kontrollerna (lyssnare/id:n följer
-  // med) under rubriker. Allt som inte är vy/filter är inställning.
-  const FILTER_IDS = ["q", "kind", "condition", "seller", "sort",
-    "onlyMatched", "hideOverMaxbid", "profitFirst", "quickBuy",
-    "dupCheapest", "hideOwned"];
+  // med) under klickbara rubriker. Allt som inte känns igen är
+  // inställning, så nya knappar aldrig försvinner.
+  const CATEGORIES = [
+    ["visa", "📂 Visa", []],
+    ["filter", "🔎 Filter",
+      ["q", "kind", "condition", "seller", "onlyMatched",
+       "hideOverMaxbid", "quickBuy", "dupCheapest", "hideOwned"]],
+    ["sortering", "↕️ Sortering", ["sort", "profitFirst"]],
+    ["notiser", "🔔 Notiser & bevakning",
+      ["newDealNotify", "alarmBtn", "setWatchBtn", "shareWatchBtn"]],
+    ["installningar", "⚙️ Inställningar", []],
+  ];
   const categoryOf = el => {
     if (el.classList.contains("tabs")) return "visa";
+    if (el.classList.contains("vinted-search")) return "filter";
     const id = el.id || el.querySelector("input")?.id || "";
-    return FILTER_IDS.includes(id) || el.classList.contains("vinted-search")
-      ? "filter" : "installningar";
+    const hit = CATEGORIES.find(([, , ids]) => ids.includes(id));
+    return hit ? hit[0] : "installningar";
   };
   const sections = {};
-  for (const [key, label] of [["visa", "📂 Visa"],
-      ["filter", "🔎 Filter & sortering"],
-      ["installningar", "⚙️ Inställningar"]]) {
+  for (const [key, label] of CATEGORIES) {
     const sec = document.createElement("section");
     sec.className = "menu-section menu-section-" + key;
-    sec.setAttribute("aria-label", label.replace(/^\S+\s/, ""));
-    const h = document.createElement("h3");
+    const h = document.createElement("button");
+    h.type = "button";
     h.className = "menu-section-head";
-    h.textContent = label;
-    sec.appendChild(h);
-    sections[key] = sec;
+    h.setAttribute("aria-expanded", "false");
+    h.setAttribute("aria-controls", "menuSection-" + key);
+    const name = document.createElement("span");
+    name.className = "menu-section-name";
+    name.textContent = label;
+    const count = document.createElement("span");
+    count.className = "menu-section-count";
+    count.hidden = true;
+    const chevron = document.createElement("span");
+    chevron.className = "menu-section-chevron";
+    chevron.textContent = "▸";
+    chevron.setAttribute("aria-hidden", "true");
+    h.append(name, count, chevron);
+    const body = document.createElement("div");
+    body.className = "menu-section-body";
+    body.id = "menuSection-" + key;
+    body.hidden = true;
+    sec.append(h, body);
+    sections[key] = { sec, head: h, body, count };
     controls.appendChild(sec);
+    h.addEventListener("click", () => setSectionOpen(key, body.hidden));
   }
   for (const el of [...controls.children])
     if (!el.classList.contains("menu-section"))
-      sections[categoryOf(el)].appendChild(el);
-  for (const sec of Object.values(sections))
-    if (sec.children.length < 2) sec.remove();
+      sections[categoryOf(el)].body.appendChild(el);
+  for (const [key, { sec, body }] of Object.entries(sections))
+    if (!body.children.length) { sec.remove(); delete sections[key]; }
+
+  function setSectionOpen(key, open) {
+    const s = sections[key];
+    if (!s) return;
+    s.body.hidden = !open;
+    s.head.setAttribute("aria-expanded", String(open));
+    s.sec.classList.toggle("open", open);
+  }
+  const closeAllSections = () => {
+    for (const key of Object.keys(sections)) setSectionOpen(key, false);
+  };
+
+  // Räknare: aktiva val i en stängd kategori ska synas utan att
+  // man behöver fälla ut den (filter på, annan vy än Alla, …).
+  // Standardläget fotograferas vid start; avvikelse = aktivt.
+  const defaults = new Map();
+  for (const el of controls.querySelectorAll("input, select"))
+    defaults.set(el, el.type === "checkbox" ? el.checked : el.value);
+  function refreshCounts() {
+    for (const { body, count } of Object.values(sections)) {
+      let n = 0;
+      for (const el of body.querySelectorAll("input, select")) {
+        const now = el.type === "checkbox" ? el.checked : el.value;
+        if (defaults.has(el) && now !== defaults.get(el)) n++;
+      }
+      const activeTab = body.querySelector(".tabs button.active");
+      if (activeTab && activeTab.dataset.view !== "all") n++;
+      count.textContent = n ? n + " aktiv" + (n > 1 ? "a" : "t") : "";
+      count.hidden = !n;
+    }
+  }
+  controls.addEventListener("change", refreshCounts);
+  controls.addEventListener("input", refreshCounts);
+  controls.addEventListener("click", () => setTimeout(refreshCounts, 0));
+  refreshCounts();
+
   // Kortsökens sökfält ligger underst i menyraden på startsidan
   // (pokemon-search.js), inte i den här panelen (Robin 2026-12-18).
   document.body.appendChild(panel);
@@ -89,7 +152,7 @@
     panel.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
     document.body.classList.toggle("menu-open", open);
-    if (open) close.focus();
+    if (open) { closeAllSections(); refreshCounts(); close.focus(); }
     else btn.focus();
   }
   btn.addEventListener("click", () => setOpen(panel.hidden));
