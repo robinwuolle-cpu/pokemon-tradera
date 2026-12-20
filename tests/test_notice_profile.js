@@ -41,7 +41,7 @@ check("bakgrundsjobbet till profilen (ny APK)",
     .includes("profileUrl(n.url)"));
 for (const f of ["index.html", "vinted.html", "mix.html"])
   check(f + " cache-bust notisprofil",
-    read(f).includes("listing-profile.js?v=20261220sammanfogad") &&
+    read(f).includes("listing-profile.js?v=20261220profilbild") &&
     read(f).includes("android-bridge.js?v=20261220account"));
 console.log(fails ? `\n${fails} FAIL` : "\nnotice-profile OK");
 process.exit(fails ? 1 : 0);

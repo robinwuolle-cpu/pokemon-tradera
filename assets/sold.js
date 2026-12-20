@@ -379,7 +379,6 @@
         .finally(() => { lineLoading = null; fillAvgPlaceholders(); });
     return `<div class="small" data-sold-avg="${cm.idProduct}"></div>`;
   }
-
   // Traderas säljaktivitet (Robin 2026-12-20): börsgraf över
   // HELA sålda-arkivet — staplar = antal sålda per dag, linje =
   // försäljning i kr per dag. Till skillnad från per-kort-

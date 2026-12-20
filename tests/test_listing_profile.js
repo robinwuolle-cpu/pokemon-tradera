@@ -31,7 +31,7 @@ check("stängs med ✕/Escape/bakåt",
   prof.includes('"Escape"') && prof.includes("popstate"));
 for (const f of ["index.html", "vinted.html", "mix.html"])
   check(f + " laddar listing-profile",
-    read(f).includes("assets/listing-profile.js?v=20261220sammanfogad"));
+    read(f).includes("assets/listing-profile.js?v=20261220profilbild"));
 for (const f of ["assets/app.js", "assets/vinted.js"])
   check(f + " sätter sold-attribut vid exakt matchning",
     read(f).includes("data-sold-id") && read(f).includes("soldExact"));
