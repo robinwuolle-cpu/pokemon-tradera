@@ -262,7 +262,7 @@ Offline-regressionstester: `python3 tests/test_pricecharting.py`.
 
 ## Medlemmar och adminpanel (Spark)
 
-Samma Google-inloggning som chatten. ☰ → Mitt konto visar eget UID och roll.
+Samma Google-inloggning som chatten. ☰ → Mitt konto visar eget UID och roll och har en Logga ut-knapp som avslutar Firebase-sessionen.
 Ägaren kan utse admins, ändra medlemsroller och hantera avstängningar.
 Adminpanelen har medlemslista, systemnotis och revisionslogg.
 Inga betalda molnfunktioner behövs. Följ [ADMIN-SETUP.md](ADMIN-SETUP.md)

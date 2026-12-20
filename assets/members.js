@@ -93,6 +93,7 @@
   let activeTab = "directory", records = [], cursor = null, more = true;
   let generation = 0, loading = false, writing = false, auditGeneration = 0;
   let openedAs = "", currentUid = "", noticeUnsub = null, noticeKey = "";
+  let logoutPending = false, logoutError = "", accountSession = 0;
 
   function clearDirectory() {
     generation++; auditGeneration++; records = []; cursor = null; more = true;
@@ -126,6 +127,31 @@
       catch { copy.textContent = "Kopiera texten manuellt"; }
     });
     card.append(uid, copy);
+    const logout = el("button", "member-danger member-logout", logoutPending ? "Loggar ut…" : "Logga ut");
+    logout.type = "button";
+    logout.disabled = logoutPending;
+    logout.addEventListener("click", async () => {
+      if (logoutPending || ctx()?.user?.uid !== u.uid) return;
+      const session = accountSession;
+      logoutPending = true; logoutError = "";
+      renderAccount();
+      try {
+        await window.poketraderaSignOut();
+      } catch {
+        if (session === accountSession) {
+          logoutPending = false;
+          logoutError = "Kunde inte logga ut. Försök igen.";
+          renderAccount();
+        }
+      }
+      // Vid lyckad utloggning stänger auth-händelsen kontot och visar login.
+    });
+    card.append(logout);
+    if (logoutError) {
+      const error = el("p", "member-error", logoutError);
+      error.setAttribute("role", "alert");
+      card.append(error);
+    }
   }
   function renderDirectory() {
     const a = actor();
@@ -288,7 +314,15 @@
   }
   function sync() {
     const x=ctx(), uid=x?.user?.uid||"", a=actor();
-    if(uid!==currentUid){currentUid=uid;if(dialog.open)dialog.close();clearDirectory();}
+    if (uid !== currentUid) {
+      const wasSignedIn = !!currentUid;
+      currentUid = uid; accountSession++;
+      logoutPending = false; logoutError = "";
+      if (dialog.open) dialog.close();
+      $("memberAccount").replaceChildren();
+      clearDirectory();
+      if (wasSignedIn && !uid && !menu.hidden) menu.querySelector(".menu-panel-close")?.click();
+    }
     accountBtn.hidden=!uid;
     adminBtn.hidden=!isStaff(a);
     if(dialog.open && openedAs==="admin" && !isStaff(a)){dialog.close();clearDirectory();}

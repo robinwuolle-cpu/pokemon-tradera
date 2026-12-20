@@ -38,9 +38,9 @@ for (const page of ["index.html", "vinted.html", "mix.html"]) {
   check(page + " laddar återställd config", cfgAt >= 0);
   check(page + " config före auth-chat", cfgAt >= 0 && authAt > cfgAt);
   check(page + " sw cache-bust members",
-        html.includes("sw.js?v=20261220members"));
+        html.includes("sw.js?v=20261220logout"));
 }
-check("SW v120", read("sw.js").includes("pokescalpergang-v120"));
+check("SW v121", read("sw.js").includes("pokescalpergang-v121"));
 
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("test_firebase_config OK");

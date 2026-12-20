@@ -308,9 +308,14 @@ function renderChatState() {
   }
   whoEl.innerHTML = `Inloggad som <strong>${esc(user.displayName || user.email || "")}</strong>
     <button type="button" id="chatSignOut" class="chat-signout">Logga ut</button>`;
-  whoEl.querySelector("#chatSignOut").addEventListener("click", () => {
-    rememberAuthHint(false);
-    fb.signOut(auth).catch(() => {});
+  whoEl.querySelector("#chatSignOut").addEventListener("click", async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try { await signOutAccount(); }
+    catch {
+      button.disabled = false;
+      button.textContent = "Försök logga ut igen";
+    }
   });
   inputEl.disabled = chatTab === "pm" && !pmTo;
   inputEl.placeholder = chatTab === "pm"
@@ -580,6 +585,19 @@ async function signIn() {
 // vid varje poll; null = ej inloggad (proxyn anropas då inte).
 // Rättningssystemet (assets/corrections.js) delar rättningar via
 // samma Firestore/inloggning.
+// En gemensam verklig Firebase-utloggning för chatten och Mitt konto.
+let signOutPending = null;
+async function signOutAccount() {
+  if (!fb || !auth || !user) throw new Error("Ingen aktiv inloggning");
+  if (!signOutPending) {
+    signOutPending = (async () => {
+      try { await fb.signOut(auth); }
+      finally { signOutPending = null; }
+    })();
+  }
+  return signOutPending;
+}
+window.poketraderaSignOut = signOutAccount;
 window.poketraderaFirebase = () => ({db, fb, user: membershipBlocked ? null : user});
 window.poketraderaIdToken = async () => {
   try { return user && !membershipBlocked ? await user.getIdToken() : null; }
@@ -627,6 +645,7 @@ if (!cfg) {
           {detail: {signedIn: !!user && !membershipBlocked}}));
         notifyAuth(); publishMember();
         if (u) {
+          gateMessage = "";
           rememberAuthHint(true);
           hideGate();
           let started = false;
@@ -670,6 +689,7 @@ if (!cfg) {
             });
         } else {
           rememberAuthHint(false);
+          setPanel(false);
           showGate(gateMessage);
         }
         renderChatState();

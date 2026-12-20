@@ -35,8 +35,8 @@ for (const f of ["index.html", "vinted.html", "mix.html"])
 for (const f of ["assets/app.js", "assets/vinted.js"])
   check(f + " sätter sold-attribut vid exakt matchning",
     read(f).includes("data-sold-id") && read(f).includes("soldExact"));
-check("SW v120 + profil i skalet",
-  read("sw.js").includes("pokescalpergang-v120") &&
+check("SW v121 + profil i skalet",
+  read("sw.js").includes("pokescalpergang-v121") &&
   read("sw.js").includes("assets/listing-profile.js"));
 console.log(fails ? `\n${fails} FAIL` : "\nlisting-profile OK");
 process.exit(fails ? 1 : 0);
