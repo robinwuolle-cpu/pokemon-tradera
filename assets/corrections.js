@@ -70,9 +70,21 @@
 
   // Äldre dokument representerar en röst från den första flaggaren.
   function voterUids(flag) {
-    if (!flag || flag.status === "rejected") return [];
+    if (!flag || ["rejected", "corrected"].includes(flag.status)) return [];
     return [...new Set((Array.isArray(flag.voterUids) ? flag.voterUids :
       [flag.flaggedByUid]).filter(uid => typeof uid === "string" && uid.length))];
+  }
+  const priorityOf = n => n >= 5 ? "high" : n >= 2 ? "medium" : "normal";
+  const reviewLabels = {pending:"Väntar", accepted:"Godkänd", rejected:"Avvisad", corrected:"Korrigerad", undo:"Beslut återställt"};
+  function sortFlags(list) {
+    return [...list].sort((a,b) => voterUids(b).length - voterUids(a).length ||
+      (a.ts?.toMillis?.() || 0) - (b.ts?.toMillis?.() || 0));
+  }
+  function reviewNotice(event) {
+    const title = "Matchningsflagga: " + (reviewLabels[event.action] || "Granskad");
+    const detail = event.action === "corrected" && event.afterCorrection
+      ? " · " + event.afterCorrection.name + " " + event.afterCorrection.label : "";
+    return {title, body: String(event.title || "Annons") + detail, url: event.url};
   }
   function flagHtml(flag, key, meUid, myRole, canFlag, card) {
     const voters = voterUids(flag);
@@ -92,7 +104,7 @@
     if (flag.status === "pending" && voterUids(flag).length)
       return `<button type="button" class="badge match-flag-accept" data-match-flag-review="accepted" data-flag-id="${id}">✅ Godkänn flagga (admin)</button><button type="button" class="badge match-flag-reject" data-match-flag-review="rejected" data-flag-id="${id}">Avvisa flagga</button>`;
     if (flag.status === "accepted")
-      return `<button type="button" class="badge match-flag-reject" data-match-flag-review="rejected" data-flag-id="${id}">Ångra adminbeslut</button>`;
+      return `<button type="button" class="badge match-flag-reject" data-match-flag-review="${flag.reviewId ? "undo" : "rejected"}" data-flag-id="${id}">Ångra adminbeslut</button>`;
     return "";
   }
 
@@ -118,7 +130,7 @@
   let myRole = "member";
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
                approvalsOf, isGreen, docId, pointsByUid, badgeHtml,
-               flagHtml, flagBlocks, voterUids, flagReviewHtml,
+               flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels,
                _setForTest(list, uid, role, flags) { byKey = {};
                  points = pointsByUid(list);
                  for (const c of list) byKey[docId(c.source, c.itemId)] = c;
@@ -148,6 +160,9 @@
   api.myRole = () => readRole();
   api.pointsFor = uid => points[uid] || 0;
   api.badgeFor = (source, itemId, key) => {
+    const admin = api.adminEntry(source, itemId);
+    if (admin) return '<span class="badge correction correction-green">✅ Adminrättat: ' +
+      esc(admin.name + " " + admin.label + " · " + admin.setName) + '</span>';
     const corr = api.get(source, itemId);
     return corr ? badgeHtml(corr, key, meUid, points, readRole()) : "";
   };
@@ -168,8 +183,11 @@
   api.flagBlocksCard = (source, itemId, cm) =>
     flagBlocks(api.flagFor(source, itemId), cm);
   // Väntande flaggor till adminpanelens granskningskö.
-  api.pendingFlags = () => Object.values(flagsByKey)
-    .filter(f => f.status === "pending" && voterUids(f).length);
+  api.pendingFlags = () => sortFlags(Object.values(flagsByKey)
+    .filter(f => f.status === "pending" && voterUids(f).length));
+  api.reviewableFlags = () => sortFlags(Object.values(flagsByKey).filter(f =>
+    f.status === "accepted" || f.status === "corrected" || f.status === "rejected"));
+  api.adminEntry = (source,itemId) => flagsByKey[docId(source,itemId)]?.adminCorrection || null;
   // Grön rättning som manuell-matchningspost (pris/maxbud hos alla).
   api.greenEntry = (source, itemId) => {
     const corr = api.get(source, itemId);
@@ -241,7 +259,7 @@
       const voters = voterUids(existing);
       const own = voters.includes(ctx.user.uid);
       if (own === wanted) return;
-      if (existing && existing.status !== "rejected" &&
+      if (existing && !["rejected","corrected"].includes(existing.status) &&
           (existing.status === "accepted" || voters.length)) {
         tx.update(ref, {voterUids: wanted
           ? [...voters, ctx.user.uid] : voters.filter(uid => uid !== ctx.user.uid)});
@@ -259,26 +277,92 @@
         voterUids: [ctx.user.uid],
         status: "pending", reviewedByUid: null, reviewedByName: null,
         ts: serverTimestamp(), reviewedTs: null,
+        ...(existing?.adminCorrection ? {adminCorrection:existing.adminCorrection,reviewId:null} : {}),
       });
     });
   };
 
-  // Admin/ägare granskar flagga: accepted = matchningen felaktig
-  // (pris/maxbud döljs), rejected = matchningen gäller som förut.
-  api.reviewFlag = async (id, status) => {
+  // Atomiskt beslut + oföränderlig granskningshändelse. Rättningen
+  // lagras separat från medlemmarnas förslag, så ångra kan återställa
+  // exakt föregående godkända matchning utan att skriva över förslagen.
+  api.reviewFlag = async (id, action, correction = null) => {
     const ctx = fbCtx();
     if (!ctx || !ctx.db || !ctx.user) throw new Error("inte inloggad");
-    if (!isStaffRole(readRole()))
-      throw new Error("bara admin eller ägare kan granska matchningsflaggor");
-    if (!["accepted", "rejected"].includes(status))
-      throw new Error("okänt granskningsbeslut");
-    const {doc, updateDoc, serverTimestamp} = ctx.fb;
-    await updateDoc(doc(ctx.db, "matchFlags", id), {
-      status,
-      reviewedByUid: ctx.user.uid,
-      reviewedByName: String(ctx.user.displayName || ctx.user.email || "Okänd").slice(0, 100),
-      reviewedTs: serverTimestamp(),
+    if (!isStaffRole(readRole())) throw new Error("bara admin eller ägare kan granska matchningsflaggor");
+    if (!["accepted","rejected","corrected","undo"].includes(action)) throw new Error("okänt granskningsbeslut");
+    const {doc, collection, runTransaction, serverTimestamp} = ctx.fb;
+    const ref = doc(ctx.db,"matchFlags",id);
+    const eventRef = doc(collection(ctx.db,"matchFlagReviews"));
+    await runTransaction(ctx.db, async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error("Flaggan finns inte längre.");
+      const f = snap.data();
+      const rawVoters = Array.isArray(f.voterUids) ? f.voterUids : [f.flaggedByUid];
+      let status = action, nextCorrection = f.adminCorrection || null;
+      let recipients = voterUids(f);
+      if (action === "undo") {
+        if (!f.reviewId) throw new Error("Inget tidigare granskningsbeslut att återställa.");
+        const last = await tx.get(doc(ctx.db,"matchFlagReviews",f.reviewId));
+        if (!last.exists() || last.data().action === "undo") throw new Error("Beslutet är redan återställt.");
+        const prev = last.data();
+        status = prev.beforeStatus;
+        nextCorrection = prev.beforeCorrection || null;
+        recipients = rawVoters.filter(Boolean);
+      } else {
+        if (f.status !== "accepted" && (f.status !== "pending" || !recipients.length))
+          throw new Error("Annonsen har redan granskats eller rapporterna har återtagits.");
+        if (f.status === "accepted" && action === "accepted") throw new Error("Flaggan är redan godkänd.");
+        if (action === "corrected") {
+          if (!correction || !Number.isInteger(correction.idProduct) || correction.idProduct <= 0)
+            throw new Error("Välj ett verifierat kort i indexet.");
+          nextCorrection = correction;
+        }
+      }
+      const actorName = String(ctx.user.displayName || ctx.user.email || "Okänd").slice(0,100);
+      tx.update(ref,{status,adminCorrection:nextCorrection,reviewId:eventRef.id,
+        reviewedByUid:ctx.user.uid, reviewedByName:actorName, reviewedTs:serverTimestamp()});
+      tx.set(eventRef,{flagId:id,source:f.source,itemId:f.itemId,title:f.title,url:f.url,
+        matchName:f.matchName,matchLabel:f.matchLabel,
+        action,beforeStatus:f.status,afterStatus:status,
+        beforeCorrection:f.adminCorrection || null,afterCorrection:nextCorrection,
+        recipients:[...new Set(recipients)],actorUid:ctx.user.uid,actorName,ts:serverTimestamp()});
     });
+  };
+  api.reviewHistory = async () => {
+    const ctx = fbCtx();
+    if (!ctx?.user || !isStaffRole(readRole())) throw new Error("Behörighet saknas.");
+    const {collection,query,orderBy,limit,getDocs} = ctx.fb;
+    const snap = await getDocs(query(collection(ctx.db,"matchFlagReviews"),orderBy("ts","desc"),limit(100)));
+    return snap.docs.map(d=>({id:d.id,...d.data()}));
+  };
+  // Bara verifierade produkter från befintlig prisindexdata får väljas.
+  api.pickAdminCorrection = async flag => {
+    const r = await fetch("data/manual_index.json",{cache:"no-store"});
+    if (!r.ok) throw new Error("Kunde inte läsa kortindexet.");
+    const rows = Object.entries((await r.json()).cards || {});
+    const norm = s => String(s || "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9/]+/g," ").trim();
+    let input = prompt("Sök rätt kort: kortnummer (t.ex. 4/102), kortnamn, set eller Cardmarket-ID.",flag.matchLabel || flag.matchName || "");
+    while (input != null) {
+      const q = norm(input);
+      const hits = q ? rows.filter(([k,v])=>Number.isInteger(v[3]) && v[3]>0 &&
+        (String(v[3]) === q || q.split(" ").every(part=>norm(v.slice(0,3).join(" ")).includes(part)))) : [];
+      const shown = hits.slice(0,20);
+      if (!shown.length) { input = prompt("Ingen verifierad träff. Sök igen:",input);continue; }
+      const choice = prompt("Välj rätt kort (1–"+shown.length+"). "+(hits.length>20?"Visar 20 av "+hits.length+". ":"")+
+        "\n"+shown.map(([k,v],i)=>(i+1)+". "+v[0]+" · "+v[1]+" "+v[2]).join("\n")+
+        "\nSkriv ett nytt sökord för att söka igen.","");
+      if (choice == null) return null;
+      const n = Number(choice.trim());
+      if (!Number.isInteger(n) || !shown[n-1]) { input = choice; continue; }
+      const [k,v] = shown[n-1];
+      const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=v;
+      const num = x => typeof x === "number" && Number.isFinite(x) ? x : null;
+      return {name,setName,label,setId:k.split("|")[0],idProduct,trendEur:num(trendEur),avg30Eur:num(avg30Eur),
+        trendHoloEur:num(trendHoloEur),avg30HoloEur:num(avg30HoloEur),
+        cardImage:/^https:\/\//i.test(cardImage||"")?String(cardImage).slice(0,500):null,
+        cardImageStandard:!!cardImageStandard};
+    }
+    return null;
   };
 
   function emitIfChanged() {
@@ -288,7 +372,7 @@
         c.trendEur + ":" + c.name).sort().join("|") + "#" +
       Object.values(flagsByKey).map(f =>
         docId(f.source, f.itemId) + ":" + f.status + ":" +
-        (f.reviewedByUid || "") + ":" + voterUids(f).sort().join(",")).sort().join("|") + "#" + readRole() + "#" + (meUid || "");
+        (f.reviewId || f.reviewedByUid || "") + ":" + voterUids(f).sort().join(",")).sort().join("|") + "#" + readRole() + "#" + (meUid || "");
     if (sig !== lastSig) {
       lastSig = sig;
       document.dispatchEvent(new CustomEvent("poketradera-corrections"));
@@ -337,7 +421,7 @@
         flagsByKey = {};
         for (const d of snap.docs) {
           const f = d.data();
-          if (!["pending", "accepted", "rejected"].includes(f.status))
+          if (!["pending", "accepted", "rejected","corrected"].includes(f.status))
             continue;
           const flag = {
             source: f.source === "vinted" ? "vinted" : "tradera",
@@ -348,7 +432,12 @@
             flaggedByUid: str(f.flaggedByUid, 128),
             flaggedByName: str(f.flaggedByName, 100),
             voterUids: voterUids(f),
-            status: f.status,
+            status: f.status, ts:f.ts, reviewedTs:f.reviewedTs,
+            reviewId:str(f.reviewId,128) || null,
+            adminCorrection:f.adminCorrection && typeof f.adminCorrection === "object" ? {
+              ...f.adminCorrection,
+              cardImage:/^https:\/\//i.test(f.adminCorrection.cardImage||"") ? f.adminCorrection.cardImage : null
+            } : null,
             reviewedByUid: str(f.reviewedByUid, 128) || null,
             reviewedByName: str(f.reviewedByName, 100) || null,
           };
@@ -357,6 +446,26 @@
         emitIfChanged();
       },
       () => { /* regler ej publicerade än: flaggor avstängda tyst */ }));
+    // En notis per beslut och konto/enhet. Servern begränsar läsning
+    // till mottagarna i händelsen. Ingen pushserver eller betaltjänst.
+    if (typeof ctx.fb.where === "function") {
+      const uid = ctx.user.uid;
+      unsubs.push(onSnapshot(query(collection(ctx.db,"matchFlagReviews"),
+        ctx.fb.where("recipients","array-contains",uid),limit(1000)), snap => {
+          if (fbCtx()?.user?.uid !== uid || !window.PokeNotices) return;
+          const key = "poke-review-seen:"+uid;
+          let seen;
+          try { seen = new Set(JSON.parse(localStorage.getItem(key)||"[]")); } catch { seen = new Set(); }
+          const events = snap.docs.filter(d=>!seen.has(d.id)).sort((a,b)=>
+            (a.data().ts?.toMillis?.()||0)-(b.data().ts?.toMillis?.()||0));
+          for (const d of events) {
+            const n = reviewNotice(d.data());
+            window.PokeNotices.add(n.title,n.body,n.url);
+            seen.add(d.id);
+          }
+          try {localStorage.setItem(key,JSON.stringify([...seen].slice(-2000)));} catch {}
+        },()=>{}));
+    }
   }
   document.addEventListener("poketradera-auth", subscribe);
   // Rollen kan bekräftas/ändras efter inloggning: rita om så
@@ -406,9 +515,10 @@
     const reviewBtn = e.target.closest("[data-match-flag-review]");
     if (reviewBtn) {
       const accept = reviewBtn.dataset.matchFlagReview === "accepted";
+      const undo = reviewBtn.dataset.matchFlagReview === "undo";
       if (!confirm(accept
           ? "Godkänn flaggan? Matchningen markeras felaktig och pris/maxbud döljs hos alla tills den rättas."
-          : "Avvisa flaggan? Matchningen gäller som förut.")) return;
+          : undo ? "Återställ senaste granskningsbeslut?" : "Avvisa flaggan? Matchningen gäller som förut.")) return;
       reviewBtn.disabled = true;
       try {
         await api.reviewFlag(reviewBtn.dataset.flagId,

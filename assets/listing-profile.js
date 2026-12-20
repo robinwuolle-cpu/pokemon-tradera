@@ -442,7 +442,9 @@
       row.append(newReview.cloneNode(true));
     }
     // Adminbeslut kan ändra priset; bygg om hela profilen då.
-    if (clone.querySelector(".quick")?.innerHTML !== fresh.querySelector(".quick")?.innerHTML) {
+    if (clone.querySelector(".quick")?.innerHTML !== fresh.querySelector(".quick")?.innerHTML ||
+        clone.dataset.soldId !== fresh.dataset.soldId ||
+        clone.querySelector(".correction")?.textContent !== fresh.querySelector(".correction")?.textContent) {
       const scrollTop = profile.overlay.querySelector(".listing-profile-scroll").scrollTop;
       openProfile(fresh, profile.opener, {replace: true, scrollTop});
     }

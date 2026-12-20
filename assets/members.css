@@ -47,3 +47,10 @@
 .account-item span{min-width:0;overflow-wrap:anywhere}.account-item button{flex:none;min-height:36px;font-size:12px;padding:5px 8px}
 .account-add{display:grid;gap:7px;margin-top:8px}.account-check{display:flex;align-items:center;gap:9px;min-height:44px;font-size:14px}
 .account-check input{width:20px;height:20px;min-height:0;accent-color:var(--gold)}
+
+.flag-priority{border:1px solid var(--line);border-radius:999px;padding:3px 8px;font-size:12px;font-weight:700;color:var(--dim)}
+.flag-priority.medium{color:var(--gold);border-color:var(--gold)}
+.flag-priority.high{color:var(--bad);border-color:var(--bad)}
+.flag-reporters{overflow-wrap:anywhere;font-size:13px;margin:6px 0}
+.flag-reporters summary{cursor:pointer;color:var(--txt)}
+.flag-reporters button{margin-top:5px}

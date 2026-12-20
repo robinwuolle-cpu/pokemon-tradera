@@ -29,8 +29,8 @@ assert.equal(M.canChange(admin,suspended,"member","active"),true);
 assert.equal(M.canChange(owner,member,"admin","invalid"),false);
 for(const page of ["index.html","vinted.html","mix.html"]){
   const html=read(page);
-  assert.match(html,/assets\/members\.css\?v=20261220account/);
-  assert.match(html,/assets\/members\.js\?v=20261220flaggknapp/);
+  assert.match(html,/assets\/members\.css\?v=20261220flagadmin/);
+  assert.match(html,/assets\/members\.js\?v=20261220flagadmin/);
   assert.match(html,/assets\/auth-chat\.js\?v=20261220adminfix/);
 }
 const rules=read("firestore.rules");
@@ -87,7 +87,7 @@ assert.deepEqual(M.moderationNotices(muted,{...muted,warningText:"Igen",warningC
 assert.match(read("assets/members.js"),/watchModeration\(\)/);
 assert.match(read("assets/members.js"),/window\.PokeNotices\.add\(n\.title, n\.body\)/);
 assert.match(read("assets/members.js"),/pokescalpergang-moderation-notice-v1-/);
-assert.match(read("sw.js"),/pokescalpergang-v134/);
+assert.match(read("sw.js"),/pokescalpergang-v135/);
 console.log("moderation notices OK");
 
 // Adminpanel borta (Robin 2026-12-20): död snapshot-lyssnare startas om,

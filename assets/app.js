@@ -256,7 +256,7 @@ function manualOf(c){
   // Egen lokal rättning gäller direkt för en själv; delad rättning
   // gäller för pris/maxbud hos alla först när premium+ accepterat
   // den (grön).
-  return manualMatches[cardKey(c)] ||
+  return window.PokeCorrections?.adminEntry?.(c.source || "tradera",c.id) || manualMatches[cardKey(c)] ||
     (window.PokeCorrections
       ? window.PokeCorrections.greenEntry(c.source || "tradera", c.id) : null);
 }
@@ -309,6 +309,14 @@ function priceBasisEur(trend, avg30){
           uncertain:false};
 }
 function applyManual(c){
+  // Bevara originalmatchningen även om admin senare ångrar beslutet.
+  const admin = window.PokeCorrections?.adminEntry?.(c.source || "tradera",c.id);
+  const fields = ["cardmarket","normalPriceSek","diffPct","suspect","priceUncertain","cardImage","cardImageStandard","cardImageFallback","maxBidSek","maxBidExclShipping"];
+  if (c._adminMatchBase) {
+    for(const k of fields) if (Object.hasOwn(c._adminMatchBase,k)) c[k]=c._adminMatchBase[k]; else delete c[k];
+    if (!admin) delete c._adminMatchBase;
+  }
+  if (admin && !c._adminMatchBase) c._adminMatchBase=Object.fromEntries(fields.filter(k=>Object.hasOwn(c,k)).map(k=>[k,c[k]]));
   const m = manualOf(c);
   if (!m) return c;
   const holo = /holo/i.test(c.title || "");

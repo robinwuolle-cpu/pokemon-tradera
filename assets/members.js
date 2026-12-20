@@ -101,7 +101,7 @@
       <section id="memberAdmin" hidden>
         <div class="member-tabs" role="group" aria-label="Adminpanelens avsnitt">
           <button type="button" data-member-tab="directory">Medlemmar</button>
-          <button type="button" data-member-tab="flags">Matchningsflaggor</button>
+          <button type="button" data-member-tab="flags">Flaggade annonser</button>
           <button type="button" data-member-tab="notice">Systemnotis</button>
           <button type="button" data-member-tab="audit">Logg & drift</button>
         </div>
@@ -116,8 +116,9 @@
           <p class="member-muted">Sökning och statistik gäller inlästa profiler. Äldre konton kan sakna registreringsdatum.</p>
         </section>
         <section id="memberFlags" hidden>
-          <p class="member-muted">Medlemmar flaggar felaktiga matchningar; admin/ägare granskar här. Godkänd flagga döljer pris/maxbud för matchningen hos alla tills den rättas och premium+ accepterar en ny matchning. Avvisad flagga lämnar matchningen orörd.</p>
+          <div class="member-toolbar"><select id="memberFlagFilter" aria-label="Visa flaggade annonser"><option value="pending">Väntar på granskning</option><option value="reviewed">Granskade annonser</option></select></div>
           <div id="memberFlagList" class="member-list"></div>
+          <div class="member-card"><h3>Granskningshistorik</h3><button type="button" id="memberFlagHistoryRefresh">Hämta senaste 100</button><div id="memberFlagHistory" class="member-list"></div></div>
         </section>
         <section id="memberNotice" class="member-card" hidden>
           <h3>Skicka systemnotis</h3>
@@ -399,63 +400,120 @@
     finally { if(g===generation){writing=false;renderDirectory();} }
   }
 
-  // Granskningskö för matchningsflaggor (Robin 2026-12-20):
-  // väntande flaggor ur corrections.js, godkänn/avvisa direkt här.
+  let flagHistory = [], flagHistoryGeneration = 0;
+  async function loadFlagHistory() {
+    if (!isStaff(actor())) return;
+    const g = ++flagHistoryGeneration;
+    const list = $("memberFlagHistory");
+    list.textContent = "Hämtar historik…";
+    try {
+      const events = await window.PokeCorrections.reviewHistory();
+      if (g !== flagHistoryGeneration || !isStaff(actor()) || !dialog.open) return;
+      flagHistory = events;
+      list.replaceChildren();
+      if (!events.length) list.append(el("p","member-muted","Ingen granskningshistorik ännu."));
+      for (const e of events) {
+        const row = el("article","member-row");
+        const info = el("div","member-info");
+        info.append(el("strong","member-name", e.title || "Annons "+e.itemId),
+          el("span","member-muted", (window.PokeCorrections.reviewLabels[e.action] || e.action) +
+            " · "+(e.actorName || "Admin")+" · "+fmt(e.ts)),
+          el("span","member-muted",(e.recipients?.length || 0)+" berörda rapportörer"));
+        if (e.action === "corrected" && e.afterCorrection)
+          info.append(el("span","member-muted","Ny matchning: "+e.afterCorrection.name+" "+e.afterCorrection.label));
+        row.append(info);list.append(row);
+      }
+    } catch (e) {if (g===flagHistoryGeneration) list.textContent=messageFor(e);}
+  }
   function renderFlags() {
     const list = $("memberFlagList");
-    if (!list) return;
-    const flags = window.PokeCorrections?.pendingFlags?.() || [];
+    if (!list || !isStaff(actor())) return;
+    const C = window.PokeCorrections;
+    if (!C) return;
+    const pending = C.pendingFlags();
+    const flags = $("memberFlagFilter").value === "reviewed" ? C.reviewableFlags() : pending;
     const tab = dialog.querySelector('[data-member-tab="flags"]');
-    if (tab) tab.textContent = "Matchningsflaggor" +
-      (flags.length ? " (" + flags.length + ")" : "");
+    if (tab) tab.textContent = "Flaggade annonser" + (pending.length ? " ("+pending.length+")" : "");
     list.replaceChildren();
-    if (!flags.length) {
-      list.append(el("p", "member-muted",
-        "Inga väntande matchningsflaggor."));
-      return;
-    }
+    if (!flags.length) {list.append(el("p","member-muted","Inga annonser i denna vy."));return;}
     for (const f of flags) {
-      const row = el("article", "member-row");
-      const info = el("div", "member-info");
-      info.append(el("strong", "member-name", f.title || "Annons " + f.itemId));
-      const chips = el("div", "member-chips");
-      chips.append(el("span", "member-role",
-        (f.source === "vinted" ? "Vinted" : "Tradera") + " · matchad: " +
-        [f.matchName, f.matchLabel].filter(Boolean).join(" ")));
-      info.append(chips,
-        el("small", "member-muted",
-           (window.PokeCorrections?.voterUids(f).length || 0) + " flaggningar"));
-      if (/^https:\/\//i.test(f.url || "")) {
-        const a = el("a", "", "Till annonsen ↗");
-        a.href = f.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-        info.append(a);
+      const id=C.docId(f.source,f.itemId), voters=C.voterUids(f);
+      const row = el("article","member-row");
+      const info = el("div","member-info");
+      info.append(el("strong","member-name",f.title || "Annons "+f.itemId));
+      const chips=el("div","member-chips");
+      chips.append(el("span","member-role",(f.source==="vinted"?"Vinted":"Tradera")+" · "+C.reviewLabels[f.status]));
+      if (f.status==="pending") {
+        const priority=C.priorityOf(voters.length);
+        chips.append(el("span","flag-priority "+priority,({high:"Hög",medium:"Förhöjd",normal:"Normal"})[priority]+" · "+voters.length+" flaggningar"));
+      }
+      info.append(chips,el("span","member-muted","Rapporterad matchning: "+[f.matchName,f.matchLabel].filter(Boolean).join(" ")));
+      if (f.adminCorrection) info.append(el("span","member-muted","Aktuell adminrättning: "+f.adminCorrection.name+" "+f.adminCorrection.label+" · "+f.adminCorrection.setName));
+      if (f.reviewedByName) info.append(el("span","member-muted","Granskad av "+f.reviewedByName+" · "+fmt(f.reviewedTs)));
+      if (/^https:\/\//i.test(f.url||"")) {
+        const a=el("a","","Till annonsen ↗");a.href=f.url;a.target="_blank";a.rel="noopener noreferrer";info.append(a);
+      }
+      // Aktuella röster eller de UIDs som berördes av senaste beslutet.
+      const last=flagHistory.find(e=>e.id===f.reviewId);
+      const reporterIds=voters.length ? voters : last?.recipients || [];
+      if (reporterIds.length) {
+        const details=el("details","flag-reporters");
+        details.append(el("summary","","Visa rapportörer ("+reporterIds.length+")"));
+        const names=el("div","member-muted");
+        details.append(names);
+        const show=el("button","","Hämta nästa 50 namn");show.type="button";details.append(show);
+        let offset=0;
+        const fetchNames=async()=>{
+          show.disabled=true;
+          const session=accountSession;
+          const ids=reporterIds.slice(offset,offset+50);
+          const x=ctx();
+          if(!x?.user || !isStaff(actor()))return;
+          const results=await Promise.all(ids.map(async uid=>{
+            const known=records.find(p=>p.uid===uid);
+            if(known?.name)return known.name+" · "+uid;
+            try {const snap=await x.fb.getDoc(x.fb.doc(x.db,"users",uid));
+              return (snap.exists()?snap.data().name||"Okänt namn":"Tidigare medlem")+" · "+uid;
+            } catch {return uid;}
+          }));
+          if(session!==accountSession||!isStaff(actor()))return;
+          for(const name of results)names.append(el("div","",name));
+          offset+=ids.length;show.hidden=offset>=reporterIds.length;show.disabled=false;
+        };
+        details.addEventListener("toggle",()=>{if(details.open && !offset && !show.disabled)fetchNames();});
+        show.addEventListener("click",fetchNames);info.append(details);
       }
       row.append(info);
-      const controls = el("div", "member-actions");
-      const accept = el("button", "member-primary", "✅ Godkänn flagga");
-      const reject = el("button", "", "Avvisa flagga");
-      accept.type = reject.type = "button";
-      accept.disabled = reject.disabled = writing;
-      const review = async status => {
-        if (writing || !window.PokeCorrections?.reviewFlag) return;
-        if (!confirm(status === "accepted"
-            ? "Godkänn flaggan? Pris/maxbud döljs för matchningen hos alla tills den rättas."
-            : "Avvisa flaggan? Matchningen gäller som förut.")) return;
-        writing = true; renderFlags(); msg("Sparar…");
-        try {
-          await window.PokeCorrections.reviewFlag(
-            window.PokeCorrections.docId(f.source, f.itemId), status);
-          msg(status === "accepted"
-            ? "Flaggan är godkänd — matchningen är markerad felaktig."
-            : "Flaggan är avvisad — matchningen gäller som förut.");
-        } catch (e) { msg(messageFor(e), true); }
-        finally { writing = false; renderFlags(); }
+      const controls=el("div","member-actions");
+      const addAction=(label,action,primary=false)=>{
+        const btn=el("button",primary?"member-primary":"",label);btn.type="button";btn.disabled=writing;
+        btn.addEventListener("click",async()=>{
+          if(writing||!isStaff(actor()))return;
+          writing=true;renderFlags();
+          try {
+            let correction=null;
+            if(action==="corrected") {
+              correction=await C.pickAdminCorrection(f);
+              if(!correction)return;
+            }
+            const question=action==="corrected"?"Godkänn "+correction.name+" "+correction.label+" som ny matchning för alla?"
+              :action==="accepted"?"Godkänn flaggan? Värde/maxbud döljs tills matchningen rättats."
+              :action==="undo"?"Återställ senaste granskningsbeslutet?"
+              :"Avvisa och nollställ flaggningarna?";
+            if(!confirm(question))return;
+            msg("Sparar…");await C.reviewFlag(id,action,correction);
+            msg("Granskningsbeslut sparat. Berörda medlemmar får en notis.");
+            await loadFlagHistory();
+          } catch(e){msg(messageFor(e),true);}
+          finally {writing=false;renderFlags();}
+        });
+        controls.append(btn);
       };
-      accept.addEventListener("click", () => review("accepted"));
-      reject.addEventListener("click", () => review("rejected"));
-      controls.append(accept, reject);
-      row.append(controls);
-      list.append(row);
+      if (f.status==="pending") {addAction("Godkänn flagga","accepted",true);addAction("Avvisa","rejected");}
+      if (f.status==="pending" || f.status==="accepted") addAction("Korrigera direkt","corrected",true);
+      if (f.status!=="pending" && f.reviewId && last?.action!=="undo") addAction("Ångra beslut","undo");
+      if (f.status==="accepted" && !f.reviewId) addAction("Återställ äldre beslut","rejected");
+      row.append(controls);list.append(row);
     }
   }
   async function loadAudit() {
@@ -557,7 +615,7 @@
   function setTab(tab) {
     activeTab=tab;
     for(const [name,id] of [["directory","memberDirectory"],["flags","memberFlags"],["notice","memberNotice"],["audit","memberAudit"]]) $(id).hidden=name!==tab;
-    if(tab==="flags")renderFlags();
+    if(tab==="flags"){renderFlags();loadFlagHistory().then(renderFlags);}
     dialog.querySelectorAll("[data-member-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.memberTab===tab)));
     if(tab==="audit")loadAudit();
   }
@@ -594,17 +652,19 @@
   accountBtn.addEventListener("click",()=>open("account"));
   adminBtn.addEventListener("click",()=>open("admin"));
   dialog.querySelector(".member-close").addEventListener("click",()=>dialog.close());
-  dialog.addEventListener("close",clearDirectory);
+  dialog.addEventListener("close",()=>{clearDirectory();flagHistory=[];flagHistoryGeneration++;$("memberFlagHistory").replaceChildren();});
   dialog.querySelectorAll("[data-member-tab]").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.memberTab)));
   $("memberSearch").addEventListener("input",renderDirectory);
   $("memberFilter").addEventListener("change",renderDirectory);
   $("memberRefresh").addEventListener("click",()=>loadMembers(true));
   $("memberMore").addEventListener("click",()=>loadMembers(false));
   $("memberAuditRefresh").addEventListener("click",loadAudit);
+  $("memberFlagHistoryRefresh").addEventListener("click",()=>loadFlagHistory().then(renderFlags));
+  $("memberFlagFilter").addEventListener("change",renderFlags);
   $("memberNoticeForm").addEventListener("submit",e=>{e.preventDefault();editNotice(false);});
   $("memberNoticeClear").addEventListener("click",()=>editNotice(true));
   document.addEventListener("poketradera-corrections",()=>{
-    if(dialog.open&&openedAs==="admin")renderFlags();
+    if(dialog.open&&openedAs==="admin"&&activeTab==="flags")renderFlags();
   });
   document.addEventListener("poketradera-auth",sync);
   document.addEventListener("poketradera-member",sync);

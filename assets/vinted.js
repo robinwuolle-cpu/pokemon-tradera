@@ -79,7 +79,7 @@
   const saveFavorites=()=>{syncStoresFromStorage();save(FAV_KEY,favorites);};
   const cardKey=c=>String(c.id??c.url??c.title);
   const markOf=c=>marks[cardKey(c)]||"";
-  const manualOf=c=>manualMatches[cardKey(c)]||
+  const manualOf=c=>window.PokeCorrections?.adminEntry?.("vinted",c.id)||manualMatches[cardKey(c)]||
     (window.PokeCorrections?window.PokeCorrections.greenEntry("vinted",c.id):null);
   const correctionBadge=c=>window.PokeCorrections
     ?window.PokeCorrections.badgeFor("vinted",c.id,cardKey(c)):"";
@@ -137,6 +137,13 @@
       if(hi/lo>10) return {eur:null,uncertain:true};}
     return {eur:(typeof avg30==="number"&&avg30>0)?avg30:trend,uncertain:false};};
   function applyManual(c){
+    const admin=window.PokeCorrections?.adminEntry?.("vinted",c.id);
+    const fields=["cardmarket","normalPriceSek","suspect","priceUncertain","cardImage","cardImageStandard","cardImageFallback"];
+    if(c._adminMatchBase){
+      for(const k of fields)if(Object.hasOwn(c._adminMatchBase,k))c[k]=c._adminMatchBase[k];else delete c[k];
+      if(!admin)delete c._adminMatchBase;
+    }
+    if(admin&&!c._adminMatchBase)c._adminMatchBase=Object.fromEntries(fields.filter(k=>Object.hasOwn(c,k)).map(k=>[k,c[k]]));
     const m=manualOf(c); if(!m) return c;
     const holo=/holo/i.test(c.title||"");
     const trend=holo&&m.trendHoloEur?m.trendHoloEur:m.trendEur;

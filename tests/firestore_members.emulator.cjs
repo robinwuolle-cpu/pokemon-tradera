@@ -99,7 +99,27 @@ const {doc,collection,getDoc,getDocs,setDoc,updateDoc,query,limit,writeBatch,ser
     await assertSucceeds(updateDoc(flag("owner"),{voterUids:[]}));
     await assertFails(updateDoc(flag("owner"),{status:"accepted",reviewedByUid:"owner",reviewedByName:"owner",reviewedTs:serverTimestamp()}));
     await assertSucceeds(updateDoc(flag("new"),{voterUids:["new"]}));
-    await assertSucceeds(updateDoc(flag("owner"),{status:"accepted",reviewedByUid:"owner",reviewedByName:"owner",reviewedTs:serverTimestamp()}));
+    const event=(uid,id)=>doc(db(uid),"matchFlagReviews",id);
+    const review=(uid,eventId,action,beforeStatus,afterStatus,recipients,beforeCorrection=null,afterCorrection=null)=>{
+      const batch=writeBatch(db(uid));
+      batch.update(flag(uid),{status:afterStatus,adminCorrection:afterCorrection,reviewId:eventId,
+        reviewedByUid:uid,reviewedByName:uid,reviewedTs:serverTimestamp()});
+      batch.set(event(uid,eventId),{flagId:"tradera_123",source:"tradera",itemId:"123",
+        title:"Test",url:"",matchName:"Test",matchLabel:"1/2",action,beforeStatus,afterStatus,
+        beforeCorrection,afterCorrection,recipients,actorUid:uid,actorName:uid,ts:serverTimestamp()});
+      return batch.commit();
+    };
+    await assertFails(review("new","badreview","accepted","pending","accepted",["new"]));
+    await assertFails(review("owner","badrecipient","accepted","pending","accepted",["owner"]));
+    await assertSucceeds(review("owner","accept","accepted","pending","accepted",["new"]));
+    await assertSucceeds(getDoc(event("new","accept")));
+    await assertFails(getDoc(event("other","accept")));
+    await assertFails(updateDoc(event("owner","accept"),{title:"changed"}));
+    const correction={name:"Rätt",setName:"Set",label:"2/2",setId:"set",idProduct:2,trendEur:2,avg30Eur:2,trendHoloEur:null,avg30HoloEur:null,cardImage:null,cardImageStandard:false};
+    await assertFails(updateDoc(flag("new"),{adminCorrection:correction}));
+    await assertSucceeds(review("owner","correct","corrected","accepted","corrected",["new"],null,correction));
+    await assertSucceeds(review("owner","undo","undo","corrected","accepted",["new"],correction,null));
+    await assertFails(review("owner","undotwice","undo","accepted","pending",["new"]));
     await assertSucceeds(updateDoc(flag("new"),{voterUids:[]}));
     assert.equal((await getDoc(flag("new"))).data().status,"accepted");
     console.log("Firestore emulator membership, moderation and private account rules OK");

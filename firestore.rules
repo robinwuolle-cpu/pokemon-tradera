@@ -291,7 +291,7 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly(
              ['source', 'itemId', 'title', 'url', 'matchName',
               'matchLabel', 'flaggedByUid', 'flaggedByName', 'status',
-              'reviewedByUid', 'reviewedByName', 'ts', 'reviewedTs', 'voterUids'])
+              'reviewedByUid', 'reviewedByName', 'ts', 'reviewedTs', 'voterUids', 'adminCorrection', 'reviewId'])
           && request.resource.data.source in ['tradera', 'vinted']
           && request.resource.data.itemId is string
           && request.resource.data.itemId.size() > 0
@@ -313,6 +313,7 @@ service cloud.firestore {
           && request.resource.data.flaggedByName.size() <= 100
           && ownName(request.resource.data.flaggedByName)
           && request.resource.data.get('voterUids', [request.auth.uid]) == [request.auth.uid]
+          && request.resource.data.get('reviewId', null) == null
           && request.resource.data.status == 'pending'
           && request.resource.data.reviewedByUid == null
           && request.resource.data.reviewedByName == null
@@ -334,32 +335,87 @@ service cloud.firestore {
           && (next.difference(old) == [request.auth.uid].toSet() && old.difference(next).size() == 0
               || old.difference(next) == [request.auth.uid].toSet() && next.difference(old).size() == 0);
       }
+      function decisionPath() {
+        return /databases/$(database)/documents/matchFlagReviews/$(request.resource.data.reviewId);
+      }
+      function correctionValid(c) {
+        return c is map && c.keys().hasOnly(['name','setName','label','setId','idProduct',
+            'trendEur','avg30Eur','trendHoloEur','avg30HoloEur','cardImage','cardImageStandard'])
+          && c.name is string && c.name.size() > 0 && c.name.size() <= 100
+          && c.setName is string && c.setName.size() <= 100
+          && c.label is string && c.label.size() > 0 && c.label.size() <= 30
+          && c.setId is string && c.setId.size() <= 50
+          && c.idProduct is int && c.idProduct > 0
+          && (c.trendEur == null || c.trendEur is number && c.trendEur >= 0)
+          && (c.avg30Eur == null || c.avg30Eur is number && c.avg30Eur >= 0)
+          && (c.trendHoloEur == null || c.trendHoloEur is number && c.trendHoloEur >= 0)
+          && (c.avg30HoloEur == null || c.avg30HoloEur is number && c.avg30HoloEur >= 0)
+          && (c.cardImage == null || c.cardImage is string && c.cardImage.size() <= 500 && c.cardImage.matches('https://.*'))
+          && c.cardImageStandard is bool;
+      }
+      function undoValid(e) {
+        let old = get(/databases/$(database)/documents/matchFlagReviews/$(resource.data.reviewId)).data;
+        return old.flagId == id && old.action != 'undo'
+          && e.afterStatus == old.beforeStatus && e.afterCorrection == old.beforeCorrection;
+      }
+      function reviewValid() {
+        let e = getAfter(decisionPath()).data;
+        let old = resource.data;
+        let next = request.resource.data;
+        return staff()
+          && next.diff(old).affectedKeys().hasOnly(['status','reviewedByUid','reviewedByName','reviewedTs','reviewId','adminCorrection'])
+          && next.reviewId is string && next.reviewId != old.get('reviewId', null)
+          && next.reviewedByUid == request.auth.uid && next.reviewedByName is string
+          && next.reviewedByName.size() <= 100 && ownName(next.reviewedByName)
+          && next.reviewedTs == request.time
+          && e.flagId == id && e.actorUid == request.auth.uid && e.actorName == next.reviewedByName && e.ts == request.time
+          && e.beforeStatus == old.status && e.afterStatus == next.status
+          && e.beforeCorrection == old.get('adminCorrection', null)
+          && e.afterCorrection == next.get('adminCorrection', null)
+          && e.recipients is list && e.recipients.size() == e.recipients.toSet().size()
+          && e.recipients.toSet() == oldVoters()
+          && (e.action == 'undo' && old.get('reviewId', null) is string && undoValid(e)
+            || (old.status == 'pending' && oldVoters().size() > 0 || old.status == 'accepted')
+               && e.action == next.status
+               && (e.action == 'accepted' && old.status == 'pending' || e.action in ['rejected','corrected'])
+               && (e.action == 'corrected' && correctionValid(e.afterCorrection)
+                  || e.action != 'corrected' && e.afterCorrection == e.beforeCorrection));
+      }
       allow read: if activeMember();
-      allow create: if activeMember() && validFlag();
+      allow create: if activeMember() && validFlag()
+        && request.resource.data.get('adminCorrection', null) == null;
       allow update: if activeMember() && (
-        // Granskning: bara admin/ägare, bara beslutsfälten.
-        (staff()
-         && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'reviewedByUid', 'reviewedByName',
-                        'reviewedTs'])
-         && request.resource.data.status in ['accepted', 'rejected']
-         && request.resource.data.status != resource.data.status
-         && (request.resource.data.status != 'accepted'
-             || (resource.data.status == 'pending' && oldVoters().size() > 0))
-         && request.resource.data.reviewedByUid == request.auth.uid
-         && request.resource.data.reviewedByName is string
-         && request.resource.data.reviewedByName.size() <= 100
-         && ownName(request.resource.data.reviewedByName)
-         && request.resource.data.reviewedTs == request.time)
-        // Flagga på nytt efter avvisning (ny flaggare, pending igen).
+        (staff() && request.resource.data.get('reviewId', null) is string && reviewValid())
         || ownVoteChange()
-        || (validFlag() && (resource.data.status == 'rejected'
-            || (resource.data.status == 'pending' && oldVoters().size() == 0)))
+        || (validFlag() && (resource.data.status in ['rejected','corrected']
+            || (resource.data.status == 'pending' && oldVoters().size() == 0))
+            && request.resource.data.get('adminCorrection', null) == resource.data.get('adminCorrection', null))
       );
       allow delete: if staff()
         || (activeMember() && resource.data.flaggedByUid == request.auth.uid
             && resource.data.status == 'pending'
             && !('voterUids' in resource.data));
+    }
+
+    // Oföränderlig granskningshändelse, atomisk med flaggan.
+    // Medlemmar läser bara händelser där de själva är mottagare.
+    match /matchFlagReviews/{eventId} {
+      function validEvent() {
+        let e = request.resource.data;
+        let path = /databases/$(database)/documents/matchFlags/$(e.flagId);
+        let before = get(path).data;
+        let after = getAfter(path).data;
+        return e.keys().hasOnly(['flagId','source','itemId','title','url','matchName','matchLabel',
+          'action','beforeStatus','afterStatus','beforeCorrection','afterCorrection','recipients','actorUid','actorName','ts'])
+          && e.flagId is string && after.reviewId == eventId && before.get('reviewId', null) != eventId
+          && e.source == before.source && e.itemId == before.itemId && e.title == before.title && e.url == before.url
+          && e.matchName == before.matchName && e.matchLabel == before.matchLabel
+          && e.actorUid == request.auth.uid && e.actorName == after.reviewedByName && e.ts == request.time
+          && e.recipients is list && e.recipients.size() <= 1000;
+      }
+      allow read: if staff() || activeMember() && request.auth.uid in resource.data.recipients;
+      allow create: if staff() && validEvent();
+      allow update, delete: if false;
     }
 
     // Privat kontodata: även admin/ägare får endast läsa sin egen data.

@@ -115,7 +115,7 @@ check("premiumPlus-regel", /function premiumPlus\(\)/.test(rules) &&
 check("acceptans bara premium+", /\(premiumPlus\(\)/.test(rules) &&
   /acceptedRole == myRole\(\)/.test(rules));
 check("matchFlags-regler", /match \/matchFlags\/\{id\}/.test(rules) &&
-  /staff\(\)\s*\n?\s*&& request\.resource\.data\.diff\(resource\.data\)/.test(rules));
+  /function reviewValid\(\)/.test(rules) && /match \/matchFlagReviews\/\{eventId\}/.test(rules));
 check("flagga skapas pending av medlem",
   /allow create: if activeMember\(\) && validFlag\(\)/.test(rules));
 for (const f of ["assets/app.js", "assets/vinted.js"]) {
@@ -124,12 +124,12 @@ for (const f of ["assets/app.js", "assets/vinted.js"]) {
         src.includes("flagBlocked"));
 }
 check("adminpanelens flaggkö",
-  read("assets/members.js").includes("Matchningsflaggor") &&
+  read("assets/members.js").includes("Flaggade annonser") &&
   read("assets/members.js").includes("pendingFlags"));
 for (const page of ["index.html", "vinted.html", "mix.html"])
   check(page + " cache-bust flaggor",
-    read(page).includes("assets/corrections.js?v=20261220flaggknapp"));
-check("SW v134", read("sw.js").includes("pokescalpergang-v134"));
+    read(page).includes("assets/corrections.js?v=20261220flagadmin"));
+check("SW v135", read("sw.js").includes("pokescalpergang-v135"));
 
 console.log(fails ? fails + " FAIL" : "corrections OK");
 process.exit(fails ? 1 : 0);

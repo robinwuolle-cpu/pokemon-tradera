@@ -338,3 +338,20 @@ som reserv. Länken går till originalannonsen om den inte längre finns i flöd
 Ingen privat kontodata delas.
 Browserregression: `node tests/test_listing_profile_browser.cjs` (Playwright/Chromium)
 eller GitHub Actions → Testa annonsprofil (mobil och dator), på gratis publik runner.
+
+## Flaggade annonser (admin/ägare)
+
+Adminpanel → Flaggade annonser visar aktiva rapporter sorterade med högst
+antal först: 1 normal, 2–4 förhöjd, 5+ hög prioritet. Admin kan se berörda
+konton, godkänna felmatchning, avvisa (nollställer aktiva rapporter),
+korrigera direkt via verifierat Cardmarket-index eller återställa senaste
+granskningsbeslutet innan en ny flaggningsomgång. Adminrättning prioriteras
+framför medlemsförslag utan att radera dem. Vid återställning hämtas
+föregående matchning. En granskad annons kan rapporteras på nytt.
+
+Beslut och historik skrivs atomiskt i Firestore. Historiken visar senaste
+100 beslut. Berörda aktiva rapportörer får en länkad notis i appens
+notismeny när den är öppen eller öppnas igen (ingen push med stängd app);
+mottagare kan läsa bara sina egna berörda granskningshändelser.
+Befintlig gratisplan kvar. Reglerna för matchFlags och matchFlagReviews
+måste publiceras i Firebase Console innan funktionen fungerar i produktion.
