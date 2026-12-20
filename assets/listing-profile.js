@@ -43,7 +43,53 @@
     return a ? a.textContent.trim() : "Till annonsen ↗";
   }
 
-  function setupShare(overlay, card, href) {
+  // Klipp bara Vinteds strukturerade katalogsuffix, aldrig kortnummer,
+  // variant, språk eller annan information i säljarens egen rubrik.
+  function profileTitle(raw, href) {
+    const title = String(raw || "").trim();
+    if (!/(^|\.)vinted\.[a-z]+$/i.test(new URL(href).hostname)) return title;
+    return title.split(/,\s*(?:varumärke|skick|storlek):/i)[0].trim() || title;
+  }
+
+  function arrangeProfileGallery(clone, href) {
+    const wrap = clone.querySelector(".imgwrap");
+    const old = clone.querySelector(".card-title-top");
+    let title = "Annons";
+    if (old) {
+      const raw = old.querySelector("a")?.getAttribute("title") || old.textContent;
+      title = profileTitle(raw, href);
+      const heading = document.createElement("h2");
+      heading.className = "profile-title";
+      heading.textContent = title;
+      if (title !== raw) heading.title = raw;
+      old.remove();
+      if (wrap) wrap.before(heading);
+      else clone.prepend(heading);
+    }
+    if (!wrap) return title;
+    // Alla bildkontroller stannar i samma data-gallery-slides-wrapper
+    // så befintlig bläddring/zoom fungerar utan att täcka bilden.
+    const prev = wrap.querySelector("[data-gallery-prev]");
+    const next = wrap.querySelector("[data-gallery-next]");
+    const count = wrap.querySelector("[data-gallery-count]");
+    const credit = wrap.querySelector(".imgcredit");
+    if (prev && next && count) {
+      const controls = document.createElement("div");
+      controls.className = "profile-gallery-controls";
+      controls.append(prev, count, next);
+      count.setAttribute("aria-live", "polite");
+      wrap.append(controls);
+      // Bildräknaren innehåller redan säljarfoto-etiketten.
+      credit?.remove();
+    } else if (credit) {
+      credit.classList.remove("imgcredit-overlay");
+      credit.textContent = "Säljarens foto";
+      wrap.append(credit);
+    }
+    return title;
+  }
+
+  function setupShare(overlay, card, href, profileHeading) {
     const button = overlay.querySelector("[data-profile-share]");
     const copy = overlay.querySelector("[data-profile-share-copy]");
     const status = overlay.querySelector("[data-profile-share-status]");
@@ -57,12 +103,13 @@
     // Bygg länken från annonsens adress, aldrig från appens
     // aktuella query/hash (som kan innehålla privat synkdata).
     const url = new URL(deepLink(external.href), location.href).href;
-    const title = card.querySelector(".card-title-top a")?.textContent.trim()
+    const title = profileHeading || card.querySelector(".card-title-top a")?.textContent.trim()
       || "Annons i PokéTradera";
     button.hidden = false;
     button.addEventListener("click", async () => {
       button.disabled = true;
       status.textContent = "";
+      copy.hidden = true;
       try {
         if (typeof navigator.share === "function") {
           try {
@@ -141,6 +188,7 @@
       span.textContent = el.textContent;
       el.replaceWith(span);
     });
+    const profileHeading = arrangeProfileGallery(clone, href);
     // Rubrik/bildkredit-länkarna i klonen ska inte loopa tillbaka
     // till profilen; den enda vägen ut är Till annonsen-knappen
     // (plus PriceCharting/Cardmarket-länkarna i detaljerna).
@@ -184,7 +232,7 @@
              aria-label="Länk till annonsprofilen" readonly hidden>
          </div>
        </div>`;
-    setupShare(overlay, card, href);
+    setupShare(overlay, card, href, profileHeading);
     overlay.querySelector(".listing-profile-scroll").append(clone);
     document.body.append(overlay);
     document.body.classList.add("listing-profile-open");

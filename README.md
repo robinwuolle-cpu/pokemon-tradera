@@ -325,3 +325,16 @@ och Firebase Spark behålls.
   som ännu inte finns lokalt markeras som ofullständig.
 
 Offline: `node tests/test_pokex.js` (mått, filter, historik, trend och arkivuppdatering).
+
+## Annonsprofil: bild och delning
+
+Annonsrubriken visas ovanför fotot i Tradera/Vinted/Mix, inte ovanpå bilden.
+Vinteds strukturerade katalogsuffix (varumärke/skick/storlek) döljs i
+profilrubriken; originalannonsen finns kvar. Bilderna skalas proportionellt
+utan beskärning, med pilar och bildräknare under fotot. Bildtryck öppnar samma zoomgalleri.
+**Dela** bredvid Till annonsen öppnar enhetens delningsmeny för en länk till
+annonsprofilen i PokéTradera, annars kopieras länken, med markerbart URL-fält
+som reserv. Länken går till originalannonsen om den inte längre finns i flödet.
+Ingen privat kontodata delas.
+Browserregression: `node tests/test_listing_profile_browser.cjs` (Playwright/Chromium)
+eller GitHub Actions → Testa annonsprofil (mobil och dator), på gratis publik runner.
