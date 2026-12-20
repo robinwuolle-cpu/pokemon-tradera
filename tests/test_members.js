@@ -31,7 +31,7 @@ for(const page of ["index.html","vinted.html","mix.html"]){
   const html=read(page);
   assert.match(html,/assets\/members\.css\?v=20261220flagadmin/);
   assert.match(html,/assets\/members\.js\?v=20261220flagadmin/);
-  assert.match(html,/assets\/auth-chat\.js\?v=20261220adminfix/);
+  assert.match(html,/assets\/auth-chat\.js\?v=20261220authfix/);
 }
 const rules=read("firestore.rules");
 assert.match(rules,/allow create: if signedIn\(\) && request.auth.uid == uid\s+&& request.resource.data.keys\(\).hasOnly\(\['name', 'photo', 'lastSeen', 'firstSeen'\]\)/);
@@ -87,7 +87,7 @@ assert.deepEqual(M.moderationNotices(muted,{...muted,warningText:"Igen",warningC
 assert.match(read("assets/members.js"),/watchModeration\(\)/);
 assert.match(read("assets/members.js"),/window\.PokeNotices\.add\(n\.title, n\.body\)/);
 assert.match(read("assets/members.js"),/pokescalpergang-moderation-notice-v1-/);
-assert.match(read("sw.js"),/pokescalpergang-v141/);
+assert.match(read("sw.js"),/pokescalpergang-v143/);
 console.log("moderation notices OK");
 
 // Adminpanel borta (Robin 2026-12-20): död snapshot-lyssnare startas om,

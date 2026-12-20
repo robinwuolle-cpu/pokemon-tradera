@@ -565,6 +565,30 @@ async function signInWithGis(clientId) {
   await fb.signInWithCredential(auth, cred);
 }
 
+// Firebase-fel på svenska. Rå engelsk feltext (t.ex. "Unable to
+// process request due to missing initial state...") ska aldrig
+// visas för användaren — den säger inget om vad man ska göra.
+function friendlyAuthError(err) {
+  const code = (err && err.code) || "";
+  const msg = String((err && err.message) || err || "");
+  if (/missing initial state/i.test(msg) || code === "auth/missing-initial-state")
+    return "Inloggningen tappade sitt tillstånd (webbläsaren rensade det). " +
+      "Tryck på Logga in med Google igen — det brukar fungera andra gången.";
+  if (code === "auth/popup-blocked")
+    return "Webbläsaren blockerade inloggningsfönstret. Tillåt popup-fönster " +
+      "för sidan och tryck på Logga in med Google igen.";
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request")
+    return "Inloggningsfönstret stängdes innan inloggningen blev klar. " +
+      "Tryck på Logga in med Google igen.";
+  if (code === "auth/network-request-failed")
+    return "Nätverksfel under inloggningen. Kontrollera uppkopplingen och försök igen.";
+  if (code === "auth/unauthorized-domain")
+    return "Den här adressen är inte godkänd för inloggning ännu. " +
+      "Öppna appen via den vanliga adressen och försök igen.";
+  return "Inloggningen misslyckades" + (code ? " (" + code + ")" : "") +
+    ". Försök igen, eller öppna sidan i Safari och logga in där en gång.";
+}
+
 async function signIn() {
   if (!fb || !auth) return;
   if (membershipBlocked) { await fb.signOut(auth); return; }
@@ -572,15 +596,17 @@ async function signIn() {
   if (btn) { btn.disabled = true; btn.textContent = "Loggar in…"; }
   try {
     if (cfg && cfg.googleClientId) {
+      // Varje GIS-fel (prompten visas inte, GIS laddas inte i
+      // WebView/PWA, token saknas) faller tillbaka på popup —
+      // förut avbröt alla fel utom gis-not-displayed hela
+      // inloggningen med rå engelsk feltext.
       try { await signInWithGis(cfg.googleClientId); return; }
-      catch (e) { if (!/gis-not-displayed/.test(e.message || "")) throw e; }
+      catch (e) { /* vidare till popup */ }
     }
     await fb.signInWithPopup(auth, new fb.GoogleAuthProvider());
     // onAuthStateChanged döljer grinden när sessionen bekräftats.
   } catch (err) {
-    const code = err && err.code ? ` (${err.code})` : "";
-    showGate("Inloggningen misslyckades" + code + ": " + (err.message || err) +
-      " Försök igen, eller öppna sidan i Safari och logga in där en gång.");
+    showGate(friendlyAuthError(err));
   }
 }
 
@@ -619,6 +645,17 @@ if (!cfg) {
   // vid sidbyte. Första besöket/utloggad: login-sidan som förut,
   // utan dubblerad "Laddar inloggning…"-text under knappen.
   if (hasAuthHint()) hideGate(); else showGate("");
+  // INGET getRedirectResult här. Inloggningen är GIS/popup, aldrig
+  // redirect — men anropet läste ändå gammalt redirect-state ur
+  // sessionStorage och kastade "Unable to process request due to
+  // missing initial state" när webbläsaren partitionerat/rensat
+  // lagringen (Robin 2026-12-20). Gammalt redirect-state rensas
+  // i stället tyst, före Firebase ens laddas.
+  try {
+    for (const k of Object.keys(sessionStorage))
+      if (k.startsWith("firebase:") && /redirect/i.test(k))
+        sessionStorage.removeItem(k);
+  } catch (e) { /* lagring otillgänglig — inloggningen påverkas inte */ }
   (async () => {
     try {
       const [appMod, authMod, fsMod] = await Promise.all([
@@ -630,13 +667,6 @@ if (!cfg) {
       const app = appMod.initializeApp(cfg);
       auth = authMod.getAuth(app);
       db = fsMod.getFirestore(app);
-      // Äldre redirect-försök: visa felet i stället för att svälja det
-      // (tyst null var precis så här felet såg ut för Robin).
-      const redirectErr = await authMod.getRedirectResult(auth)
-        .then(() => null, e => e);
-      if (redirectErr) gateMessage = "Förra inloggningsförsöket kom inte vidare (" +
-        (redirectErr.code || redirectErr.message || redirectErr) +
-        "). Tryck på Logga in med Google igen.";
       authMod.onAuthStateChanged(auth, u => {
         if (memberUnsub) memberUnsub();
         memberUnsub = null;
