@@ -347,6 +347,7 @@
       const parts = pc.cmSek ? [pc.cmSek, pc.pcSek] : [pc.pcSek];
       return {value: pc.value, cmSek: pc.cmSek, pcSek: pc.pcSek,
         soldSek: null, soldCount: 0, japanese: true,
+        bigGap: !!(pc.cmSek && bigGap(pc.cmSek, pc.pcSek)),
         label: pc.cmSek ? "japanskt snitt CM+PC"
           : "PriceCharting japanskt",
         detail: pc.cmSek && bigGap(pc.cmSek, pc.pcSek)

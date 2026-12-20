@@ -1704,14 +1704,28 @@ function cardHtml(c, dupGroups){
           : final != null
             ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>`
           : endedPendingFinal
-            ? `<small>väntar slutpris</small>` : "") +
+            ? `<small>väntar slutpris</small>` : "") + srcMbLine +
         `</div>`);
+    // Stor PC/CM-skillnad (Robin 2026-12-20): maxbud + vinst
+    // räknas på BÅDA källorna var för sig, inte bara snittet.
+    const srcFactor = cond ? CONDITION_FACTOR[cond] : 1;
+    const srcShip = exclShip ? 0 : (c.shippingSek || 0);
+    const srcRows = blend && blend.bigGap && blend.cmSek && blend.pcSek
+      ? [["CM", blend.cmSek], ["PC", blend.pcSek]].map(([n, v]) => {
+          const val = Math.round(v * srcFactor);
+          return {n, mb: Math.floor(val / 1.35 - srcShip),
+            out: outcomeAtPrice(val, nowPrice, srcShip)};
+        }) : null;
+    const srcMbLine = srcRows
+      ? `<small>${srcRows.map(r => `${r.n} maxbud ${kr(r.mb)}`).join(" · ")}</small>` : "";
+    const srcOutLine = srcRows && !endedPendingFinal
+      ? `<small>${srcRows.map(r => `${r.n} ${r.out.amount < 0 ? "förlust" : "vinst"} ${outcomeText(r.out)}`).join(" · ")}</small>` : "";
     const outcome = mb != null && !endedPendingFinal
       ? outcomeAtPrice(dispValue, nowPrice,
           exclShip ? 0 : (c.shippingSek || 0)) : null;
     if (outcome) quickCells.push(
       `<div data-live-outcome class="${outcome.amount < 0 ? "q-bad" : outcome.amount > 0 ? "q-good" : ""}"><span data-live-outcome-label>${isEnded && final != null ? (outcome.amount < 0 ? "Förlust mot värde" : "Vinst mot värde") : outcome.amount < 0 ? "Potentiell förlust" : "Potentiell vinst"}</span><strong data-live-outcome-amount>${outcomeText(outcome)}</strong>` +
-        `<small data-live-outcome-note>${outcomePctText(outcome)} · vid ${isEnded && final != null ? "slutpris" : isVinted(c) ? "priset" : nowBids === 0 ? "utropspriset" : "nuvarande bud"}${exclShip ? (isVinted(c) && !priceComparable ? " före avgift/frakt" : " före frakt") : " inkl. frakt"}</small></div>`);
+        `<small data-live-outcome-note>${outcomePctText(outcome)} · vid ${isEnded && final != null ? "slutpris" : isVinted(c) ? "priset" : nowBids === 0 ? "utropspriset" : "nuvarande bud"}${exclShip ? (isVinted(c) && !priceComparable ? " före avgift/frakt" : " före frakt") : " inkl. frakt"}</small>${srcOutLine}</div>`);
     const quickGrid = quickCells.length
       ? `<div class="quick${quickCells.length === 1 ? " quick-one" : ""}">${quickCells.join("")}</div>`
       : "";

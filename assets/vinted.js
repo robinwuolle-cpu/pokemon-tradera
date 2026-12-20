@@ -769,10 +769,18 @@
         (dispDiff?`<small>${dispDiff} mot värde</small>`:"")+`</div>`);
       if(dispMp!=null)quickCells.push(
         `<div class="${underMax?"q-good":"q-bad"}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${kr(dispMp)}</strong>`+
-        `<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small></div>`);
+        `<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>${srcMbLine}</div>`);
+      // Stor PC/CM-skillnad: maxpris + vinst på båda (Robin 2026-12-20).
+      const srcFactor=cond?CONDITION_FACTOR[cond]:1;
+      const srcRows=blend&&blend.bigGap&&blend.cmSek&&blend.pcSek
+        ?[["CM",blend.cmSek],["PC",blend.pcSek]].map(([n,v])=>{
+            const val=Math.round(v*srcFactor);
+            return{n,mb:Math.floor(val/1.35),out:outcomeAtPrice(val,nowPrice)};}):null;
+      const srcMbLine=srcRows?`<small>${srcRows.map(r=>`${r.n} maxpris ${kr(r.mb)}`).join(" · ")}</small>`:"";
+      const srcOutLine=srcRows?`<small>${srcRows.map(r=>`${r.n} ${r.out.amount<0?"förlust":"vinst"} ${outcomeText(r.out)}`).join(" · ")}</small>`:"";
       const outcome=dispMp!=null?outcomeAtPrice(dispValue,nowPrice):null;
       if(outcome)quickCells.push(
-        `<div class="${outcome.amount<0?"q-bad":outcome.amount>0?"q-good":""}"><span>${outcome.amount<0?"Potentiell förlust":"Potentiell vinst"}</span><strong>${outcomeText(outcome)}</strong><small>${outcomePctText(outcome)} · vid priset ${tot==null?"före avgift/frakt":"före frakt"}</small></div>`);
+        `<div class="${outcome.amount<0?"q-bad":outcome.amount>0?"q-good":""}"><span>${outcome.amount<0?"Potentiell förlust":"Potentiell vinst"}</span><strong>${outcomeText(outcome)}</strong><small>${outcomePctText(outcome)} · vid priset ${tot==null?"före avgift/frakt":"före frakt"}</small>${srcOutLine}</div>`);
       const quickGrid=quickCells.length
         ?`<div class="quick${quickCells.length===1?" quick-one":""}">${quickCells.join("")}</div>`:"";
       const gradedExplain=graded&&graded.explain

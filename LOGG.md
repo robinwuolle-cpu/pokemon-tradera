@@ -987,3 +987,9 @@
 - Värdeboxen (Tradera/Vinted/Mix + annonsprofilen via sold.js blended) och kortsöken (pokemon-search.js): Cardmarket- och PriceCharting-beloppen skrivs ut med "⚠️ stor skillnad" bara när det ena priset är minst 1,5x det andra (t.ex. Gyarados 8/110: Cardmarket 1 167 kr · PriceCharting 1 987 kr). Vid mindre skillnad står bara "snitt CM+PC" (plus antal sålda när sålda ingår). Japanskt snitt likadant. Värde/maxbud/vinst oförändrade — bara utskriften.
 - Cache-bust ?v=20261220pccmgap (sold/pokemon-search på alla fyra sidorna), SW v160.
 - Testat: nya tests/test_pc_cm_gap.js (stor skillnad båda beloppen + snittvärde, liten skillnad bara etikett, bust/SW) grön, node --check grön. Skärmbild: workspace/pokemon-tradera-pccm2/pccmgap.png. Robins telefon efter omladdning är slutbeviset.
+
+## 2026-12-20 – Muse: maxbud/vinst på PC och CM båda (SW v161)
+- Robin 21:48: "Om både pc och cm visas räkna ut Max bud och potentiell vinst på båda då".
+- Vid stor skillnad (>=1,5x, då båda beloppen skrivs ut i värdeboxen) räknas nu maxbud/maxpris och potentiell vinst/förlust på Cardmarket och PriceCharting var för sig, utskrivet i maxbuds- och vinstboxarna på Tradera/Vinted/Mix + annonsprofilen: t.ex. Gyarados 8/110 "CM maxpris 864 kr · PC maxpris 1 471 kr" och "CM vinst 583 kr · PC vinst 1 403 kr" vid pris 584 kr. Snittets stora siffror oförändrade; skickfaktor och frakt tillämpas likadant per källa. Japanskt snitt likadant (bigGap-flagga tillagd där).
+- Cache-bust ?v=20261220pccmboth (app/vinted/sold), SW v161.
+- Testat: nya tests/test_pc_cm_both.js + uppdaterade test_pc_cm_gap.js gröna, node --check grön. Skärmbild: workspace/pokemon-tradera-pccmboth/pccmboth.png. Robins telefon efter omladdning är slutbeviset.
