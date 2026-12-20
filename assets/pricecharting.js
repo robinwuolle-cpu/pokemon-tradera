@@ -483,6 +483,48 @@ window.pcBlendedSek = function (c) {
   return {value: Math.round((c.normalPriceSek + pcSek) / 2),
           cmSek: c.normalPriceSek, pcSek};
 };
+// Graderat värde (Robin 2026-12-20: "Graderat värde saknas
+// också"): exakt matchat graderat kort får värde från
+// PriceChartings hämtade pris för betyget — 10 -> PSA 10-priset,
+// 9 -> Grade 9-priset. Andra betyg (9.5, 8, okänt) gissas aldrig
+// fram ur de två priserna; då returneras null och kortet säger
+// ärligt att hämtat pris för betyget saknas. Variant i rubriken
+// kräver variantens egna priser (variantPrices), basproduktens
+// graderade pris visas aldrig som variantens.
+window.pcGradedSek = function (c) {
+  const cm = c && c.cardmarket;
+  if (!pcSection || !cm || c.kind !== "graded" || c.suspect ||
+      cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
+      !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
+        cm.productMatch === "manual") || !pcSection.usdSek)
+    return null;
+  const gradeText = String(c.grade || "") + " " + (c.title || "");
+  const gm = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
+    .exec(gradeText) ||
+    /\bgrade\s*(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i.exec(gradeText);
+  if (!gm) return null;
+  const company = gm.length > 2 ? gm[1].toUpperCase() : null;
+  const grade = gm.length > 2 ? gm[2] : gm[1];
+  const idx = grade === "10" ? 2 : grade === "9" ? 1 : null;
+  if (idx == null) return null;
+  const variant = pcVariantLabel(c);
+  const key = pcCardKey(c);
+  const slug = variant && PC_VARIANT_SLUGS[variant];
+  const price = variant
+    ? (slug && pcSection.variantPrices
+        ? pcSection.variantPrices[key + "|" + slug] : null)
+    : key && pcSection.prices ? pcSection.prices[key] : null;
+  if (!price || price[idx] == null) return null;
+  const value = Math.round(price[idx] * pcSection.usdSek);
+  if (!(value > 0)) return null;
+  const pcLabel = idx === 2 ? "PSA 10" : "Grade 9";
+  return {value, usd: price[idx], date: price[3] || "",
+    gradeLabel: company ? `${company} ${grade}` : `Grade ${grade}`,
+    pcLabel,
+    detail: `PriceCharting ${pcLabel} $${price[idx].toLocaleString(
+      "en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})}` +
+      (variant ? ` (${variant})` : "")};
+};
 // show = exakt matchning (verifierad jämförelse eller graderat
 // exakt); osäker/felaktig matchning får aldrig ett pris som ser
 // exakt ut. Returnerar färdig rad, platshållare medan priserna

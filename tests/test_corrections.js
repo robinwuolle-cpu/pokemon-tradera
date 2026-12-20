@@ -129,7 +129,7 @@ check("adminpanelens flaggkö",
 for (const page of ["index.html", "vinted.html", "mix.html"])
   check(page + " cache-bust flaggor",
     read(page).includes("assets/corrections.js?v=20261220flagadmin"));
-check("SW v138", read("sw.js").includes("pokescalpergang-v138"));
+check("SW v139", read("sw.js").includes("pokescalpergang-v139"));
 
 console.log(fails ? fails + " FAIL" : "corrections OK");
 process.exit(fails ? 1 : 0);

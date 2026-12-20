@@ -582,6 +582,37 @@ function potentialProfitSek(c){
   return Math.round(eff != null ? eff - info.mb - ship
     : 0.35 * (info.mb + ship));
 }
+// Siffrorna kortet skriver ut (Robin 2026-12-20): värde, maxbud
+// och potentiell vinst även när budet redan är över maxbudet och
+// även när frakten äter hela marginalen (maxbud 0/negativt, förut
+// bara "–"). Graderat exakt får värde från PriceChartings pris
+// för betyget (pcGradedSek), aldrig mot löst pris. Filter, larm
+// och notiser använder fortfarande maxBidFor (bara positivt
+// maxbud), så ett negativt visningsmaxbud triggar aldrig något.
+function displayNumbers(c){
+  const showPrice = verifiedComparison(c);
+  const cm = c.cardmarket;
+  const gradedExact = !showPrice && !!cm && cm.confidence === "exact" &&
+    Number.isInteger(cm.idProduct) &&
+    (cm.candidates === 1 || cm.productMatch === "verified-id" ||
+     cm.productMatch === "manual") &&
+    c.kind === "graded" && !isNonSingle(c) && !c.suspect &&
+    !flagBlocked(c);
+  const graded = gradedExact && window.pcGradedSek
+    ? window.pcGradedSek(c) : null;
+  const value = showPrice ? effectivePriceSek(c)
+    : graded ? graded.value : null;
+  if (value == null) return null;
+  const mbInfo = showPrice ? maxBidFor(c) : null;
+  const shipKnown = !isVinted(c) && c.shippingSek != null;
+  const mb = mbInfo ? mbInfo.mb
+    : Math.floor(value / 1.35 - (shipKnown ? c.shippingSek : 0));
+  const exclShip = mbInfo ? mbInfo.exclShip : !shipKnown;
+  const profit = Math.round(value - mb -
+    (exclShip ? 0 : (c.shippingSek || 0)));
+  return {value, mb, exclShip, profit, graded,
+    marginEaten: mb <= 0};
+}
 // --- Synk mellan enheter (kontolös kod/länk) ---------------------------
 // Märkningar, skick, favoriter och manuella matchningar packas i en
 // kod (komprimerad base64url) som kan klistras in på andra enheten
@@ -1545,22 +1576,30 @@ function cardHtml(c, dupGroups){
       (isVinted(c) && c.buyerTotalPriceSek != null
         ? `<div class="small">Annonspris: ${kr(c.listingPriceSek)} · Vinted-avgift: ${kr(c.buyerProtectionSek)}</div>`
         : "");
-    // Maxbud bara vid exakt matchning, ograderat, ej flaggat (fetch.py).
-    // Äldre data har {low,high} (30–35 %); low är 35 %-värdet. Saknas
-    // maxbud i äldre data men frakten är okänd räknas det här, exkl. frakt.
-    const mbInfo = showPrice ? maxBidFor(c) : null;
-    let mb = mbInfo ? mbInfo.mb : null;
-    const exclShip = mbInfo ? mbInfo.exclShip : false;
-    // Potentiell vinst = (skickjusterat) marknadspris minus total kostnad
-    // (maxbud + frakt när frakten är känd) — det är 35 % profit på
-    // kostnaden. Vid okänd frakt är både maxbud och vinst före frakt,
-    // märkt EXKLUSIVE FRAKT.
+    // Maxbud vid exakt matchning, ej flaggat. Äldre data har
+    // {low,high} (30–35 %); low är 35 %-värdet. Saknas maxbud i
+    // äldre data men frakten är okänd räknas det här, exkl. frakt.
+    // Robin 2026-12-20: maxbud/vinst skrivs ut även när budet
+    // redan är över — och även när frakten äter hela marginalen
+    // (maxbudet blir då 0 eller negativt, förut bara "–").
+    // Graderat exakt får värde/maxbud/vinst från PriceChartings
+    // pris för betyget (pcGradedSek), aldrig mot löst pris.
+    const disp = displayNumbers(c);
+    const graded = disp ? disp.graded : null;
+    const dispValue = disp ? disp.value : null;
+    let mb = disp ? disp.mb : null;
+    const exclShip = disp ? disp.exclShip : false;
+    const marginEaten = disp ? disp.marginEaten : false;
+    // Potentiell vinst = värde minus total kostnad vid maxbudet
+    // (maxbud + frakt när frakten är känd) — 35 % profit på
+    // kostnaden. Vid okänd frakt är både maxbud och vinst före
+    // frakt, märkt EXKLUSIVE FRAKT.
     const isEnded = isEndedCard(c);
     const final = c.finalPriceSek ??
       (isVinted(c) ? null : finalPrices[String(c.id)]?.soldPriceSek ?? null);
     const finalBids = c.finalBidCount ??
       (isVinted(c) ? null : finalPrices[String(c.id)]?.bidCount ?? null);
-    const profit = mb ? potentialProfitSek(c) : null;
+    const profit = disp ? disp.profit : null;
     // Snabb-läsning: fyra stora siffror direkt under titeln —
     // nuvarande bud/slutpris, värde, maxbud, potentiell vinst.
     // Grönt = budet under maxbudet, rött = redan över.
@@ -1570,44 +1609,53 @@ function cardHtml(c, dupGroups){
     // avgift; okänd total = neutralt, aldrig "under maxpriset" på
     // annonspriset ensamt.
     const priceComparable = !isVinted(c) || c.buyerTotalPriceSek != null;
-    const underMax = mb && priceComparable && !endedPendingFinal && nowPrice != null && nowPrice <= mb;
+    const underMax = mb != null && mb > 0 && priceComparable && !endedPendingFinal && nowPrice != null && nowPrice <= mb;
+    const gradedDiff = graded && !endedPendingFinal && nowPrice != null &&
+      priceComparable
+      ? Math.round((nowPrice / graded.value - 1) * 100) : null;
+    const dispDiff = showPrice ? diff
+      : gradedDiff != null
+        ? `<span class="diff ${gradedDiff<0?"good":"bad"}">${gradedDiff>0?"+":""}${gradedDiff}%</span>`
+        : "";
     const noMaxReason = flagBlocked(c)
       ? "felaktig matchning godkänd av admin — tryck ⚠️ för att rätta"
-      : showPrice && c.shippingSek != null
-      ? "frakten äter 35% marginal"
-      : c.kind === "graded" ? "graderat — jämförs ej mot löst pris"
+      : c.kind === "graded"
+        ? "graderat — inget hämtat PriceCharting-pris för betyget ännu (Grade 9/PSA 10 finns under Visa mer när pris hämtats)"
       : c.kind === "sealed" ? "förseglat — jämförs ej mot löst pris"
       : isNonSingle(c) ? `${kindLabel(c).replace(/^\S+\s/, "")} — inget uppskattat värde för icke-singel`
       : c.kind === "lot" ? "lot — inget exakt jämförelsepris"
       : c.suspect ? "misstänkt felmatchning — tryck ⚠️ för att rätta"
       : "osäker matchning — tryck ⚠️ för att rätta";
     const quickGrid = `<div class="quick">` +
-      `<div data-live-cell class="${mb && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
+      `<div data-live-cell class="${mb != null && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
           ? (final != null ? "Slutpris" : "Sista hämtade bud")
           : isVinted(c) ? (c.buyerTotalPriceSek != null ? "Pris inkl. avgift" : "Annonspris")
           : "Nuvarande bud"}` +
         `${nowBids != null ? ` (${nowBids} bud)` : ""}</span>` +
         `<strong data-live-price>${kr(nowPrice)}</strong>` +
         `<small class="live-dot" data-live-dot hidden>● live</small></div>` +
-      `<div><span>Värde${cond ? " (skickpris)" : blend ? ` (${blend.label})` : ""}</span>` +
-        `<strong>${showPrice ? kr(effPrice) : "–"}</strong>` +
-        (blend && showPrice ? `<small>${blend.detail}</small>` : "") +
-        (diff ? `<small data-live-diff>${diff} mot värde</small>` : "") + `</div>` +
-      `<div data-live-maxcell class="${mb && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
-        `<strong>${mb ? kr(mb) : "–"}</strong>` +
-        (mb && !isEnded ? `<small data-live-maxnote>${!priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : "budet redan över ✕")}</small>`
-          : mb && isEnded && final != null
+      `<div><span>Värde${graded ? ` (graderat ${esc(graded.gradeLabel)})` : cond ? " (skickpris)" : blend ? ` (${blend.label})` : ""}</span>` +
+        `<strong>${dispValue != null ? kr(dispValue) : "–"}</strong>` +
+        (graded ? `<small>${esc(graded.detail)}${graded.date ? ` · hämtat ${esc(graded.date)}` : ""}</small>`
+          : blend && showPrice ? `<small>${blend.detail}</small>` : "") +
+        (dispDiff ? `<small data-live-diff>${dispDiff} mot värde</small>` : "") + `</div>` +
+      `<div data-live-maxcell class="${mb != null && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
+        `<strong>${mb != null ? kr(mb) : "–"}</strong>` +
+        (mb != null && !isEnded ? `<small data-live-maxnote>${marginEaten ? "frakten äter 35% marginal ✕" : !priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : "budet redan över ✕")}</small>`
+          : mb != null && isEnded && final != null
             ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>`
-          : mb && endedPendingFinal
+          : mb != null && endedPendingFinal
             ? `<small>väntar slutpris</small>` : "") +
         `</div>` +
-      `<div><span>Potentiell vinst</span><strong>${mb && !endedPendingFinal ? kr(profit) : "–"}</strong>` +
-        (endedPendingFinal && mb ? `<small>väntar slutpris</small>`
-          : exclShip && mb ? `<small>före frakt</small>` : "") + `</div></div>`;
-    const quickNote = (mb
-        ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
+      `<div><span>Potentiell vinst</span><strong>${mb != null && !endedPendingFinal ? kr(profit) : "–"}</strong>` +
+        (endedPendingFinal && mb != null ? `<small>väntar slutpris</small>`
+          : marginEaten ? `<small>vid maxbud — frakten äter marginalen</small>`
+          : exclShip && mb != null ? `<small>före frakt</small>` : "") + `</div></div>`;
+    const quickNote = (mb != null
+        ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${graded ? `graderat värde (${esc(graded.detail)})` : cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
-          ` · 35% profit före ev. försäljningsavgifter</div>`
+          ` · 35% profit före ev. försäljningsavgifter` +
+          `${marginEaten ? " · frakten äter hela marginalen, därför blir maxbudet 0 kr eller negativt" : ""}</div>`
         : `<div class="small">💡 Inget maxbud: ${noMaxReason}</div>`);
     // Pris per skick (punkt 6): standard/snitt -> skickpris öppet,
     // maxbud/vinst räknas på skickpriset (effectivePriceSek).
@@ -2030,17 +2078,21 @@ window.poketraderaApplyLiveBids = function(items){
         (c.bidCount != null ? ` (${c.bidCount} bud)` : "");
       const dot = el.querySelector("[data-live-dot]");
       if (dot) dot.hidden = false;
-      const mbInfo = verifiedComparison(c) ? maxBidFor(c) : null;
-      const under = mbInfo && c.currentPriceSek <= mbInfo.mb;
+      const mbInfo = displayNumbers(c);
+      const under = mbInfo && mbInfo.mb > 0 &&
+        c.currentPriceSek <= mbInfo.mb;
       for (const cell of el.querySelectorAll("[data-live-cell],[data-live-maxcell]")) {
         cell.classList.toggle("q-good", !!(mbInfo && under));
         cell.classList.toggle("q-bad", !!(mbInfo && !under));
       }
       const note = el.querySelector("[data-live-maxnote]");
-      if (note && mbInfo) note.textContent = under
-        ? "budet under maxbudet ✓" : "budet redan över ✕";
+      if (note && mbInfo) note.textContent = mbInfo.marginEaten
+        ? "frakten äter 35% marginal ✕"
+        : under ? "budet under maxbudet ✓" : "budet redan över ✕";
       const diffEl = el.querySelector("[data-live-diff]");
-      const effDiff = effectiveDiffPct(c);
+      const effDiff = mbInfo && mbInfo.graded
+        ? Math.round((c.currentPriceSek / mbInfo.value - 1) * 100)
+        : effectiveDiffPct(c);
       if (diffEl && effDiff != null)
         diffEl.innerHTML = `<span class="diff ${effDiff<0?"good":"bad"}">` +
           `${effDiff>0?"+":""}${effDiff}%</span> mot värde`;

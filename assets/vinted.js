@@ -655,31 +655,49 @@
           (sellerRemainingCount(c)>1?` · ${sellerRemainingCount(c)} kvar · visa alla`:` · 1 annons`)+
           (sellerUrl?` · <a href="${esc(sellerUrl)}" aria-label="Alla säljarens Pokémonkort på Vinted">alla ↗</a>`:"")+`</div>`
         :sellerUrl?`<div class="small seller seller-row">👤 <a href="${esc(sellerUrl)}">alla säljarens Pokémonkort på Vinted ↗</a></div>`:"";
-      const profit=potentialProfitSek(c);
+      // Graderat värde (Robin 2026-12-20): exakt graderat får
+      // värde/maxpris/vinst från PriceChartings pris för betyget,
+      // aldrig mot löst pris. Maxpris/vinst skrivs ut även när
+      // priset redan är över maxpriset.
+      const graded=!show&&pcShow&&!flagBlocked(c)&&window.pcGradedSek
+        ?window.pcGradedSek(c):null;
+      const dispValue=show?eff:graded?graded.value:null;
+      const dispMp=mp!=null?mp
+        :dispValue!=null?Math.floor(dispValue/1.35):null;
+      const profit=dispMp!=null&&dispValue!=null
+        ?Math.round(dispValue-dispMp):null;
       const nowPrice=tot??c.currentPriceSek;
       // Under/över maxpris avgörs mot total inkl. avgift; okänd
       // total = neutralt, aldrig "under" på annonspriset ensamt.
-      const underMax=mp&&tot!=null&&nowPrice<=mp;
+      const underMax=dispMp!=null&&dispMp>0&&tot!=null&&nowPrice<=dispMp;
+      const gradedDiff=graded&&tot!=null
+        ?Math.round((nowPrice/graded.value-1)*100):null;
+      const dispDiff=show?diff
+        :gradedDiff!=null
+          ?`<span class="diff ${gradedDiff<0?"good":"bad"}">${gradedDiff>0?"+":""}${gradedDiff}%</span>`
+          :"";
       const quickGrid=`<div class="quick">`+
-        `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
+        `<div class="${dispMp!=null?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
         (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`+
-        `<div><span>Värde${cond?" (skickpris)":blend?` (${blend.label})`:""}</span><strong>${show?kr(eff):"–"}</strong>`+
-        (blend&&show?`<small>${blend.detail}</small>`:"")+
-        (diff?`<small>${diff} mot värde</small>`:"")+`</div>`+
-        `<div class="${mp?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${mp?kr(mp):"–"}</strong>`+
-        (mp?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
-        `<div><span>Potentiell vinst</span><strong>${mp?kr(profit):"–"}</strong><small>före frakt</small></div></div>`;
-      const quickNote=(mp?`<div class="small">Maxpris = ${cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
+        `<div><span>Värde${graded?` (graderat ${esc(graded.gradeLabel)})`:cond?" (skickpris)":blend?` (${blend.label})`:""}</span><strong>${dispValue!=null?kr(dispValue):"–"}</strong>`+
+        (graded?`<small>${esc(graded.detail)}${graded.date?` · hämtat ${esc(graded.date)}`:""}</small>`
+          :blend&&show?`<small>${blend.detail}</small>`:"")+
+        (dispDiff?`<small>${dispDiff} mot värde</small>`:"")+`</div>`+
+        `<div class="${dispMp!=null?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${dispMp!=null?kr(dispMp):"–"}</strong>`+
+        (dispMp!=null?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
+        `<div><span>Potentiell vinst</span><strong>${dispMp!=null?kr(profit):"–"}</strong><small>före frakt</small></div></div>`;
+      const quickNote=(dispMp!=null?`<div class="small">Maxpris = ${graded?`graderat värde (${esc(graded.detail)})`:cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
            :isNonSingle(c)?`<div class="small">💡 Inget maxpris: ${kindLabel(c)} — inget uppskattat värde för icke-singel.</div>`
            :flagBlocked(c)?`<div class="small">💡 Inget maxpris: felaktig matchning godkänd av admin — tryck ⚠️ för att rätta.</div>`
-           :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller graderat/förseglat/lot — tryck ⚠️ för att rätta.</div>`);
+           :c.kind==="graded"?`<div class="small">💡 Inget maxpris: graderat — inget hämtat PriceCharting-pris för betyget ännu (Grade 9/PSA 10 finns under Visa mer när pris hämtats).</div>`
+           :`<div class="small">💡 Inget maxpris: osäker/felaktig matchning eller förseglat/lot — tryck ⚠️ för att rätta.</div>`);
       const mark=markOf(c);
       const markBadge=mark==="uninterested"?'<span class="badge uninterested">🚫 ointressant</span>':"";
       const markStar=`<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Sluta följa annonsen":"Följ annonsen"}" title="${mark==="interested"?"Följer — tryck för att sluta följa":"Följ annonsen"}">⭐ Följer</button>`;
       const condBadge=cond?`<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>`:"";
       const dupGroup=show&&cm?.idProduct?dupGroups.get(cm.idProduct):null;
       const dupBadge=dupGroup&&dupGroup.length>1?`<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0]===c?"billigast här ✓":"billigast "+kr(totalSek(dupGroup[0])??dupGroup[0].currentPriceSek)}</span>`:"";
-      const alarmBadge=isFavorite(c)&&mp&&underMax?`<span class="badge alarm">🔔 favorit under maxpris</span>`:"";
+      const alarmBadge=isFavorite(c)&&dispMp!=null&&underMax?`<span class="badge alarm">🔔 favorit under maxpris</span>`:"";
       const ownedBadge=isOwned(c)?`<span class="badge owned">📚 äger</span>`:"";
       const corrBadge=correctionBadge(c),flgBadge=flagBadge(c);
       const flagReview=window.PokeCorrections?.flagReviewFor("vinted",c.id)||"";
@@ -696,7 +714,7 @@
           ${markBadge||condBadge||dupBadge||alarmBadge||ownedBadge||corrBadge||flagReview||c.suspect||manualOf(c)||flagBlocked(c)||(cm&&(cm.confidence!=="exact"||cm.candidates>1))?`<div class="badge-row-secondary">${corrBadge}${flagReview}${markBadge}${condBadge}${dupBadge}${alarmBadge}${ownedBadge}${c.suspect?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ misstänkt felmatchning — tryck för att rätta</button>`:manualOf(c)?`<button type="button" class="badge manual" data-manual="${esc(cardKey(c))}" title="Manuellt matchad av dig — tryck för att ändra/ta bort">✏️ manuellt matchad: ${esc(manualOf(c).label)}</button>`:flagBlocked(c)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Matchningen är godkänt felaktig av admin — tryck för att skriva in rätt kortnummer/set; premium+ accepterar den nya matchningen">⚠️ rätta matchningen</button>`:cm&&(cm.confidence!=="exact"||cm.candidates>1)?`<button type="button" class="badge suspect" data-manual="${esc(cardKey(c))}" title="Tryck för att skriva in kortnummer/set själv">⚠️ osäker matchning — tryck för att rätta</button>`:""}</div>`:""}
           ${c.titleSource==="url"?`<div class="small">Rubrik från annonslänken – kontrollera kortnummer och variant på Vinted</div>`:""}
           ${quickGrid}
-          <div class="links">${mp&&underMax?`<a class="bid-btn" href="${esc(c.url)}">Till annonsen · max ${kr(mp)} ↗</a>`:`<a href="${esc(c.url)}">Vinted ↗</a>`}
+          <div class="links">${dispMp!=null&&underMax?`<a class="bid-btn" href="${esc(c.url)}">Till annonsen · max ${kr(dispMp)} ↗</a>`:`<a href="${esc(c.url)}">Vinted ↗</a>`}
 </div>
           <button type="button" class="card-more-btn" data-card-more="${esc(cardKey(c))}" aria-expanded="${expandedCards.has(cardKey(c))}">${expandedCards.has(cardKey(c))?"Visa mindre ⌃":"Visa mer ⌄"}</button>
           <div class="card-details"${expandedCards.has(cardKey(c))?"":" hidden"}>
