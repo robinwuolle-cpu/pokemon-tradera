@@ -35,8 +35,8 @@ for (const f of ["index.html", "vinted.html", "mix.html"])
 for (const f of ["assets/app.js", "assets/vinted.js"])
   check(f + " sätter sold-attribut vid exakt matchning",
     read(f).includes("data-sold-id") && read(f).includes("soldExact"));
-check("SW v140 + profil i skalet",
-  read("sw.js").includes("pokescalpergang-v140") &&
+check("SW v141 + profil i skalet",
+  read("sw.js").includes("pokescalpergang-v141") &&
   read("sw.js").includes("assets/listing-profile.js"));
 check("rubriken står före bildomslaget",
   prof.includes("wrap.before(heading)") && prof.includes("old.remove()"));

@@ -14,7 +14,7 @@ for (const [file, label] of [["index.html", "Slutar snart"],
   assert.strictEqual(first[3], label, file + ": etikett");
   assert(sel.includes('<option value="deal">Fynd: störst underpris</option>'),
     file + ": fyndsortering kvar som val, ej standard");
-  assert(html.includes("assets/app.js?v=20261220japanskt"),
+  assert(html.includes("assets/app.js?v=20261220utropspris"),
     file + ": cache-bust");
 }
 // Vinted oförändrad: fynd standard (ingen sluttid på fastpris).
@@ -25,5 +25,5 @@ assert(read("vinted.html").includes(
 const app = read("assets/app.js");
 assert(app.includes("end:(a,b)=>endTime(a)-endTime(b)"));
 assert(app.includes(': view === "all" ? by[sort]'));
-assert(read("sw.js").includes("pokescalpergang-v140"));
+assert(read("sw.js").includes("pokescalpergang-v141"));
 console.log("test_sort_default OK");

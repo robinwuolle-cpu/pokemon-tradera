@@ -40,7 +40,7 @@ for (const page of ["index.html", "vinted.html", "mix.html"]) {
   check(page + " sw cache-bust members",
         html.includes("sw.js?v=20261220account"));
 }
-check("SW v140", read("sw.js").includes("pokescalpergang-v140"));
+check("SW v141", read("sw.js").includes("pokescalpergang-v141"));
 
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("test_firebase_config OK");
