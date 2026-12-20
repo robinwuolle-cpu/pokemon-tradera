@@ -568,19 +568,38 @@ function maxBidFor(c){
     mb = Math.floor(eff / 1.35 - (exclShip ? 0 : (c.shippingSek || 0)));
   return mb > 0 ? {mb, exclShip: !!exclShip} : null;
 }
-// Potentiell vinst som kortet visar: (skickjusterat) marknadspris
-// minus total kostnad (maxbud + frakt när frakten är känd) — 35 %
-// profit på kostnaden. Vid okänd frakt är vinst före frakt (märkt
-// EXKLUSIVE FRAKT på kortet). null = inget maxbud (osäker matchning,
-// graderat/förseglat/lot eller frakten äter marginalen). Delas av
-// kortet och "Högst potentiell vinst först"-sorteringen.
+// Utfall vid nuvarande pris (Robin 2026-12-20): värde minus
+// total kostnad just nu (pris + frakt när frakten är känd).
+// Negativt = potentiell förlust, och boxen säger det rakt ut
+// med kr och % i stället för "Potentiell vinst 4 kr" vid ett
+// maxbud på −11 kr. % räknas på totala kostnaden — samma bas
+// som 35 %-profitdefinitionen, så vid maxbudet är utfallet
+// exakt +35 %, över värdet blir det negativt.
+function outcomeAtPrice(value, price, ship){
+  if (value == null || price == null) return null;
+  const cost = price + (ship || 0);
+  const amount = Math.round(value - cost);
+  return {amount, cost,
+    pct: cost > 0 ? Math.round(amount / cost * 100) : null};
+}
+const outcomeText = o => o.amount < 0 ? "−" + kr(-o.amount) : kr(o.amount);
+const outcomePctText = o => o.pct == null ? ""
+  : `${o.amount < 0 ? "−" : "+"}${Math.abs(o.pct)}%`;
+// Potentiell vinst/förlust som kortet visar: utfallet vid
+// nuvarande pris (inte vid maxbudet). Vid okänd frakt före
+// frakt. null = ingen exakt jämförelse eller inget pris.
+// Delas av kortet, säljarpanelen och vinstsorteringen, så
+// siffrorna stämmer överallt.
 function potentialProfitSek(c){
-  const info = maxBidFor(c);
-  if (!info) return null;
-  const eff = effectivePriceSek(c);
-  const ship = info.exclShip ? 0 : (c.shippingSek || 0);
-  return Math.round(eff != null ? eff - info.mb - ship
-    : 0.35 * (info.mb + ship));
+  if (!verifiedComparison(c)) return null;
+  const disp = displayNumbers(c);
+  if (!disp) return null;
+  const price = isVinted(c)
+    ? (c.buyerTotalPriceSek ?? c.currentPriceSek)
+    : c.currentPriceSek;
+  const o = outcomeAtPrice(disp.value, price,
+    disp.exclShip ? 0 : (c.shippingSek || 0));
+  return o ? o.amount : null;
 }
 // Siffrorna kortet skriver ut (Robin 2026-12-20): värde, maxbud
 // och potentiell vinst även när budet redan är över maxbudet och
@@ -1022,8 +1041,10 @@ function combinedShippingPanel(list, title, force){
   const oneShip = ships.length ? Math.max(...ships) : null;
   const totalMax = exact.length
     ? Math.max(0, Math.floor(value / 1.35 - (oneShip || 0))) : 0;
-  const profit = exact.length
-    ? Math.round(value - totalMax - (oneShip || 0)) : 0;
+  // Utfall vid nuvarande bud totalt (inte vid maxbudet):
+  // negativt visas som potentiell förlust med kr och %.
+  const outcome = exact.length
+    ? outcomeAtPrice(value, bids, oneShip || 0) : null;
   const separate = exact.reduce((s,c) => {
     const mb = maxBidFor(c); return s + (mb ? mb.mb : 0); }, 0);
   // Varje kort redovisas (Robin 2026-12-20): totalsummorna
@@ -1039,10 +1060,10 @@ function combinedShippingPanel(list, title, force){
     `<div><span>${exact.some(isVinted) ? "Pris totalt inkl. avgift" : "Nuvarande bud totalt"}</span><strong>${kr(bids)}</strong></div>` +
     `<div><span>Värde totalt</span><strong>${kr(value)}</strong></div>` +
     `<div><span>Maxbud totalt (35%)</span><strong>${kr(totalMax)}</strong></div>` +
-    `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong></div></div>` +
+    `<div class="${outcome && outcome.amount < 0 ? "q-bad" : outcome && outcome.amount > 0 ? "q-good" : ""}"><span>${outcome && outcome.amount < 0 ? "Potentiell förlust" : "Potentiell vinst"}</span><strong>${outcome ? outcomeText(outcome) : "–"}</strong>${outcome ? `<small>${outcomePctText(outcome)} · vid nuvarande bud totalt${oneShip != null ? " inkl. en frakt" : " före frakt"}</small>` : ""}</div></div>` +
     `<div class="small">Räknat per kort som på startsidan: ${exact.length} av ${list.length} kvarvarande har exakt värde och räknas i totalsummorna` +
     (notCounted ? `; ${notCounted} utan exakt värde räknas inte i pengar men visas nedan` : "") +
-    `. Kortens egna maxbud summerar ${kr(separate)} och egen potentiell vinst ${kr(perCardProfit)}. Samfrakt räknar EN frakt` +
+    `. Kortens egna maxbud summerar ${kr(separate)} och eget utfall vid nuvarande pris ${perCardProfit < 0 ? "−" + kr(-perCardProfit) : kr(perCardProfit)} (vinst/förlust per kort som på korten). Samfrakt räknar EN frakt` +
     (oneShip != null ? ` (${kr(oneShip)}, högsta enskilda)` : " (okänd — EXKLUSIVE FRAKT)") +
     ` i stället för ${exact.length} separata` +
     (separate && totalMax > separate
@@ -1605,16 +1626,15 @@ function cardHtml(c, dupGroups){
     let mb = disp ? disp.mb : null;
     const exclShip = disp ? disp.exclShip : false;
     const marginEaten = disp ? disp.marginEaten : false;
-    // Potentiell vinst = värde minus total kostnad vid maxbudet
-    // (maxbud + frakt när frakten är känd) — 35 % profit på
-    // kostnaden. Vid okänd frakt är både maxbud och vinst före
-    // frakt, märkt EXKLUSIVE FRAKT.
+    // Utfall = värde minus total kostnad vid nuvarande pris
+    // (Robin 2026-12-20) — negativt heter Potentiell förlust
+    // med kr och %, aldrig "vinst vid maxbud" när priset redan
+    // äter värdet. Vid okänd frakt före frakt.
     const isEnded = isEndedCard(c);
     const final = c.finalPriceSek ??
       (isVinted(c) ? null : finalPrices[String(c.id)]?.soldPriceSek ?? null);
     const finalBids = c.finalBidCount ??
       (isVinted(c) ? null : finalPrices[String(c.id)]?.bidCount ?? null);
-    const profit = disp ? disp.profit : null;
     // Snabb-läsning: fyra stora siffror direkt under titeln —
     // nuvarande bud/slutpris, värde, maxbud, potentiell vinst.
     // Grönt = budet under maxbudet, rött = redan över.
@@ -1675,10 +1695,12 @@ function cardHtml(c, dupGroups){
           : endedPendingFinal
             ? `<small>väntar slutpris</small>` : "") +
         `</div>`);
-    if (mb != null && !endedPendingFinal && profit != null) quickCells.push(
-      `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong>` +
-        (marginEaten ? `<small>vid maxbud — frakten äter marginalen</small>`
-          : exclShip ? `<small>före frakt</small>` : "") + `</div>`);
+    const outcome = mb != null && !endedPendingFinal
+      ? outcomeAtPrice(dispValue, nowPrice,
+          exclShip ? 0 : (c.shippingSek || 0)) : null;
+    if (outcome) quickCells.push(
+      `<div data-live-outcome class="${outcome.amount < 0 ? "q-bad" : outcome.amount > 0 ? "q-good" : ""}"><span data-live-outcome-label>${isEnded && final != null ? (outcome.amount < 0 ? "Förlust mot värde" : "Vinst mot värde") : outcome.amount < 0 ? "Potentiell förlust" : "Potentiell vinst"}</span><strong data-live-outcome-amount>${outcomeText(outcome)}</strong>` +
+        `<small data-live-outcome-note>${outcomePctText(outcome)} · vid ${isEnded && final != null ? "slutpris" : isVinted(c) ? "priset" : nowBids === 0 ? "utropspriset" : "nuvarande bud"}${exclShip ? (isVinted(c) && !priceComparable ? " före avgift/frakt" : " före frakt") : " inkl. frakt"}</small></div>`);
     const quickGrid = quickCells.length
       ? `<div class="quick${quickCells.length === 1 ? " quick-one" : ""}">${quickCells.join("")}</div>`
       : "";
@@ -2124,6 +2146,28 @@ window.poketraderaApplyLiveBids = function(items){
         ? "frakten äter 35% marginal ✕"
         : under ? (c.bidCount === 0 ? "utropspriset under maxbudet ✓" : "budet under maxbudet ✓")
         : (c.bidCount === 0 ? "utropspriset redan över ✕" : "budet redan över ✕");
+      // Utfallsboxen följer livebudet: vinst kan bli förlust
+      // (och tvärtom) med kr och % direkt, utan omritning.
+      const outcomeCell = el.querySelector("[data-live-outcome]");
+      if (outcomeCell && mbInfo) {
+        const o = outcomeAtPrice(mbInfo.value, c.currentPriceSek,
+          mbInfo.exclShip ? 0 : (c.shippingSek || 0));
+        if (o) {
+          const endedLive = (live.isEnded || isEndedCard(c)) && c.bidCount;
+          outcomeCell.classList.toggle("q-bad", o.amount < 0);
+          outcomeCell.classList.toggle("q-good", o.amount > 0);
+          const oLabel = outcomeCell.querySelector("[data-live-outcome-label]");
+          if (oLabel) oLabel.textContent = endedLive
+            ? (o.amount < 0 ? "Förlust mot värde" : "Vinst mot värde")
+            : (o.amount < 0 ? "Potentiell förlust" : "Potentiell vinst");
+          const oAmount = outcomeCell.querySelector("[data-live-outcome-amount]");
+          if (oAmount) oAmount.textContent = outcomeText(o);
+          const oNote = outcomeCell.querySelector("[data-live-outcome-note]");
+          if (oNote) oNote.textContent = `${outcomePctText(o)} · vid ` +
+            (endedLive ? "slutpris" : c.bidCount === 0 ? "utropspriset" : "nuvarande bud") +
+            (mbInfo.exclShip ? " före frakt" : " inkl. frakt");
+        }
+      }
       const diffEl = el.querySelector("[data-live-diff]");
       const effDiff = mbInfo && mbInfo.graded
         ? Math.round((c.currentPriceSek / mbInfo.value - 1) * 100)

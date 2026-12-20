@@ -129,11 +129,25 @@
   // okänd på Vinted); jämförs mot total inkl. köparskydd.
   const maxPriceSek=c=>{ if(!isMatched(c)) return null;
     const m=Math.floor(effectivePriceSek(c)/1.35); return m>0?m:null; };
-  // Potentiell vinst som kortet visar: (skick)pris minus maxpris,
-  // före frakt (frakt okänd på Vinted). null = inget maxpris.
-  // Delas av kortet och "Högst potentiell vinst först"-sorteringen.
-  const potentialProfitSek=c=>{ const mp=maxPriceSek(c);
-    return mp?Math.round(effectivePriceSek(c)-mp):null; };
+  // Utfall vid nuvarande pris (Robin 2026-12-20, som app.js):
+  // värde minus pris just nu, före frakt (frakt okänd på
+  // Vinted). Negativt = potentiell förlust med kr och %;
+  // % på kostnaden, samma bas som 35 %-definitionen.
+  const outcomeAtPrice=(value,price)=>{
+    if(value==null||price==null)return null;
+    const amount=Math.round(value-price);
+    return {amount,cost:price,
+      pct:price>0?Math.round(amount/price*100):null};};
+  const outcomeText=o=>o.amount<0?"−"+kr(-o.amount):kr(o.amount);
+  const outcomePctText=o=>o.pct==null?""
+    :`${o.amount<0?"−":"+"}${Math.abs(o.pct)}%`;
+  // Potentiell vinst/förlust som kortet visar: utfallet vid
+  // nuvarande pris före frakt. null = ingen exakt matchning.
+  // Delas av kortet, säljarpanelen och vinstsorteringen.
+  const potentialProfitSek=c=>{ if(!isMatched(c))return null;
+    const o=outcomeAtPrice(effectivePriceSek(c),
+      totalSek(c)??c.currentPriceSek);
+    return o?o.amount:null; };
   const effDiffPct=c=>{ const p=effectivePriceSek(c),t=totalSek(c);
     return p&&t!=null?Math.round((t/p-1)*100):null; };
   // Avvikelsekontroll trend/30-dagars (speglar price_basis_eur).
@@ -350,14 +364,15 @@
     // kort utan exakt värde räknas öppet som ej medräknade.
     const notCounted=list.length-exact.length;
     const perCardProfit=exact.reduce((s,c)=>s+(potentialProfitSek(c)||0),0);
+    const outcome=exact.length?outcomeAtPrice(value,prices):null;
     return `<div class="panel"><strong>📦 Samfrakt — ${esc(title)}</strong>`+
       `<div class="quick"><div><span>Pris totalt inkl. avgift</span><strong>${kr(prices)}</strong></div>`+
       `<div><span>Värde totalt</span><strong>${kr(value)}</strong></div>`+
       `<div><span>Maxpris totalt 35% EXKL. FRAKT</span><strong>${kr(totalMax)}</strong></div>`+
-      `<div><span>Potentiell vinst före frakt</span><strong>${kr(value-totalMax)}</strong></div></div>`+
+      `<div class="${outcome&&outcome.amount<0?"q-bad":outcome&&outcome.amount>0?"q-good":""}"><span>${outcome&&outcome.amount<0?"Potentiell förlust":"Potentiell vinst"} före frakt</span><strong>${outcome?outcomeText(outcome):"–"}</strong>${outcome?`<small>${outcomePctText(outcome)} · vid nuvarande pris totalt</small>`:""}</div></div>`+
       `<div class="small">Räknat per kort som på startsidan: ${exact.length} av ${list.length} kvarvarande har exakt värde och räknas i totalsummorna`+
       (notCounted?`; ${notCounted} utan exakt värde räknas inte i pengar men visas nedan`:"")+
-      `. Kortens egna maxpris summerar ${kr(separate)} och egen potentiell vinst före frakt ${kr(perCardProfit)}. `+
+      `. Kortens egna maxpris summerar ${kr(separate)} och eget utfall vid nuvarande pris före frakt ${perCardProfit<0?"−"+kr(-perCardProfit):kr(perCardProfit)} (vinst/förlust per kort som på korten). `+
       `räkna EN frakt för alla (fråga säljaren om samfrakt) i stället för ${exact.length} separata`+
       `.</div></div>`;
   }
@@ -674,8 +689,6 @@
       const dispValue=show?eff:graded?graded.value:null;
       const dispMp=mp!=null?mp
         :dispValue!=null?Math.floor(dispValue/1.35):null;
-      const profit=dispMp!=null&&dispValue!=null
-        ?Math.round(dispValue-dispMp):null;
       const nowPrice=tot??c.currentPriceSek;
       // Under/över maxpris avgörs mot total inkl. avgift; okänd
       // total = neutralt, aldrig "under" på annonspriset ensamt.
@@ -700,8 +713,9 @@
       if(dispMp!=null)quickCells.push(
         `<div class="${underMax?"q-good":"q-bad"}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${kr(dispMp)}</strong>`+
         `<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small></div>`);
-      if(dispMp!=null&&profit!=null)quickCells.push(
-        `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong><small>före frakt</small></div>`);
+      const outcome=dispMp!=null?outcomeAtPrice(dispValue,nowPrice):null;
+      if(outcome)quickCells.push(
+        `<div class="${outcome.amount<0?"q-bad":outcome.amount>0?"q-good":""}"><span>${outcome.amount<0?"Potentiell förlust":"Potentiell vinst"}</span><strong>${outcomeText(outcome)}</strong><small>${outcomePctText(outcome)} · vid priset ${tot==null?"före avgift/frakt":"före frakt"}</small></div>`);
       const quickGrid=quickCells.length
         ?`<div class="quick${quickCells.length===1?" quick-one":""}">${quickCells.join("")}</div>`:"";
       const gradedExplain=graded&&graded.explain

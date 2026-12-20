@@ -137,7 +137,7 @@ check("app: displayNumbers med graderat + marginal-äten",
 check("app: maxbud skrivs ut även 0/negativt (mb != null)",
   app.includes("if (mb != null) quickCells.push") &&
   app.includes("<strong>${kr(mb)}</strong>") &&
-  app.includes("if (mb != null && !endedPendingFinal && profit != null)"));
+  app.includes("if (outcome) quickCells.push"));
 check("app: filter/larm använder fortfarande positivt maxBidFor",
   app.includes("return mb > 0 ? {mb, exclShip: !!exclShip} : null;"));
 check("vinted: graderat värde/maxpris/vinst utskrivet",
