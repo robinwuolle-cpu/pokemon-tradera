@@ -1267,7 +1267,14 @@ function verifiedComparison(c) {
     ((cm && cm.language==="ja" && cm.confidence==="exact" &&
       cm.candidates===1) ||
      (window.pcJapaneseEntry && !!window.pcJapaneseEntry(c)));
-  return japaneseExact || (!!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
+  // Shadowless/1st edition: exakt identitet + hämtat
+  // PriceCharting-variantpris räcker (Robin 2026-12-20);
+  // Cardmarket-produkten i datan är unlimited-trycket.
+  const variantExact = window.pcVariantExact &&
+    window.pcVariantExact(c) && c.kind==="ungraded" &&
+    !isNonSingle(c) && !flagBlocked(c) &&
+    Number.isFinite(basePriceSek(c));
+  return japaneseExact || variantExact || (!!cm && cm.confidence==="exact" && Number.isInteger(cm.idProduct) &&
     (cm.candidates===1 || cm.productMatch==="verified-id" || cm.productMatch==="manual") && c.kind==="ungraded" && !isNonSingle(c) && !c.suspect && !c.priceUncertain && !cm.priceUncertain && !flagBlocked(c));
 }
 // --- Manuell ommatchning -------------------------------------------------
@@ -1563,7 +1570,9 @@ function cardHtml(c, dupGroups){
       ((showPrice||c.priceUncertain) && cm.trendEur!=null?` · trend ${esc(cm.trendEur)} €`:"") +
       ((showPrice||c.priceUncertain) && cm.avg30Eur!=null?` · 30d ${esc(cm.avg30Eur)} €`:"") +
       (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxbud`:"") +
-      (cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${esc(cm.reason||`${cm.candidates} varianter`)}) — inget jämförelsepris`:"") +
+      (window.pcVariantExact && window.pcVariantExact(c)
+        ? ` · ${esc(window.pcPrintVariant(c))} — eget variantpris från PriceCharting, Cardmarket-länken söker varianten`
+        : cm.confidence==="uncertain"?` · ⚠️ osäker matchning (${esc(cm.reason||`${cm.candidates} varianter`)}) — inget jämförelsepris`:"") +
       (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"") +
       (c.traderaSuggestion?.suggested?` · Tradera-median sålt: ${kr(c.traderaSuggestion.suggested)}`:"") +
       `</div>` : "";
@@ -1572,7 +1581,8 @@ function cardHtml(c, dupGroups){
     // också raden (Grade 9/PSA 10 är relevanta där).
     const pcShow = showPrice || (c.kind === "graded" &&
       !isNonSingle(c) && !c.suspect &&
-      ((!!cm && cm.confidence === "exact" &&
+      ((window.pcVariantExact && window.pcVariantExact(c)) ||
+       (!!cm && cm.confidence === "exact" &&
         Number.isInteger(cm.idProduct) &&
         (cm.candidates === 1 || cm.productMatch === "verified-id" ||
          cm.productMatch === "manual")) ||
@@ -1705,11 +1715,18 @@ function cardHtml(c, dupGroups){
     // Set synligt direkt på annonsen (Robin 2026-12-20), inte
     // bara under Visa mer. Saknas set: tryck för att lägga till
     // det ur listan med passande set (manuell matchning).
+    // Varianten (shadowless m.fl.) listas bredvid setet
+    // (Robin 2026-12-20, Gyarados Base Set shadowless), inte
+    // på egen rad ovanför kortet.
+    const variantLabel = c.variantNote
+      ? c.variantNote.charAt(0).toUpperCase() + c.variantNote.slice(1) : "";
+    const variantPart = variantLabel
+      ? ` · <strong>${esc(variantLabel)}</strong>` : "";
     const setRow = isNonSingle(c) ? ""
       : cm && cm.setName
-        ? `<div class="small set-row">Set: <strong>${esc(cm.setName)}</strong>${cm.cardNumber ? ` · ${esc(cm.cardNumber)}` : ""}${cm.confidence === "uncertain" ? " · osäker matchning" : ""}</div>`
+        ? `<div class="small set-row">Set: <strong>${esc(cm.setName)}</strong>${variantPart}${cm.cardNumber ? ` · ${esc(cm.cardNumber)}` : ""}${cm.confidence === "uncertain" ? " · osäker matchning" : ""}</div>`
         : cm && (cm.name || cm.cardNumber)
-          ? `<button type="button" class="small set-row set-missing" data-manual="${esc(cardKey(c))}" title="Tryck för att lägga till set ur listan med passande set">Set: saknas — tryck för att lägga till set</button>`
+          ? `<button type="button" class="small set-row set-missing" data-manual="${esc(cardKey(c))}" title="Tryck för att lägga till set ur listan med passande set">Set: saknas${variantPart} — tryck för att lägga till set</button>`
           : "";
     const sellerRow = c.seller
       ? `<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens ${isVinted(c) ? "annonser" : "auktioner"} här">${esc(c.seller)}</button>` +
@@ -1753,7 +1770,7 @@ function cardHtml(c, dupGroups){
        cm.productMatch === "manual");
     return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}${keptEnded(c) && isEndedCard(c)?" ended-kept":""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c) ? "" : ' data-condition-eligible="1"'}${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}"` : ""}>
       <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
-      ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
+      ${c.variantNote&&!setRow?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
         <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`
           : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ "+timeLeft(c.endDate):"🏁 Avslutad"}</span>`}${markStar}</div>

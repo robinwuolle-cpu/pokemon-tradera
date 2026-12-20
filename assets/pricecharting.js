@@ -438,6 +438,17 @@ window.cardmarketUrl = function (c) {
       "https://www.cardmarket.com/en/Pokemon/Products/Search" +
       "?searchString=" + encodeURIComponent(q));
   }
+  const printVariant = pcPrintVariant(c);
+  if (printVariant && cm && cm.name) {
+    // CM-produkten i datan är unlimited — sök varianten på
+    // Cardmarket (shadowless/1st edition är egna produkter
+    // där, men ID:t kan inte gissas ur unlimited-produkten).
+    const q = [cm.name, cm.cardNumber, printVariant]
+      .filter(Boolean).join(" ");
+    return cmEnglish(
+      "https://www.cardmarket.com/en/Pokemon/Products/Search" +
+      "?searchString=" + encodeURIComponent(q));
+  }
   if (cm && typeof cm.cardmarketUrl === "string" &&
       cm.cardmarketUrl.startsWith("https://www.cardmarket.com/"))
     return cmEnglish(cm.cardmarketUrl);
@@ -507,6 +518,25 @@ function pcVariantLabel(c) {
 const PC_VARIANT_SLUGS = {"Reverse Holo": "reverse-holo",
   "Non-Holo": "non-holo", "1st Edition": "1st-edition",
   "Shadowless": "shadowless", "Stamped": "stamped"};
+// Shadowless/1st edition (Robin 2026-12-20): identiteten är
+// exakt (namn+nummer+set löst) men Cardmarket-produkten i datan
+// är unlimited-trycket, så confidence är uncertain med skälet
+// "Variant med eget pris". Värdet bärs av PriceChartings
+// variantpris (variantPrices); Cardmarket-länken söker
+// varianten i stället för att peka på unlimited-produkten.
+function pcPrintVariant(c) {
+  const v = pcVariantLabel(c);
+  return v === "Shadowless" || v === "1st Edition" ? v : null;
+}
+window.pcPrintVariant = pcPrintVariant;
+window.pcVariantExact = function (c) {
+  const cm = c && c.cardmarket;
+  if (!pcPrintVariant(c) || !cm || !cm.setId || !cm.cardNumber ||
+      !cm.name || c.suspect || c.priceUncertain || cm.priceUncertain)
+    return false;
+  return cm.confidence === "exact" ||
+    /^Variant med eget pris/.test(cm.reason || "");
+};
 function pcVariantPrice(key, variant) {
   const slug = variant && PC_VARIANT_SLUGS[variant];
   const vp = pcSection && pcSection.variantPrices;
@@ -644,6 +674,19 @@ window.pcBlendedSek = function (c) {
       ? c.normalPriceSek : null;
     return {value: cmSek ? Math.round((cmSek + pcSek) / 2) : pcSek,
             cmSek, pcSek, japanese: true};
+  }
+  const printVariant = pcPrintVariant(c);
+  if (printVariant) {
+    // Shadowless/1st edition: värdet är PriceChartings
+    // variantpris ensamt — Cardmarkets unlimited-pris räknas
+    // aldrig in, sålda-snittet är basproduktens.
+    if (!pcSection || c.kind !== "ungraded" ||
+        !window.pcVariantExact(c) || !pcSection.usdSek) return null;
+    const vp = pcVariantPrice(pcCardKey(c), printVariant);
+    if (!vp || vp[0] == null) return null;
+    const pcSek = Math.round(vp[0] * pcSection.usdSek);
+    if (!(pcSek > 0)) return null;
+    return {value: pcSek, cmSek: null, pcSek, variant: printVariant};
   }
   if (!pcSection || !cm || c.kind !== "ungraded" || c.suspect ||
       c.priceUncertain || cm.priceUncertain ||
@@ -793,9 +836,12 @@ window.pcGradedSek = function (c) {
       e.p, e.d || "", true);
   }
   if (!pcSection || !cm || c.kind !== "graded" || c.suspect ||
-      cm.confidence !== "exact" || !Number.isInteger(cm.idProduct) ||
-      !(cm.candidates === 1 || cm.productMatch === "verified-id" ||
-        cm.productMatch === "manual") || !pcSection.usdSek)
+      !pcSection.usdSek ||
+      !(window.pcVariantExact(c) ||
+        (cm.confidence === "exact" &&
+         Number.isInteger(cm.idProduct) &&
+         (cm.candidates === 1 || cm.productMatch === "verified-id" ||
+          cm.productMatch === "manual"))))
     return null;
   const gr = pcGradeOf(c);
   if (!gr) return null;

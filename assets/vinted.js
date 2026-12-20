@@ -122,6 +122,10 @@
         ((cm&&cm.language==="ja"&&cm.confidence==="exact"&&cm.candidates===1)||
          (window.pcJapaneseEntry&&!!window.pcJapaneseEntry(c)))&&
         Number.isFinite(basePriceSek(c));
+    // Shadowless/1st edition: exakt identitet + PC-variantpris.
+    if(window.pcVariantExact&&window.pcVariantExact(c))
+      return c.kind==="ungraded"&&!isNonSingle(c)&&!flagBlocked(c)&&
+        Number.isFinite(basePriceSek(c));
     return !!cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&
       (cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual")&&
       c.kind==="ungraded"&&!isNonSingle(c)&&!c.suspect&&!c.priceUncertain&&!cm.priceUncertain&&Number.isFinite(c.normalPriceSek)&&!flagBlocked(c);};
@@ -675,7 +679,9 @@
         ((show||c.priceUncertain)&&cm.trendEur!=null?` · trend ${esc(cm.trendEur)} €`:"")+
         ((show||c.priceUncertain)&&cm.avg30Eur!=null?` · 30d ${esc(cm.avg30Eur)} €`:"")+
         (c.priceUncertain?` · ⚠️ osäkert pris (trend/30d avviker >10×) — inget diff/maxpris`:"")+
-        (cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
+        (window.pcVariantExact&&window.pcVariantExact(c)
+          ?` · ${esc(window.pcPrintVariant(c))} — eget variantpris från PriceCharting, Cardmarket-länken söker varianten`
+          :cm.confidence!=="exact"||(cm.candidates>1&&cm.productMatch!=="verified-id"&&cm.productMatch!=="manual")
           ?` · ⚠️ osäker matchning (${esc(cm.reason||`${cm.candidates} varianter`)}) — inget jämförelsepris`:"")+
         (c.suspect?` · ⚠️ misstänkt felmatchning (${esc(c.suspect)})`:"")+`</div>`:"";
       // PriceCharting-pris utskrivet likt sökfunktionen (Robin
@@ -695,11 +701,15 @@
       // Säljarens namn + antal annonser under raden
       // ograderat/Fast pris/Följer (Robin 2026-12-19 19:00).
       // Set synligt direkt på annonsen (Robin 2026-12-20).
+      // Varianten (shadowless m.fl.) bredvid setet (Robin 2026-12-20).
+      const variantLabel=c.variantNote
+        ?c.variantNote.charAt(0).toUpperCase()+c.variantNote.slice(1):"";
+      const variantPart=variantLabel?` · <strong>${esc(variantLabel)}</strong>`:"";
       const setRow=isNonSingle(c)?""
         :cm&&cm.setName
-          ?`<div class="small set-row">Set: <strong>${esc(cm.setName)}</strong>${cm.cardNumber?` · ${esc(cm.cardNumber)}`:""}${cm.confidence!=="exact"?" · osäker matchning":""}</div>`
+          ?`<div class="small set-row">Set: <strong>${esc(cm.setName)}</strong>${variantPart}${cm.cardNumber?` · ${esc(cm.cardNumber)}`:""}${cm.confidence!=="exact"?" · osäker matchning":""}</div>`
           :cm&&(cm.name||cm.cardNumber)
-            ?`<button type="button" class="small set-row set-missing" data-manual="${esc(cardKey(c))}" title="Tryck för att lägga till set ur listan med passande set">Set: saknas — tryck för att lägga till set</button>`
+            ?`<button type="button" class="small set-row set-missing" data-manual="${esc(cardKey(c))}" title="Tryck för att lägga till set ur listan med passande set">Set: saknas${variantPart} — tryck för att lägga till set</button>`
             :"";
       const sellerRow=c.seller
         ?`<div class="small seller seller-row">👤 <button type="button" data-seller="${esc(sellerKey(c))}" title="Visa bara den här säljarens annonser här">${esc(c.seller)}</button>`+
@@ -767,7 +777,7 @@
       const soldExact=cm&&cm.confidence==="exact"&&Number.isInteger(cm.idProduct)&&cm.name&&(cm.candidates===1||cm.productMatch==="verified-id"||cm.productMatch==="manual");
       return `<article class="card${mark?" marked-"+mark:""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c)?"":' data-condition-eligible="1"'}${soldExact?` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber||"")}" data-sold-set="${esc(cm.setId||"")}" data-sold-set-name="${esc(cm.setName||"")}"`:""}>
         <div class="imgwrap"${galleryAttrs(c,img)}><div class="title card-title-top"><a href="${esc(c.url)}" title="${esc(c.title)}">${esc(c.title)}</a></div>${img?`<img loading="lazy" class="cardimg${sellerFirst?" sellerimg":""}" src="${esc(img)}" data-seller-img="${esc(sellerImg||"")}" onerror="imgFallbackVinted(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg">🃏</div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${flgBadge}${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(c.url)}" aria-label="Öppna annonsen på Vinted">öppna ↗</a></div>`:""}</div>
-        ${c.variantNote?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
+        ${c.variantNote&&!setRow?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
         <div class="body">
           <div class="badge-row-primary"><span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span><span class="badge time-badge">Fast pris</span>${markStar}</div>
           ${sellerRow}

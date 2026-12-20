@@ -3191,6 +3191,23 @@ def main():
                             if (c.get("cardmarket") or {}).get(
                                 "confidence") == "exact"
                             and c["cardmarket"].get("setId")}
+                # Shadowless/1st edition-annonser väntar på
+                # variantpriset (Robin 2026-12-20): deras set
+                # prioriteras i PriceCharting-rotationen så
+                # variantPrices landar vid nästa körning.
+                for c in cards:
+                    cmc = c.get("cardmarket") or {}
+                    if c.get("variantNote") and cmc.get("setId"):
+                        priority.add(cmc["setId"])
+                try:
+                    _vd = json.loads((ROOT / "data/vinted.json")
+                                     .read_text(encoding="utf-8"))
+                    for c in _vd.get("cards") or []:
+                        cmc = c.get("cardmarket") or {}
+                        if c.get("variantNote") and cmc.get("setId"):
+                            priority.add(cmc["setId"])
+                except Exception:
+                    pass
                 # Japanska annonser: deras japanska konsoler (och
                 # promo-konsolen) hämtas först, och graderade
                 # japanska kort med betyg konsolen saknar (7/8/9.5)

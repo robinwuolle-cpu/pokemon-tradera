@@ -350,6 +350,20 @@
             `PriceCharting ${kr(pc.pcSek)}`
           : `PriceCharting japanskt ${kr(pc.pcSek)}`};
     }
+    // Shadowless/1st edition: värdet är PriceChartings
+    // variantpris ensamt (pcBlendedSek) — CM unlimited och
+    // sålda-snittet räknas aldrig in (Robin 2026-12-20).
+    if (window.pcPrintVariant && window.pcPrintVariant(c)) {
+      if (c.kind !== "ungraded" || c.suspect || c.priceUncertain ||
+          (c.cardmarket && c.cardmarket.priceUncertain))
+        return null;
+      const pc = window.pcBlendedSek ? window.pcBlendedSek(c) : null;
+      if (!pc || !pc.variant) return null;
+      return {value: pc.value, cmSek: null, pcSek: pc.pcSek,
+        soldSek: null, soldCount: 0, variant: pc.variant,
+        label: "PriceCharting " + pc.variant,
+        detail: `PriceCharting ${pc.variant} ${kr(pc.pcSek)}`};
+    }
     // Reverse holo snittas mot hämtade reverse-priset
     // (pcBlendedSek) + Cardmarkets holo-pris; sålda-snittet är
     // basproduktens och räknas inte för variant (avgStats ger
