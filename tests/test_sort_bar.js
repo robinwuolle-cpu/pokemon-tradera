@@ -21,7 +21,7 @@ for (const file of ["index.html", "mix.html"]) {
     file + ": sort-bar laddas");
   assert(html.includes("assets/app.js?v=20261220sortikon"),
     file + ": app cache-bust");
-  assert(html.includes("assets/style.css?v=20261220sortikon"),
+  assert(html.includes("assets/style.css?v=20261220sortbredd"),
     file + ": style cache-bust");
 }
 // Vinted: fast pris utan sluttid — ingen datum/tid, maxpris i stället.
@@ -69,8 +69,15 @@ for (const key of ["maxBidDesc:", "maxBidAsc:", "valueDesc:",
 
 const css = read("assets/style.css");
 assert(css.includes(".sort-bar{"), "sort-bar CSS");
+// Hela bredden som sökraden (Robin 2026-12-20 20:01).
+assert(css.includes(".sort-bar-btn{display:flex;width:100%"),
+  "sorteringsraden hela bredden");
+assert(css.includes(".sort-bar-chevron{margin-left:auto"),
+  "chevronen till höger");
+assert(!css.includes(".sort-bar-btn{display:inline-flex"),
+  "inte längre inline-knapp");
 assert(css.includes(".sort-bar-panel[hidden]{display:none}"));
-assert(read("sw.js").includes("pokescalpergang-v151"));
+assert(read("sw.js").includes("pokescalpergang-v152"));
 assert(read("sw.js").includes('"assets/sort-bar.js"'),
   "sort-bar i SW-skalet");
 console.log("test_sort_bar OK");

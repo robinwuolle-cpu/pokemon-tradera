@@ -25,5 +25,5 @@ assert(read("vinted.html").includes(
 const app = read("assets/app.js");
 assert(app.includes("end:(a,b)=>endTime(a)-endTime(b)"));
 assert(app.includes(': view === "all" ? (by[sort]||by.end)'));
-assert(read("sw.js").includes("pokescalpergang-v151"));
+assert(read("sw.js").includes("pokescalpergang-v152"));
 console.log("test_sort_default OK");

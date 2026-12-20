@@ -646,16 +646,19 @@ body.listing-profile-open{overflow:hidden}
 /* Sorteringsikon under sökfältet (Robin 2026-12-20): sliders-ikon
    + aktuell sortering i det inringade området under sökraden,
    tryck öppnar listan med ordningar (datum/tid, pris, maxbud,
-   vinst …). Panelen fälls ut i den sticky menyraden. */
-.sort-bar{max-width:1200px;margin:8px auto 0}
-.sort-bar-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;
+   vinst …). Panelen fälls ut i den sticky menyraden.
+   Raden går hela bredden som sökraden (Robin 2026-12-20
+   20:01: "Gör den bara hela bredden"), chevronen till höger. */
+.sort-bar{max-width:1200px;margin:8px auto 0;width:100%}
+.sort-bar-btn{display:flex;width:100%;box-sizing:border-box;
+  align-items:center;gap:8px;min-height:44px;text-align:left;
   padding:8px 14px;border:1px solid var(--line);border-radius:12px;
   background:var(--card);color:var(--txt);font:inherit;font-weight:600;
   cursor:pointer}
 .sort-bar-btn:active{transform:scale(.98)}
 .sort-bar-icon{flex:none;color:var(--gold)}
 .sort-bar-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sort-bar-chevron{color:var(--dim);transition:transform .15s ease}
+.sort-bar-chevron{margin-left:auto;color:var(--dim);transition:transform .15s ease}
 .sort-bar.open .sort-bar-chevron{transform:rotate(180deg)}
 .sort-bar-panel{margin-top:8px;border:1px solid var(--line);
   border-radius:14px;background:var(--card);padding:6px;
@@ -671,7 +674,7 @@ body.listing-profile-open{overflow:hidden}
 .sort-bar-check{flex:none;width:16px;text-align:center;visibility:hidden}
 .sort-bar-item.active .sort-bar-check{visibility:visible}
 @media (max-width:560px){
-.sort-bar-btn{min-height:40px;padding:7px 12px;font-size:13.5px;max-width:100%}
+.sort-bar-btn{min-height:40px;padding:7px 12px;font-size:13.5px}
 .sort-bar-panel{grid-template-columns:1fr}
 .sort-bar-item{min-height:42px;padding:9px 10px;font-size:14px}
 }
