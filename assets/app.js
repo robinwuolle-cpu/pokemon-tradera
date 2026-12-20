@@ -1769,7 +1769,8 @@ function render(keepKey){
     (!quickBuy || (priceRatio(c) != null && priceRatio(c) < 0.5)) &&
     (!hideOwned || !isOwned(c)));
   const by = {
-    // Fyndsortering (standard): exakt matchade störst underpris
+    // Fyndsortering (valbar; standard på Tradera/Mix är slutar
+    // snart, Robin 2026-12-20): exakt matchade störst underpris
     // först, lika underpris högst potentiell vinst, sedan slutar
     // snart; osäkra/graderade utan jämförelse sist i sluttidsordning.
     deal:(a,b)=>{
