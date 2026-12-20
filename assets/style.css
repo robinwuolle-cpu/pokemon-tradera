@@ -129,6 +129,7 @@ button.badge.mark-star.active{opacity:1;filter:none;background:var(--gold);borde
 
 /* Snabb-läsning: fyra stora siffror på varje kort. */
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
+.quick-one{grid-template-columns:1fr}
 .quick>div{background:#262b3a;border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:1px}
 .quick span{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .quick strong{font-size:22px;line-height:1.15}

@@ -44,7 +44,7 @@ check("CSS för klickbara kategorier + dold kropp",
 for (const f of ["index.html", "vinted.html", "mix.html"])
   check(f + " cache-bust kategorier",
     read(f).includes("menu-panel.js?v=20261220kategorier") &&
-    read(f).includes("style.css?v=20261220saljarvy"));
-check("SW v143", read("sw.js").includes("pokescalpergang-v143"));
+    read(f).includes("style.css?v=20261220tommaboxar"));
+check("SW v144", read("sw.js").includes("pokescalpergang-v144"));
 console.log(fails ? `\n${fails} FAIL` : "\nmenu-settings OK");
 process.exit(fails ? 1 : 0);

@@ -27,6 +27,6 @@ assert(app.includes(
   "live: 0 bud = Utropspris");
 // Cache-bust på sidorna som laddar app.js.
 for (const f of ["index.html", "mix.html"])
-  assert(read(f).includes("assets/app.js?v=20261220utropspris"),
+  assert(read(f).includes("assets/app.js?v=20261220tommaboxar"),
     f + ": cache-bust");
 console.log("test_utropspris OK");

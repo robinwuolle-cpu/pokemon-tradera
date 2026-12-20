@@ -686,16 +686,24 @@
         :gradedDiff!=null
           ?`<span class="diff ${gradedDiff<0?"good":"bad"}">${gradedDiff>0?"+":""}${gradedDiff}%</span>`
           :"";
-      const quickGrid=`<div class="quick">`+
+      // Tomma boxar döljs (Robin 2026-12-20): box med bara "–"
+      // renderas inte — bara siffror som finns visas.
+      const quickCells=[];
+      if(nowPrice!=null)quickCells.push(
         `<div class="${dispMp!=null?(underMax?"q-good":"q-bad"):""}"><span>${tot!=null?"Pris inkl. avgift":"Annonspris"}</span><strong>${format(nowPrice)}</strong>`+
-        (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`+
-        `<div><span>Värde${graded?` (graderat ${esc(graded.gradeLabel)})`:cond?" (skickpris)":blend?` (${blend.label})`:""}</span><strong>${dispValue!=null?kr(dispValue):"–"}</strong>`+
+        (c.currency==="EUR"?`<small>${format(tot!=null?c.catalogTotal:c.price,"EUR")}</small>`:"")+`</div>`);
+      if(dispValue!=null)quickCells.push(
+        `<div><span>Värde${graded?` (graderat ${esc(graded.gradeLabel)})`:cond?" (skickpris)":blend?` (${blend.label})`:""}</span><strong>${kr(dispValue)}</strong>`+
         (graded?`<small>${esc(graded.detail)}${graded.date?` · hämtat ${esc(graded.date)}`:""}</small>`
           :blend&&show?`<small>${blend.detail}</small>`:"")+
-        (dispDiff?`<small>${dispDiff} mot värde</small>`:"")+`</div>`+
-        `<div class="${dispMp!=null?(underMax?"q-good":"q-bad"):""}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${dispMp!=null?kr(dispMp):"–"}</strong>`+
-        (dispMp!=null?`<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small>`:"")+`</div>`+
-        `<div><span>Potentiell vinst</span><strong>${dispMp!=null?kr(profit):"–"}</strong><small>före frakt</small></div></div>`;
+        (dispDiff?`<small>${dispDiff} mot värde</small>`:"")+`</div>`);
+      if(dispMp!=null)quickCells.push(
+        `<div class="${underMax?"q-good":"q-bad"}"><span>Maxpris 35% EXKL. FRAKT</span><strong>${kr(dispMp)}</strong>`+
+        `<small>${tot==null?"avgift okänd — maxpriset gäller totalen":underMax?"priset under maxpriset ✓":"priset redan över ✕"}</small></div>`);
+      if(dispMp!=null&&profit!=null)quickCells.push(
+        `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong><small>före frakt</small></div>`);
+      const quickGrid=quickCells.length
+        ?`<div class="quick${quickCells.length===1?" quick-one":""}">${quickCells.join("")}</div>`:"";
       const quickNote=(dispMp!=null?`<div class="small">Maxpris = ${graded?`graderat värde (${esc(graded.detail)})`:cond?"skickpris":blend?"snittpris":"standardpris"}/1,35 utan fraktavdrag — frakten okänd, dra av den själv. Gäller total inkl. Vinted-avgift.</div>`
            :isNonSingle(c)?`<div class="small">💡 Inget maxpris: ${kindLabel(c)} — inget uppskattat värde för icke-singel.</div>`
            :flagBlocked(c)?`<div class="small">💡 Inget maxpris: felaktig matchning godkänd av admin — tryck ⚠️ för att rätta.</div>`

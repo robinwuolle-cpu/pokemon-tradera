@@ -1647,31 +1647,41 @@ function cardHtml(c, dupGroups){
       : "osäker matchning — tryck ⚠️ för att rätta";
     // 0 bud: priset är utropspriset, inte ett bud (Robin
     // 2026-12-20) — etiketten säger Utropspris (0 bud).
-    const quickGrid = `<div class="quick">` +
+    // Tomma boxar döljs (Robin 2026-12-20): en box med bara
+    // "–" (bulk/osäkert/graderat utan pris, vinst som väntar
+    // slutpris) renderas inte alls — bara siffror som finns
+    // visas. Annonsprofilen klonar kortet och ärver regeln.
+    const quickCells = [];
+    if (nowPrice != null) quickCells.push(
       `<div data-live-cell class="${mb != null && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
           ? (final != null ? "Slutpris" : nowBids === 0 ? "Utropspris" : "Sista hämtade bud")
           : isVinted(c) ? (c.buyerTotalPriceSek != null ? "Pris inkl. avgift" : "Annonspris")
           : nowBids === 0 ? "Utropspris" : "Nuvarande bud"}` +
         `${nowBids != null ? ` (${nowBids} bud)` : ""}</span>` +
         `<strong data-live-price>${kr(nowPrice)}</strong>` +
-        `<small class="live-dot" data-live-dot hidden>● live</small></div>` +
+        `<small class="live-dot" data-live-dot hidden>● live</small></div>`);
+    if (dispValue != null) quickCells.push(
       `<div><span>Värde${graded ? ` (graderat ${esc(graded.gradeLabel)})` : cond ? " (skickpris)" : blend ? ` (${blend.label})` : ""}</span>` +
-        `<strong>${dispValue != null ? kr(dispValue) : "–"}</strong>` +
+        `<strong>${kr(dispValue)}</strong>` +
         (graded ? `<small>${esc(graded.detail)}${graded.date ? ` · hämtat ${esc(graded.date)}` : ""}</small>`
           : blend && showPrice ? `<small>${blend.detail}</small>` : "") +
-        (dispDiff ? `<small data-live-diff>${dispDiff} mot värde</small>` : "") + `</div>` +
-      `<div data-live-maxcell class="${mb != null && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
-        `<strong>${mb != null ? kr(mb) : "–"}</strong>` +
-        (mb != null && !isEnded ? `<small data-live-maxnote>${marginEaten ? "frakten äter 35% marginal ✕" : !priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : nowBids === 0 ? "utropspriset under maxbudet ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : nowBids === 0 ? "utropspriset redan över ✕" : "budet redan över ✕")}</small>`
-          : mb != null && isEnded && final != null
+        (dispDiff ? `<small data-live-diff>${dispDiff} mot värde</small>` : "") + `</div>`);
+    if (mb != null) quickCells.push(
+      `<div data-live-maxcell class="${!endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
+        `<strong>${kr(mb)}</strong>` +
+        (!isEnded ? `<small data-live-maxnote>${marginEaten ? "frakten äter 35% marginal ✕" : !priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : nowBids === 0 ? "utropspriset under maxbudet ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : nowBids === 0 ? "utropspriset redan över ✕" : "budet redan över ✕")}</small>`
+          : final != null
             ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>`
-          : mb != null && endedPendingFinal
+          : endedPendingFinal
             ? `<small>väntar slutpris</small>` : "") +
-        `</div>` +
-      `<div><span>Potentiell vinst</span><strong>${mb != null && !endedPendingFinal ? kr(profit) : "–"}</strong>` +
-        (endedPendingFinal && mb != null ? `<small>väntar slutpris</small>`
-          : marginEaten ? `<small>vid maxbud — frakten äter marginalen</small>`
-          : exclShip && mb != null ? `<small>före frakt</small>` : "") + `</div></div>`;
+        `</div>`);
+    if (mb != null && !endedPendingFinal && profit != null) quickCells.push(
+      `<div><span>Potentiell vinst</span><strong>${kr(profit)}</strong>` +
+        (marginEaten ? `<small>vid maxbud — frakten äter marginalen</small>`
+          : exclShip ? `<small>före frakt</small>` : "") + `</div>`);
+    const quickGrid = quickCells.length
+      ? `<div class="quick${quickCells.length === 1 ? " quick-one" : ""}">${quickCells.join("")}</div>`
+      : "";
     const quickNote = (mb != null
         ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${graded ? `graderat värde (${esc(graded.detail)})` : cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +

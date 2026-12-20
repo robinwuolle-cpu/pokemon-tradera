@@ -80,13 +80,15 @@ check("app: displayNumbers med graderat + marginal-äten",
   app.includes("frakten äter 35% marginal ✕") &&
   app.includes("Värde${graded ? ` (graderat ${esc(graded.gradeLabel)})`"));
 check("app: maxbud skrivs ut även 0/negativt (mb != null)",
-  app.includes("<strong>${mb != null ? kr(mb) : \"–\"}</strong>") &&
-  app.includes("mb != null && !endedPendingFinal ? kr(profit)"));
+  app.includes("if (mb != null) quickCells.push") &&
+  app.includes("<strong>${kr(mb)}</strong>") &&
+  app.includes("if (mb != null && !endedPendingFinal && profit != null)"));
 check("app: filter/larm använder fortfarande positivt maxBidFor",
   app.includes("return mb > 0 ? {mb, exclShip: !!exclShip} : null;"));
 check("vinted: graderat värde/maxpris/vinst utskrivet",
   vinted.includes("window.pcGradedSek(c)") &&
-  vinted.includes("dispMp!=null?kr(dispMp)") &&
+  vinted.includes("if(dispMp!=null)quickCells.push") &&
+  vinted.includes("<strong>${kr(dispMp)}</strong>") &&
   vinted.includes("(graderat ${esc(graded.gradeLabel)})"));
 
 console.log(fails ? `\n${fails} FAIL` : "\ngraded-value OK");

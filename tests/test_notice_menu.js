@@ -36,7 +36,7 @@ for (const f of ["index.html", "vinted.html", "mix.html"]) {
   check(f + " laddar notice-menu.js", src.includes("assets/notice-menu.js?v="));
   check(f + " cache-bust notismeny", src.includes("20261220account"));
 }
-check("SW v143", read("sw.js").includes("pokescalpergang-v143"));
+check("SW v144", read("sw.js").includes("pokescalpergang-v144"));
 check("CSS dropdown", read("assets/style.css").includes(".notice-panel{position:fixed"));
 console.log(fails ? `${fails} FAIL` : "notice-menu OK");
 process.exit(fails ? 1 : 0);
