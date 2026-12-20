@@ -190,7 +190,7 @@ let shown = PAGE;
 // Avslutade raderar kopian (och skickbetyget följer med kopian).
 const MARKS_KEY = "pokemon-tradera-marks-v1";
 const MARKED_CARDS_KEY = "pokemon-tradera-marked-cards-v1";
-let view = "all";
+let view = location.hash === "#avslutade" ? "ended" : "all";
 let marks = {};
 let markedCards = {};
 if (MIX) {
@@ -1070,49 +1070,6 @@ function combinedShippingPanel(list, title, force){
       ? ` — samfrakt höjer maxbudet med ${kr(totalMax - separate)}` : "") +
     `. Kontrollera säljarens samfraktvillkor; okänd frakt är inte gissad.</div></div>`;
 }
-// Statistik i Avslutade: hur ofta hamnade slutpriset under maxbudet?
-function endedStatsPanel(list){
-  const rows = [];
-  for (const c of list) {
-    const final = c.finalPriceSek ??
-      (isVinted(c) ? null : finalPrices[String(c.id)]?.soldPriceSek ?? null);
-    const mb = maxBidFor(c);
-    const verified = window.SoldArchive ? window.SoldArchive.isVerified(c)
-      : final != null;
-    if (final != null && verified && mb && effectivePriceSek(c))
-      rows.push({final, mb:mb.mb, value:effectivePriceSek(c),
-        title:c.title, url:listingUrl(c), end:c.endDate});
-  }
-  if (!rows.length) return `<div class="panel"><strong>📊 Träffsäkerhet</strong>` +
-    `<div class="small">Inga avslutade med både slutpris och maxbud än — ` +
-    `statistik visas när verifierade slutpriser finns i arkivet.</div></div>`;
-  const hits = rows.filter(r => r.final <= r.mb).length;
-  const avgVsValue = Math.round(rows.reduce((s,r) =>
-    s + (r.final / r.value - 1) * 100, 0) / rows.length);
-  const avgVsMax = Math.round(rows.reduce((s,r) =>
-    s + (r.final / r.mb - 1) * 100, 0) / rows.length);
-  const sortedFinal = [...rows].sort((a,b) => a.final - b.final);
-  const median = sortedFinal[Math.floor(sortedFinal.length / 2)].final;
-  const totalValue = rows.reduce((s,r) => s + r.value, 0);
-  const totalFinal = rows.reduce((s,r) => s + r.final, 0);
-  return `<div class="panel"><strong>📊 Träffsäkerhet</strong>` +
-    `<div class="quick">` +
-    `<div><span>Med slutpris + maxbud</span><strong>${rows.length} st</strong></div>` +
-    `<div><span>Slutpris under maxbud</span><strong>${hits} st (${Math.round(hits/rows.length*100)}%)</strong></div>` +
-    `<div><span>Snitt slutpris vs värde</span><strong>${avgVsValue>0?"+":""}${avgVsValue}%</strong></div>` +
-    `<div><span>Snitt slutpris vs maxbud</span><strong>${avgVsMax>0?"+":""}${avgVsMax}%</strong></div>` +
-    `<div><span>Median slutpris</span><strong>${kr(median)}</strong></div>` +
-    `<div><span>Totalt slutpris / värde</span><strong>${kr(totalFinal)} / ${kr(totalValue)}</strong></div></div>` +
-    `<div class="small">Bara exakt matchade sålda i laddade arkivet med slutpris räknas.</div>` +
-    // Sålda-historik per kort (punkt 8): slutpris mot värde.
-    `<div class="small sold-history"><strong>Sålda — slutpris mot värde:</strong><ul>` +
-    [...rows].sort((a,b)=>new Date(b.end||0)-new Date(a.end||0)).slice(0,10)
-      .map(r=>{const pct=Math.round((r.final/r.value-1)*100);
-        return `<li><a href="${esc(r.url)}">${esc(r.title)}</a> — slutpris `+
-        `<strong>${kr(r.final)}</strong> mot värde ${kr(r.value)} `+
-        `(${pct>0?"+":""}${pct}%) · maxbud hade varit ${kr(r.mb)}</li>`;}).join("") +
-    `</ul></div></div>`;
-}
 function saveConditions(){
   syncStoresFromStorage();
   if (MIX) {
@@ -1927,15 +1884,12 @@ function render(keepKey){
     : by.end); // Felmatchade/Intresserade/Ointressanta: närmast sluttid först
   const total = list.length;
   // Paneler ovanför listan: samfrakt (vald säljare / intressanta hos
-  // samma säljare) och träffsäkerhet i Avslutade.
+  // samma säljare) och arkivinfo i Avslutade (statistik: egen sida).
   let panels = "";
   if (view === "ended") {
-    // Börsgraf över Traderas säljaktivitet överst (Robin 2026-12-20).
-    if (window.SoldArchive?.activityPanel)
-      panels += window.SoldArchive.activityPanel();
-    panels += endedStatsPanel(list);
-    if (window.PokeX && window.SoldArchive)
-      panels += window.PokeX.panel(soldArchive, soldIndex, window.SoldArchive.isVerified, soldLoadedMonths);
+    // Statistik (säljaktivitet, POKÉX, träffsäkerhet) har egen
+    // flik/sida sedan Robin 2026-12-20 — se statistik.html.
+    // Här kvar: arkivinfo + tabell per kort + listan.
     if (soldIndex) {
       const older = (soldIndex.months || []).some(m => !soldLoadedMonths.has(m.month));
       panels += `<div class="panel"><strong>🏁 Sålda-arkiv</strong>` +
@@ -1948,7 +1902,8 @@ function render(keepKey){
         `<div class="small">📊 <strong>Tabell per kort:</strong> sök kortnamn + nummer ` +
         `i sökfältet (t.ex. Pikachu 6/12) eller tryck <strong>📊 Sålda för kortet</strong> ` +
         `på ett kort — tabellen med datum, slutpris och snitt visas överst här. ` +
-        `Den finns också i kortsöken överst på sidan.</div>` +
+        `Den finns också i kortsöken överst på sidan. ` +
+        `📊 <a href="statistik.html">Statistik (säljaktivitet, POKÉX, träffsäkerhet)</a> har egen flik.</div>` +
         (older ? `<button type="button" id="loadOlderSold">Ladda äldre månad</button>` : "") +
         `</div>`;
     } else if (soldLoading)
@@ -2213,6 +2168,13 @@ document.querySelectorAll("[data-view]").forEach(b =>
       x.classList.toggle("active", x === b));
     render();
   }));
+// Djup-länk #avslutade (från Statistik-sidan): markera fliken och
+// ladda arkivet direkt, som om Avslutade tryckts.
+if (view === "ended") {
+  document.querySelectorAll("[data-view]").forEach(x =>
+    x.classList.toggle("active", x.dataset.view === "ended"));
+  ensureSoldArchive();
+}
 
 let tickerStarted = false;
 // Vinted-kort normaliseras till samma form som Tradera-kort:

@@ -86,11 +86,12 @@ button.badge.mark-star.active{opacity:1;filter:none;background:var(--gold);borde
 .market-tabs a[aria-current=page]{border-color:var(--gold);color:var(--gold)}
 .market-tabs a[href="vinted.html"][aria-current=page]{border-color:#63d5cf;color:#63d5cf}
 .market-tabs a[href="mix.html"][aria-current=page]{border-color:#c4b5fd;color:#c4b5fd}
+.market-tabs a[href="statistik.html"][aria-current=page]{border-color:#7ee787;color:#7ee787}
 /* Källmärke i mix-vyn: Tradera guld, Vinted turkos. */
 .badge.source{font-weight:700}
 .badge.source-tradera{color:#14161c;background:var(--gold);border-color:var(--gold)}
 .badge.source-vinted{color:#06302d;background:#63d5cf;border-color:#63d5cf}
-/* Tre marknadsknappar + Chatt ska rymmas på mobilbredd. */
+/* Fyra flikar (Tradera/Vinted/Mix/Statistik) + ikoner ska rymmas på mobilbredd. */
 @media (max-width:560px){
 .market-tabs{padding-left:10px;padding-right:10px}
 .market-tabs-inner{gap:5px}
@@ -237,9 +238,10 @@ body.auth-locked{overflow:hidden}
 body.menu-open{overflow:hidden}
 @media (max-width:560px){
 .market-tabs-inner{gap:4px}
-.market-tabs a{padding:7px 7px;font-size:13px}
-.chat-btn{padding:7px 10px;font-size:16px}
-.menu-btn{padding:2px 8px;font-size:28px;line-height:1}
+.market-tabs a{padding:7px 6px;font-size:12.5px}
+.chat-btn{padding:7px 8px;font-size:15px;min-width:40px}
+.menu-btn{padding:2px 7px;font-size:26px;line-height:1;min-width:40px}
+.notice-btn{min-width:40px;padding:7px 8px}
 }
 
 /* Sök Pokémon i alla källor (assets/pokemon-search.js). */
@@ -374,6 +376,7 @@ button,a,input,select{-webkit-tap-highlight-color:transparent}
 .market-tabs a[aria-current=page]{background:rgba(255,203,5,.1)}
 .market-tabs a[href="vinted.html"][aria-current=page]{background:rgba(99,213,207,.1)}
 .market-tabs a[href="mix.html"][aria-current=page]{background:rgba(196,181,253,.12)}
+.market-tabs a[href="statistik.html"][aria-current=page]{background:rgba(126,231,135,.1)}
 .market-tabs .poke-search-form{gap:8px}
 .market-tabs .poke-search-form input,.market-tabs .poke-search-form button{min-height:52px;border-radius:14px}
 .market-tabs .poke-search-form button{padding:10px 16px;flex:none}
@@ -591,3 +594,45 @@ body.listing-profile-open{overflow:hidden}
 .listing-profile .match-flag-button{top:8px}
 .imgwrap:has(.match-flag-button)>.cardimg,.imgwrap:has(.match-flag-button)>.noimg{width:calc(100% - 58px);margin-right:58px}
 .seller-panel button{margin-top:8px;min-height:44px}
+
+/* Statistik-fliken (Robin 2026-12-20): fyra flikar + 🔔💬☰ på mobil. */
+@media (max-width:560px){
+.notice-btn{min-width:40px;padding:7px 8px}
+}
+
+/* Realtidsticker bredvid notiserna (Robin 2026-12-20): sparkline
+   + röd/grön %, tryck = Statistik-sidan. */
+.market-ticker{margin-left:auto;display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:7px 9px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-decoration:none;font-weight:800;font-size:13px;white-space:nowrap}
+.market-ticker[hidden]{display:none}
+.market-ticker+.notice-btn{margin-left:0}
+.mt-live{width:7px;height:7px;border-radius:50%;background:#7ee787;flex:none;animation:mt-pulse 2s ease-in-out infinite}
+@keyframes mt-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.mt-live{animation:none}}
+.mt-graph{display:inline-flex}
+.mt-graph svg{width:34px;height:16px;display:block}
+.mt-line{fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.mt-line.mt-up{stroke:#7ee787}.mt-line.mt-down{stroke:#ff7b72}
+.mt-dot.mt-up{fill:#7ee787}.mt-dot.mt-down{fill:#ff7b72}
+.market-ticker.mt-is-up{color:#7ee787;border-color:rgba(126,231,135,.55)}
+.market-ticker.mt-is-down{color:#ff7b72;border-color:rgba(255,123,114,.55)}
+@media (max-width:560px){
+.market-tabs-inner{gap:3px}
+.market-tabs a{padding:7px 5px;font-size:12px}
+.market-ticker{padding:7px 6px;font-size:12px;gap:4px}
+.mt-graph svg{width:26px;height:14px}
+.chat-btn,.menu-btn,.notice-btn{min-width:38px;padding:7px 6px}
+}
+@media (max-width:560px){
+.market-tabs{padding-left:8px;padding-right:8px}
+.market-tabs-inner{gap:2px}
+.market-tabs a{padding:7px 4px;font-size:11.5px}
+.market-ticker{padding:7px 5px;font-size:11.5px;gap:3px}
+.mt-live{display:none}
+.mt-graph svg{width:22px;height:13px}
+.chat-btn,.menu-btn,.notice-btn{min-width:36px;padding:7px 5px}
+}
+@media (max-width:560px){
+.market-tabs a{font-size:11px;padding:7px 3px}
+.market-ticker{font-size:11px;padding:7px 4px}
+.mt-graph svg{width:18px}
+}

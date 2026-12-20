@@ -40,11 +40,14 @@ const hot=sample([100,120]);
 const html=X.panel(hot,{generatedAt:stamp,months:[{month:"2026-12"}]},S.isVerified,new Set(["2026-12"]));
 assert.match(html,/POKÉX/);assert.match(html,/Bull market/);assert.match(html,/Historik/);assert.match(html,/20,0 %/);
 assert.match(X.panel([],{generatedAt:stamp},S.isVerified,new Set()),/Inväntar/);
-for(const page of ["index.html","mix.html"]){
- const html=fs.readFileSync(root+"/"+page,"utf8");
- assert.ok(html.indexOf("assets/pokex.js")<html.indexOf("assets/app.js"));
+// Statistik har egen sida (Robin 2026-12-20): POKÉX-panelen bor
+// på statistik.html, inte längre överst i Avslutade.
+{
+ const html=fs.readFileSync(root+"/statistik.html","utf8");
+ assert.ok(html.indexOf("assets/pokex.js")<html.indexOf("assets/statistik.js"));
 }
-assert.match(fs.readFileSync(root+"/assets/app.js","utf8"),/panels \+= endedStatsPanel\(list\);\s+if \(window.PokeX/);
+assert.match(fs.readFileSync(root+"/assets/statistik.js","utf8"),/window\.PokeX\.panel\(records, index, SA\.isVerified, SA\.loadedMonths\)/);
+assert.doesNotMatch(fs.readFileSync(root+"/assets/app.js","utf8"),/PokeX\.panel/);
 assert.match(fs.readFileSync(root+"/sw.js","utf8"),/"assets\/pokex.js"/);
 console.log("POKÉX OK");
 

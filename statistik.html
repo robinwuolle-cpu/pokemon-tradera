@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="sv" class="auth-pending">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PokéScalperGang — Statistik</title>
+<link rel="manifest" href="manifest.webmanifest?v=20261217pokeball2">
+<meta name="theme-color" content="#14161c">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261217pokeball2">
+<link rel="apple-touch-icon-precomposed" sizes="180x180" href="assets/apple-touch-icon.png?v=20261217pokeball2">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261217pokeball2">
+<link rel="icon" href="assets/favicon.svg?v=20261217pokeball2" type="image/svg+xml">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PokéScalperGang">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+/* Inloggad förut? Visa innehållet direkt vid sidbyte i stället för
+   login-skärmen ("Laddar inloggning…") som blinkade till mellan
+   Tradera och Vinted. Flaggan sätts av auth-chat.js när Firebase
+   bekräftat sessionen och rensas vid utloggning; Firebase egen
+   authUser-nyckel räknas också som hint för redan inloggade.
+   Detta är bara en visningshint — Firebase bekräftar fortfarande
+   sessionen, och visar sig den vara borta kommer login-sidan
+   tillbaka och flaggan rensas. */
+try {
+  var k, hint = localStorage.getItem("poketradera-auth-known") === "1";
+  for (k = 0; !hint && k < localStorage.length; k++)
+    hint = (localStorage.key(k) || "").indexOf("firebase:authUser:") === 0;
+  if (hint) document.documentElement.classList.remove("auth-pending");
+} catch (e) {}
+</script>
+<style>
+/* Login-sidan först: inget innehåll syns före Google-inloggning.
+   Kritisk CSS inline så det gäller redan vid första målningen,
+   innan style.css/auth-chat.js hunnit laddas. */
+html{background:#14161c}
+html.auth-pending{background:#14161c}
+html.auth-pending body>*:not(#authGate){display:none!important}
+html.auth-pending body{overflow:hidden}
+#authGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#14161c;color:#eef0f6;padding:20px;font:16px/1.45 system-ui,sans-serif}
+#authGate[hidden]{display:none}
+html:not(.auth-pending) #authGate{display:none}
+.auth-card{text-align:center;max-width:340px;width:100%;background:#1e212b;border:1px solid #30364a;border-radius:16px;padding:28px 24px}
+.auth-ball{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;border:3px solid #14161c;background:linear-gradient(#e3350d 0 46%,#14161c 46% 54%,#fff 54% 100%);position:relative}
+.auth-ball::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:4px solid #14161c}
+
+/* Laddskärm: snurrande pokeboll tills datan renderats (Robin
+   2026-12-19). Kritisk CSS inline så bollen syns redan vid första
+   målningen, innan style.css/JS hunnit laddas. Döljs av
+   poke-data-ready-eventet från app.js/vinted.js när första
+   datan renderats (eller felmeddelande visats); säkerhetsnät
+   nedan döljer den ändå efter 12 s så sidan aldrig låses.
+   Vid auth-pending (ej inloggad) döljs den av login-regeln
+   ovan — login-sidan visas i stället. */
+#loadingScreen{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#14161c;color:#eef0f6;font:16px/1.45 system-ui,sans-serif;transition:opacity .3s ease}
+/* Visa direkt utan toning (aldrig halvsvart), tona bara bort. */
+#loadingScreen{transition:none}
+#loadingScreen.done{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .3s ease,visibility 0s .3s}
+.loading-inner{text-align:center;padding:20px}
+.loading-ball{width:96px;height:96px;margin:0 auto 18px;border-radius:50%;border:4px solid #0b0c10;background:linear-gradient(#e3350d 0 46%,#14161c 46% 54%,#fff 54% 100%);position:relative;box-shadow:0 10px 34px rgba(227,53,13,.35);animation:loading-spin 1.1s linear infinite}
+.loading-ball::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);border-radius:50%;background:#fff;border:5px solid #14161c}
+@keyframes loading-spin{to{transform:rotate(360deg)}}
+.loading-text{font-weight:700;letter-spacing:.02em}
+.loading-sub{color:#9aa3b8;font-size:14px;margin-top:4px}
+@media (prefers-reduced-motion:reduce){.loading-ball{animation:loading-pulse 1.6s ease-in-out infinite}@keyframes loading-pulse{50%{transform:scale(1.07)}}}
+</style>
+<link rel="stylesheet" href="assets/style.css?v=20261220statistik" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="assets/style.css?v=20261220statistik"></noscript>
+<link rel="stylesheet" href="assets/members.css?v=20261220flagadmin" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="assets/members.css?v=20261220flagadmin"></noscript>
+</head>
+<body>
+<div id="loadingScreen" role="status" aria-label="Laddar PokéScalperGang">
+  <div class="loading-inner">
+    <div class="loading-ball" aria-hidden="true"></div>
+    <div class="loading-text">Laddar PokéScalperGang…</div>
+    <div class="loading-sub">Hämtar annonser och priser</div>
+  </div>
+</div>
+<script>
+/* Laddskärmen (Robin 2026-12-19): syns direkt vid första
+   målningen och döljs när första datan renderats
+   (poke-data-ready från app.js/vinted.js), minst 600 ms så
+   bollen hinner snurra. Den tas ALDRIG bort ur DOM:en: när
+   appen tabbas ur (visibilitychange hidden/pagehide) visas
+   den igen direkt, så skärmbilden i appväxlaren och första
+   målningen vid återöppning är pokebollen — aldrig svart
+   skärm medan sidan vaknar/laddar om. Vid återkomst med
+   datan redan renderad tonas den bort efter en kort stund;
+   laddas sidan om (gammal data) fortsätter nya sidans
+   laddskärm sömlöst. Säkerhetsnät: dölj ändå efter 12 s vid
+   första laddningen om något gått fel. */
+(function () {
+  var start = Date.now(), dataReady = false, hideTimer = null;
+  function el() { return document.getElementById("loadingScreen"); }
+  function show() {
+    var e = el(); if (!e) return;
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    e.classList.remove("done");
+  }
+  function hideAfter(ms) {
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      hideTimer = null;
+      var e = el(); if (e) e.classList.add("done");
+    }, ms);
+  }
+  window.__pokeShowLoading = show;
+  window.addEventListener("poke-data-ready", function () {
+    dataReady = true;
+    hideAfter(Math.max(0, 600 - (Date.now() - start)));
+  });
+  setTimeout(function () { if (!dataReady) hideAfter(0); }, 12000);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") {
+      if (dataReady) show();
+    } else if (dataReady) {
+      hideAfter(450);
+    }
+  });
+  window.addEventListener("pagehide", function () { if (dataReady) show(); });
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted && dataReady) { show(); hideAfter(450); }
+  });
+})();
+</script>
+<div id="authGate" class="auth-gate" role="dialog" aria-label="Logga in på PokéScalperGang">
+  <div class="auth-card">
+    <div class="auth-ball" aria-hidden="true"></div>
+    <h2>PokéScalperGang</h2>
+    <p>Logga in med Google för att komma in.</p>
+    <button type="button" id="authGoogle" disabled>Laddar inloggning…</button>
+    <p id="authMsg" class="chat-note" role="status"></p>
+  </div>
+</div>
+<nav class="market-tabs" aria-label="Marknadsplats">
+  <div class="market-tabs-inner">
+    <a href="index.html">Tradera</a><a href="vinted.html">Vinted</a><a href="mix.html">Mix</a><a href="statistik.html" aria-current="page">Statistik</a>
+  </div>
+</nav>
+<header>
+  <div class="controls">
+    <a class="toolbtn" href="index.html">Tradera-annonser</a>
+    <a class="toolbtn" href="vinted.html">Vinted-annonser</a>
+    <a class="toolbtn" href="mix.html">Mix-annonser</a>
+    <a class="toolbtn" href="index.html#avslutade">🏁 Avslutade + tabell per kort</a>
+  </div>
+</header>
+<main id="statistik"></main>
+<script src="assets/pricecharting.js?v=20261220cgc7"></script>
+<script src="assets/sold.js?v=20261220japanskt"></script>
+<script src="assets/pokex.js?v=20261220pokex"></script>
+<script src="assets/pokemon-search.js?v=20261220japanskt"></script>
+<script src="assets/card-scan.js?v=20261219felsokning"></script>
+<script src="assets/category.js?v=20261219felsokning"></script>
+<script src="assets/account-data.js?v=20261220account"></script>
+<script src="assets/android-bridge.js?v=20261220account"></script>
+<script src="assets/statistik.js?v=20261220statistik"></script>
+<script src="assets/scroll-arrows.js?v=20261218scrollarrow"></script>
+<script>
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("sw.js?v=20261220statistik").catch(() => {});
+</script>
+<script src="assets/menu-panel.js?v=20261220kategorier"></script>
+<script src="assets/notice-menu.js?v=20261220account"></script>
+<script src="assets/market-ticker.js?v=20261220statistik"></script>
+<script src="assets/firebase-config.js?v=20261219felsokning"></script>
+<script type="module" src="assets/auth-chat.js?v=20261220authfix"></script>
+<script src="assets/account-ui.js?v=20261220account"></script>
+<script src="assets/members.js?v=20261220flagadmin"></script>
+</body>
+</html>
