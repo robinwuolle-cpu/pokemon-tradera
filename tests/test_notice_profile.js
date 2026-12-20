@@ -33,7 +33,7 @@ for (const f of ["assets/app.js", "assets/vinted.js"]) {
 }
 check("SW-notisklick till profilen",
   read("sw.js").includes("#annons=") &&
-  read("sw.js").includes("pokescalpergang-v124"));
+  read("sw.js").includes("pokescalpergang-v125"));
 check("Android-bryggan till profilen (befintlig APK)",
   read("assets/android-bridge.js").includes("#annons="));
 check("bakgrundsjobbet till profilen (ny APK)",

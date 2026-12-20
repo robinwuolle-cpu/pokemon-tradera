@@ -30,8 +30,8 @@ assert.equal(M.canChange(owner,member,"admin","invalid"),false);
 for(const page of ["index.html","vinted.html","mix.html"]){
   const html=read(page);
   assert.match(html,/assets\/members\.css\?v=20261220account/);
-  assert.match(html,/assets\/members\.js\?v=20261220modnotis/);
-  assert.match(html,/assets\/auth-chat\.js\?v=20261220account/);
+  assert.match(html,/assets\/members\.js\?v=20261220adminfix/);
+  assert.match(html,/assets\/auth-chat\.js\?v=20261220adminfix/);
 }
 const rules=read("firestore.rules");
 assert.match(rules,/allow create: if signedIn\(\) && request.auth.uid == uid\s+&& request.resource.data.keys\(\).hasOnly\(\['name', 'photo', 'lastSeen', 'firstSeen'\]\)/);
@@ -87,5 +87,15 @@ assert.deepEqual(M.moderationNotices(muted,{...muted,warningText:"Igen",warningC
 assert.match(read("assets/members.js"),/watchModeration\(\)/);
 assert.match(read("assets/members.js"),/window\.PokeNotices\.add\(n\.title, n\.body\)/);
 assert.match(read("assets/members.js"),/pokescalpergang-moderation-notice-v1-/);
-assert.match(read("sw.js"),/pokescalpergang-v124/);
+assert.match(read("sw.js"),/pokescalpergang-v125/);
 console.log("moderation notices OK");
+
+// Adminpanel borta (Robin 2026-12-20): död snapshot-lyssnare startas om,
+// fel visas ärligt i Mitt konto med Försök igen, menyn synkar vid öppning.
+assert.match(read("assets/auth-chat.js"),/memberRetryTimer = setTimeout\(subscribeMember, 5000\)/);
+assert.match(read("assets/auth-chat.js"),/poketradera-member-retry/);
+assert.match(read("assets/auth-chat.js"),/error: memberError/);
+assert.match(read("assets/members.js"),/Kunde inte läsa medlemsstatus/);
+assert.match(read("assets/members.js"),/poketradera-member-retry/);
+assert.match(read("assets/members.js"),/closest\?\.\("\.menu-btn"\)/);
+console.log("admin panel recovery OK");

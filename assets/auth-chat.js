@@ -57,13 +57,17 @@ let gateMessage = "";
 let heartbeat = null;
 let memberUnsub = null, memberProfile = null, memberVerified = false;
 let membershipBlocked = false, profileMissing = false, memberGeneration = 0;
+let memberError = "", memberRetryTimer = null, memberResubscribe = null;
 let lastPresenceWrite = 0, presenceBusy = false;
 function publishMember() {
   document.dispatchEvent(new CustomEvent("poketradera-member"));
 }
 window.poketraderaMembership = () => ({
   profile: memberProfile, verified: memberVerified, blocked: membershipBlocked,
+  error: memberError,
 });
+// Mitt konto-knappen "Försök igen" startar om profil-lyssnaren direkt.
+document.addEventListener("poketradera-member-retry", () => memberResubscribe?.());
 let pmRead = {};
 try { pmRead = JSON.parse(localStorage.getItem(PM_READ_KEY)) || {}; } catch { pmRead = {}; }
 function savePmRead() {
@@ -636,6 +640,8 @@ if (!cfg) {
       authMod.onAuthStateChanged(auth, u => {
         if (memberUnsub) memberUnsub();
         memberUnsub = null;
+        if (memberRetryTimer) clearTimeout(memberRetryTimer);
+        memberRetryTimer = null; memberResubscribe = null; memberError = "";
         const generation = ++memberGeneration;
         clearSubs(); stopPresence();
         usersCache = []; allMsgs = []; pmMsgs = []; pmTo = null;
@@ -651,14 +657,24 @@ if (!cfg) {
           let started = false;
           // Admin-UI får bara använda bekräftade serverdata, aldrig cache eller
           // optimistiska lokala ändringar. Firestore-reglerna är den verkliga spärren.
-          memberUnsub = fb.onSnapshot(fb.doc(db, "users", u.uid),
+          // En snapshot-lyssnare som får fel dör för gott i Firestore: utan
+          // omstart förblir profilen overifierad och Adminpanel-knappen dold
+          // resten av sessionen (Robin 2026-12-20: "Vart tog adminpanelen
+          // vägen"). Därför startas lyssnaren om automatiskt vid fel, och
+          // Mitt konto kan tvinga en omstart med "Försök igen".
+          const subscribeMember = () => {
+            if (generation !== memberGeneration || user !== u) return;
+            if (memberRetryTimer) clearTimeout(memberRetryTimer);
+            memberRetryTimer = null;
+            if (memberUnsub) memberUnsub();
+            memberUnsub = fb.onSnapshot(fb.doc(db, "users", u.uid),
             {includeMetadataChanges: true}, snap => {
               if (generation !== memberGeneration) return;
               // Lokal presence-write får inte stänga en öppen adminpanel eller
               // ge ny behörighet: behåll senaste bekräftade serverprofil.
               const confirmed = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
               if (confirmed) {
-                memberVerified = true;
+                memberVerified = true; memberError = "";
                 memberProfile = snap.exists() ? snap.data() : null;
                 profileMissing = !snap.exists();
                 const blocked = memberProfile?.status === "suspended";
@@ -679,14 +695,23 @@ if (!cfg) {
                 startPresence(); startSubs();
               } else if (confirmed && profileMissing) writePresence();
               publishMember();
-            }, () => {
+            }, err => {
               if (generation !== memberGeneration) return;
               memberVerified = false;
+              memberError = err?.code || "okänt fel";
               publishMember();
               if (!started && !membershipBlocked) {
                 started = true; startPresence(); startSubs();
               }
+              // Lyssnaren är död efter felet — starta om den om en stund
+              // så rollen (och Adminpanel-knappen) kan komma tillbaka
+              // utan omladdning.
+              if (memberRetryTimer) clearTimeout(memberRetryTimer);
+              memberRetryTimer = setTimeout(subscribeMember, 5000);
             });
+          };
+          memberResubscribe = subscribeMember;
+          subscribeMember();
         } else {
           rememberAuthHint(false);
           setPanel(false);

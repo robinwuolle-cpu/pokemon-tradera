@@ -169,9 +169,20 @@
     const card = $("memberAccount");
     card.replaceChildren();
     if (!u) return;
-    accountSignature=JSON.stringify([u.uid,m.verified,roleOf(m.profile),statusOf(m.profile),fmt(m.profile?.firstSeen)]);
+    accountSignature=JSON.stringify([u.uid,m.verified,roleOf(m.profile),statusOf(m.profile),fmt(m.profile?.firstSeen),m.error||""]);
     card.append(el("h3", "member-account-name", u.displayName || u.email || "Medlem"));
     card.append(el("p", "member-muted", m.verified ? ROLES[roleOf(m.profile)] + " · " + (statusOf(m.profile)==="active"?"Aktiv":"Avstängd") : "Medlemsstatus väntar på servern"));
+    if (!m.verified) {
+      // Ärligt besked + omstart i stället för tyst dold Adminpanel:
+      // knappen visas först när servern bekräftat rollen.
+      if (m.error) card.append(el("p", "member-error",
+        "Kunde inte läsa medlemsstatus (" + m.error + "). Adminpanelen visas först när rollen bekräftats av servern."));
+      const retry = el("button", "", "Försök igen");
+      retry.type = "button";
+      retry.addEventListener("click", () =>
+        document.dispatchEvent(new CustomEvent("poketradera-member-retry")));
+      card.append(retry);
+    }
     const since=m.profile?.firstSeen ? fmt(m.profile.firstSeen) : (u.metadata?.creationTime ? new Date(u.metadata.creationTime).toLocaleDateString("sv-SE") : "Okänt");
     card.append(el("p","member-muted","Medlem sedan: "+since));
     if (m.verified) card.append(el("p", "member-muted", isPremium(m.profile)
@@ -500,7 +511,7 @@
     adminBtn.hidden=!isStaff(a);
     if(dialog.open && openedAs==="admin" && !isStaff(a)){dialog.close();clearDirectory();}
     else if(dialog.open&&openedAs==="account"){
-      const m=membership(),sig=JSON.stringify([uid,m.verified,roleOf(m.profile),statusOf(m.profile),fmt(m.profile?.firstSeen)]);
+      const m=membership(),sig=JSON.stringify([uid,m.verified,roleOf(m.profile),statusOf(m.profile),fmt(m.profile?.firstSeen),m.error||""]);
       if(sig!==accountSignature)renderAccount();
     }
     watchNotice();
@@ -529,5 +540,13 @@
   $("memberNoticeClear").addEventListener("click",()=>editNotice(true));
   document.addEventListener("poketradera-auth",sync);
   document.addEventListener("poketradera-member",sync);
+  // Synka knapparna varje gång menyn öppnas / appen återkommer, så en
+  // missad auth-händelse aldrig lämnar Adminpanel dold för en ägare.
+  document.addEventListener("click",e=>{
+    if(e.target.closest?.(".menu-btn"))sync();
+  });
+  document.addEventListener("visibilitychange",()=>{
+    if(document.visibilityState==="visible")sync();
+  });
   sync();
 })();
