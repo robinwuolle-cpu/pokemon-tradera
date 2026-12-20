@@ -104,6 +104,32 @@ stats = pc.update_pricecharting(
     fetch_fn=lambda url: pages[url])
 check("rotation caps sets", stats["sets"] == 1)
 
+# Variantpris som saknas hämtas före rotationen (Robin
+# 2026-12-20): base1 är nyare än 2019sm men variantförturen
+# vinner; hämtad inom 6 h ger ingen förtur (kön blockeras ej).
+from datetime import datetime, timedelta
+_now = datetime.now(pc.fetch.TZ)
+index["pricecharting"]["sets"] = {
+    "2019sm": (_now - timedelta(days=3)).isoformat(timespec="seconds"),
+    "base1": (_now - timedelta(days=1)).isoformat(timespec="seconds")}
+_fetched = []
+def _track(url):
+    _fetched.append(url)
+    return pages[url]
+pc.update_pricecharting(index, db, delay=0, max_sets=1,
+                        fetch_fn=_track, now=_now,
+                        variant_priority_set_ids={"base1"})
+check("variantförtur före rotation",
+      _fetched[-1].endswith("/console/pokemon-base-set"))
+index["pricecharting"]["sets"]["base1"] = _now.isoformat(
+    timespec="seconds")
+_fetched.clear()
+pc.update_pricecharting(index, db, delay=0, max_sets=1,
+                        fetch_fn=_track, now=_now,
+                        variant_priority_set_ids={"base1"})
+check("nyhämtad variant blockerar ej kön",
+      not _fetched[-1].endswith("/console/pokemon-base-set"))
+
 # Nekad åtkomst stoppar och behåller gamla priser.
 def denied(url):
     if url.endswith("/robots.txt"):

@@ -436,7 +436,8 @@ def update_pricecharting(index, db, priority_set_ids=(),
                          only_set_ids=None, max_sets=None,
                          delay=None, fetch_fn=None, now=None,
                          japanese_priority_set_ids=(),
-                         japanese_promo=False, japanese_graded=(), graded=()):
+                         japanese_promo=False, japanese_graded=(), graded=(),
+                         variant_priority_set_ids=()):
     """Hämta ett roterande urval set och uppdatera indexet.
 
     Japanska konsoler (promo + set med japanska annonser) hämtas
@@ -524,6 +525,7 @@ def update_pricecharting(index, db, priority_set_ids=(),
             groups.append(("ja", slug, ss))
         groups.append(("jp-promo", "japanese-promo", []))
     priority = set(priority_set_ids or ())
+    variant_priority = set(variant_priority_set_ids or ())
 
     def group_age(kind, ss):
         stamps = section["japaneseSets"] if kind != "en" \
@@ -540,11 +542,34 @@ def update_pricecharting(index, db, priority_set_ids=(),
             return any(x["id"] in jp_priority for x in ss)
         return False
 
+    def variant_first(kind, ss):
+        # Variantpris som saknas (shadowless/1st/reverse m.fl.,
+        # Robin 2026-12-20): setet hämtas före rotationen så
+        # värdet inte väntar i dagar. Bara om konsolen inte
+        # hämtats de senaste 6 timmarna — annars skulle ett set
+        # vars variant inte listas (topp 150) blockera kön
+        # varje körning. Andra set väntar längre; det är priset.
+        if kind != "en" or not any(x["id"] in variant_priority
+                                   for x in ss):
+            return False
+        age = group_age(kind, ss)
+        if not age:
+            return True
+        try:
+            fetched = datetime.fromisoformat(age)
+        except ValueError:
+            return True
+        if fetched.tzinfo is None:
+            fetched = fetched.replace(tzinfo=now.tzinfo)
+        return (now - fetched).total_seconds() >= 6 * 3600
+
     # Japansk prioritet först (annonsen väntar på priset), sedan
-    # rotation äldst först som förut — taket gäller totalt.
+    # saknade variantpriser, sedan rotation äldst först som
+    # förut — taket gäller totalt.
     ordered = sorted(
         groups,
         key=lambda g: (0 if is_priority(g[0], g[2]) else 1,
+                       0 if variant_first(g[0], g[2]) else 1,
                        group_age(g[0], g[2]),
                        0 if any(x["id"] in priority for x in g[2])
                        else 1))

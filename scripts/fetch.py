@@ -3191,23 +3191,58 @@ def main():
                             if (c.get("cardmarket") or {}).get(
                                 "confidence") == "exact"
                             and c["cardmarket"].get("setId")}
-                # Shadowless/1st edition-annonser väntar på
-                # variantpriset (Robin 2026-12-20): deras set
-                # prioriteras i PriceCharting-rotationen så
-                # variantPrices landar vid nästa körning.
-                for c in cards:
-                    cmc = c.get("cardmarket") or {}
-                    if c.get("variantNote") and cmc.get("setId"):
-                        priority.add(cmc["setId"])
+                # Variantannonser (shadowless/1st edition/reverse/
+                # non-holo/stamped) väntar på variantpriset
+                # (Robin 2026-12-20): set där variantpriset
+                # saknas i förra indexet hämtas före rotationen
+                # så variantPrices landar vid nästa körning.
+                # Finns priset redan ingen förtur — andra set
+                # ska inte vänta i onödan.
+                _prev_variants = {}
+                try:
+                    _old_index = json.loads(
+                        (ROOT / "data/manual_index.json")
+                        .read_text(encoding="utf-8"))
+                    _prev_variants = ((_old_index.get(
+                        "pricecharting") or {}).get(
+                            "variantPrices") or {})
+                except Exception:
+                    pass
+                variant_priority = set()
+                _variant_cards = list(cards)
                 try:
                     _vd = json.loads((ROOT / "data/vinted.json")
                                      .read_text(encoding="utf-8"))
-                    for c in _vd.get("cards") or []:
-                        cmc = c.get("cardmarket") or {}
-                        if c.get("variantNote") and cmc.get("setId"):
-                            priority.add(cmc["setId"])
+                    _variant_cards += _vd.get("cards") or []
                 except Exception:
                     pass
+                for c in _variant_cards:
+                    cmc = c.get("cardmarket") or {}
+                    if cmc.get("confidence") != "exact" \
+                            or not cmc.get("setId") \
+                            or not cmc.get("cardNumber"):
+                        continue
+                    _slug = None
+                    for _pat, _name in (
+                            (r"reverse[\s-]*(?:holo|foil)",
+                             "reverse-holo"),
+                            (r"non[\s-]*holo", "non-holo"),
+                            (r"1st edition|first edition",
+                             "1st-edition"),
+                            (r"shadowless", "shadowless"),
+                            (r"stamped", "stamped")):
+                        if re.search(_pat, c.get("title") or "",
+                                     re.I):
+                            _slug = _name
+                            break
+                    if not _slug:
+                        continue
+                    _key = (cmc["setId"] + "|"
+                            + lid_key(str(cmc["cardNumber"])
+                                      .split("/")[0])
+                            + "|" + _slug)
+                    if _key not in _prev_variants:
+                        variant_priority.add(cmc["setId"])
                 # Japanska annonser: deras japanska konsoler (och
                 # promo-konsolen) hämtas först, och graderade
                 # japanska kort med betyg konsolen saknar (7/8/9.5)
@@ -3281,7 +3316,8 @@ def main():
                     japanese_priority_set_ids=jp_priority,
                     japanese_promo=jp_promo,
                     japanese_graded=jp_graded,
-                    graded=en_graded)
+                    graded=en_graded,
+                    variant_priority_set_ids=variant_priority)
                 print(f"PriceCharting: {stats['sets']} set, "
                       f"{stats['prices']} priser, "
                       f"status {stats['status']}")

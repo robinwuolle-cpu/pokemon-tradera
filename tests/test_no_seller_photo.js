@@ -15,9 +15,13 @@ for (const f of ["assets/app.js", "assets/vinted.js"]) {
 }
 check("style noimg-text", read("assets/style.css").includes(".noimg small"));
 for (const f of ["index.html", "mix.html"])
-  check(f + " bust", read(f).includes("assets/app.js?v=20261220vintedbild") &&
+  check(f + " bust", read(f).includes("assets/app.js?v=20261220aterstall") &&
         read(f).includes("assets/style.css?v=20261220vintedbild"));
-check("vinted bust", read("vinted.html").includes("assets/vinted.js?v=20261220vintedbild"));
-check("SW v159", read("sw.js").includes("pokescalpergang-v159"));
+for (const f of ["assets/app.js", "assets/vinted.js"])
+  check(f + " märkt kopia får foto",
+    read(f).includes("markedCards[cardKey(c)]") &&
+    read(f).includes("triedSlides"));
+check("vinted bust", read("vinted.html").includes("assets/vinted.js?v=20261220aterstall"));
+check("SW v164", read("sw.js").includes("pokescalpergang-v164"));
 console.log(fails ? fails + " FAIL" : "no-seller-photo OK");
 process.exit(fails ? 1 : 0);
