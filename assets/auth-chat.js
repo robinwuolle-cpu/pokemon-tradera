@@ -15,9 +15,9 @@
 // fungerar som förut.
 //
 // Firestore:
-//   users/{uid}        {name, photo, lastSeen}  presence: lastSeen
-//                      uppdateras var 60:e sekund medan sidan är
-//                      öppen; online = lastSeen inom 2,5 minuter.
+//   users/{uid}        {name, photo, lastSeen, role?, status?, firstSeen?}  presence: lastSeen
+//                      uppdateras varannan minut medan sidan är
+//                      öppen; online = lastSeen inom 5 minuter.
 //   chatMessages/{id}  {uid, name, text, ts}              allmän chatt
 //   whispers/{id}      {fromUid, fromName, toUid, toName,
 //                       participants:[fromUid,toUid], text, ts}
@@ -34,8 +34,8 @@
 const cfg = window.POKETRADERA_FIREBASE_CONFIG || null;
 const FIREBASE_VERSION = "10.14.1";
 const CDN = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
-const ONLINE_MS = 150 * 1000;       // lastSeen inom 2,5 min = online
-const HEARTBEAT_MS = 60 * 1000;
+const ONLINE_MS = 300 * 1000;       // lastSeen inom 5 min = online
+const HEARTBEAT_MS = 120 * 1000;
 const PM_READ_KEY = "poketradera-pm-read-v1";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
@@ -55,6 +55,15 @@ let pmMsgs = [];                // alla mina PM, äldst först
 let unsubs = [];
 let gateMessage = "";
 let heartbeat = null;
+let memberUnsub = null, memberProfile = null, memberVerified = false;
+let membershipBlocked = false, profileMissing = false, memberGeneration = 0;
+let lastPresenceWrite = 0, presenceBusy = false;
+function publishMember() {
+  document.dispatchEvent(new CustomEvent("poketradera-member"));
+}
+window.poketraderaMembership = () => ({
+  profile: memberProfile, verified: memberVerified, blocked: membershipBlocked,
+});
 let pmRead = {};
 try { pmRead = JSON.parse(localStorage.getItem(PM_READ_KEY)) || {}; } catch { pmRead = {}; }
 function savePmRead() {
@@ -201,7 +210,7 @@ function bindUserChips(el) {
 }
 function renderOnline() {
   if (!user) { onlineEl.hidden = true; return; }
-  const others = usersCache.filter(u => u.uid !== user.uid);
+  const others = usersCache.filter(u => u.uid !== user.uid && u.status !== "suspended");
   const online = others.filter(isOnline);
   const unread = updateUnreadBadge();
   onlineEl.hidden = false;
@@ -216,7 +225,7 @@ function renderUsers() {
   usersEl.hidden = false;
   const unread = updateUnreadBadge();
   // Online först, sedan senast sedda; olästa syns på chipen.
-  const others = usersCache.filter(u => u.uid !== user.uid)
+  const others = usersCache.filter(u => u.uid !== user.uid && u.status !== "suspended")
     .sort((a, b) => (isOnline(b) - isOnline(a)) ||
       ((tsMs(b.lastSeen) || 0) - (tsMs(a.lastSeen) || 0)));
   usersEl.innerHTML = others.length
@@ -288,7 +297,7 @@ function renderChatState() {
     panel.querySelector("#chatSend").disabled = true;
     return;
   }
-  if (!user) {
+  if (!user || membershipBlocked) {
     whoEl.textContent = "Logga in med Google för att chatta.";
     onlineEl.hidden = true;
     usersEl.hidden = true;
@@ -320,7 +329,7 @@ function renderChatState() {
 function clearSubs() { unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; }
 
 function startSubs() {
-  if (!db || !user) return;
+  if (!db || !user || membershipBlocked) return;
   clearSubs();
   const {collection, query, orderBy, limit, where, onSnapshot} = fb;
   const errNote = (what, err) => {
@@ -361,19 +370,39 @@ function startSubs() {
 }
 
 // ---------- Presence (online) ----------
-// users/{uid}.lastSeen uppdateras vid inloggning, var 60:e sekund
+// users/{uid}.lastSeen uppdateras vid inloggning, varannan minut
 // medan sidan är synlig och när appen kommer tillbaka i förgrunden.
 // Hela posten skrivs varje gång: reglerna kräver name = Google-
 // kontots eget namn vid varje update, enbart lastSeen skulle nekas.
 async function writePresence() {
-  if (!db || !user || !fb) return;
+  if (!db || !user || !fb || membershipBlocked || presenceBusy) return;
+  if (Date.now() - lastPresenceWrite < HEARTBEAT_MS - 1000) return;
+  const generation = memberGeneration, current = user;
+  const ref = fb.doc(db, "users", current.uid);
+  const fields = {
+    name: current.displayName || current.email || "Okänd",
+    photo: current.photoURL || "",
+    lastSeen: fb.serverTimestamp(),
+  };
+  presenceBusy = true;
   try {
-    await fb.setDoc(fb.doc(db, "users", user.uid), {
-      name: user.displayName || user.email || "Okänd",
-      photo: user.photoURL || "",
-      lastSeen: fb.serverTimestamp(),
-    }, {merge: true});
-  } catch {}
+    if (profileMissing) {
+      // Transaction: flera flikar får inte skriva över första registreringsdatumet.
+      try {
+        await fb.runTransaction(db, async tx => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) tx.set(ref, {...fields, firstSeen: fb.serverTimestamp()});
+          else tx.set(ref, fields, {merge: true});
+        });
+      } catch (err) {
+        // Stöd gamla regler fram tills de publicerats. Inga rollfält skrivs här.
+        if (err.code !== "permission-denied") throw err;
+        if (generation !== memberGeneration || membershipBlocked) return;
+        await fb.setDoc(ref, fields, {merge: true});
+      }
+    } else await fb.setDoc(ref, fields, {merge: true});
+    if (generation === memberGeneration) lastPresenceWrite = Date.now();
+  } catch {} finally { if (generation === memberGeneration) presenceBusy = false; }
 }
 function startPresence() {
   stopPresence();
@@ -394,7 +423,7 @@ document.addEventListener("visibilitychange", () => {
 panel.querySelector("#chatForm").addEventListener("submit", async e => {
   e.preventDefault();
   const text = inputEl.value.trim().slice(0, 500);
-  if (!text || !db || !user) return;
+  if (!text || !db || !user || membershipBlocked) return;
   // Frys kanal + mottagare vid skickning: retry efter tokenförnyelse
   // ska inte kunna byta mottagare om användaren hunnit klicka vidare,
   // och ett PM utan giltig mottagare skickas aldrig (toUid undefined).
@@ -465,9 +494,9 @@ function showGate(message) {
     btn.addEventListener("click", signIn);
   }
   // Knappen aktiveras först när Firebase laddats och ingen är inloggad.
-  const ready = !!(fb && auth) && !user;
+  const ready = !!(fb && auth) && (!user || membershipBlocked);
   btn.disabled = !ready;
-  btn.textContent = ready ? "Logga in med Google" : "Laddar inloggning…";
+  btn.textContent = membershipBlocked ? "Logga ut" : ready ? "Logga in med Google" : "Laddar inloggning…";
   gate.hidden = false;
   document.documentElement.classList.add("auth-pending");
   document.body.classList.add("auth-locked");
@@ -529,6 +558,7 @@ async function signInWithGis(clientId) {
 
 async function signIn() {
   if (!fb || !auth) return;
+  if (membershipBlocked) { await fb.signOut(auth); return; }
   const btn = document.querySelector("#authGoogle");
   if (btn) { btn.disabled = true; btn.textContent = "Loggar in…"; }
   try {
@@ -550,9 +580,9 @@ async function signIn() {
 // vid varje poll; null = ej inloggad (proxyn anropas då inte).
 // Rättningssystemet (assets/corrections.js) delar rättningar via
 // samma Firestore/inloggning.
-window.poketraderaFirebase = () => ({db, fb, user});
+window.poketraderaFirebase = () => ({db, fb, user: membershipBlocked ? null : user});
 window.poketraderaIdToken = async () => {
-  try { return user ? await user.getIdToken() : null; }
+  try { return user && !membershipBlocked ? await user.getIdToken() : null; }
   catch { return null; }
 };
 
@@ -585,22 +615,61 @@ if (!cfg) {
       if (redirectErr) gateMessage = "Förra inloggningsförsöket kom inte vidare (" +
         (redirectErr.code || redirectErr.message || redirectErr) +
         "). Tryck på Logga in med Google igen.";
-      authMod.onAuthStateChanged(auth, async u => {
-        user = u;
-        document.dispatchEvent(new CustomEvent("poketradera-auth",
-          {detail: {signedIn: !!u}}));
+      authMod.onAuthStateChanged(auth, u => {
+        if (memberUnsub) memberUnsub();
+        memberUnsub = null;
+        const generation = ++memberGeneration;
+        clearSubs(); stopPresence();
+        usersCache = []; allMsgs = []; pmMsgs = []; pmTo = null;
+        user = u; memberProfile = null; memberVerified = false;
+        membershipBlocked = false; profileMissing = false; lastPresenceWrite = 0; presenceBusy = false;
+        const notifyAuth = () => document.dispatchEvent(new CustomEvent("poketradera-auth",
+          {detail: {signedIn: !!user && !membershipBlocked}}));
+        notifyAuth(); publishMember();
         if (u) {
           rememberAuthHint(true);
           hideGate();
-          // Presence (online-lista) + prenumerationer som lever
-          // även med stängd panel, så olästa PM syns på 💬-ikonen.
-          startPresence();
-          startSubs();
+          let started = false;
+          // Admin-UI får bara använda bekräftade serverdata, aldrig cache eller
+          // optimistiska lokala ändringar. Firestore-reglerna är den verkliga spärren.
+          memberUnsub = fb.onSnapshot(fb.doc(db, "users", u.uid),
+            {includeMetadataChanges: true}, snap => {
+              if (generation !== memberGeneration) return;
+              // Lokal presence-write får inte stänga en öppen adminpanel eller
+              // ge ny behörighet: behåll senaste bekräftade serverprofil.
+              const confirmed = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
+              if (confirmed) {
+                memberVerified = true;
+                memberProfile = snap.exists() ? snap.data() : null;
+                profileMissing = !snap.exists();
+                const blocked = memberProfile?.status === "suspended";
+                if (blocked !== membershipBlocked) {
+                  membershipBlocked = blocked;
+                  notifyAuth();
+                }
+              }
+              if (membershipBlocked) {
+                started = false;
+                clearSubs(); stopPresence();
+                usersCache = []; allMsgs = []; pmMsgs = []; pmTo = null;
+                setPanel(false);
+                showGate("Ditt medlemskonto är avstängt. Kontakta en administratör.");
+              } else if (!started && memberVerified) {
+                started = true;
+                hideGate();
+                startPresence(); startSubs();
+              } else if (confirmed && profileMissing) writePresence();
+              publishMember();
+            }, () => {
+              if (generation !== memberGeneration) return;
+              memberVerified = false;
+              publishMember();
+              if (!started && !membershipBlocked) {
+                started = true; startPresence(); startSubs();
+              }
+            });
         } else {
           rememberAuthHint(false);
-          stopPresence();
-          clearSubs();
-          usersCache = []; allMsgs = []; pmMsgs = []; pmTo = null;
           showGate(gateMessage);
         }
         renderChatState();

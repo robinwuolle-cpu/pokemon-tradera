@@ -25,6 +25,6 @@ for (const f of ["index.html", "vinted.html", "mix.html"])
   check(f + " cache-bust inställningar",
     read(f).includes("menu-panel.js?v=20261220installningar") &&
     read(f).includes("style.css?v=20261220installningar"));
-check("SW v118", read("sw.js").includes("pokescalpergang-v118"));
+check("SW v119", read("sw.js").includes("pokescalpergang-v119"));
 console.log(fails ? `\n${fails} FAIL` : "\nmenu-settings OK");
 process.exit(fails ? 1 : 0);

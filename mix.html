@@ -67,6 +67,8 @@ html:not(.auth-pending) #authGate{display:none}
 </style>
 <link rel="stylesheet" href="assets/style.css?v=20261220installningar" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="assets/style.css?v=20261220installningar"></noscript>
+<link rel="stylesheet" href="assets/members.css?v=20261220members" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="assets/members.css?v=20261220members"></noscript>
 </head>
 <body data-source="mix">
 <div id="loadingScreen" role="status" aria-label="Laddar PokéScalperGang">
@@ -210,7 +212,7 @@ html:not(.auth-pending) #authGate{display:none}
 <script>
 document.getElementById("syncBtn").addEventListener("click", () => syncDialog());
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js?v=20261219felsokning").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=20261220members").catch(() => {});
 </script>
 <script src="assets/menu-panel.js?v=20261220installningar"></script>
 <script src="assets/notice-menu.js?v=20261220notismeny"></script>
@@ -218,6 +220,7 @@ if ("serviceWorker" in navigator)
 <script src="assets/firebase-config.js?v=20261219felsokning"></script>
 <script src="assets/proxy-config.js?v=20261219proxy"></script>
 <script src="assets/realtime-bids.js?v=20261219felsokning"></script>
-<script type="module" src="assets/auth-chat.js?v=20261219felsokning"></script>
+<script type="module" src="assets/auth-chat.js?v=20261220members"></script>
+<script src="assets/members.js?v=20261220members"></script>
 </body>
 </html>

@@ -26,23 +26,113 @@ service cloud.firestore {
         && request.resource.data.text.size() <= 500;
     }
 
-    // Användarposter för online-/PM-listan: inloggade läser, var och en
-    // skriver bara sin egen post.
-    match /users/{uid} {
-      allow read: if signedIn();
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'photo', 'lastSeen'])
-        && request.resource.data.name is string
+    function memberPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+    function activeMember() {
+      // Äldre konton utan medlemsfält och nya konton är aktiva som standard.
+      return signedIn() && (!exists(memberPath(request.auth.uid))
+        || get(memberPath(request.auth.uid)).data.get('status', 'active') == 'active');
+    }
+    function myRole() {
+      return get(memberPath(request.auth.uid)).data.get('role', 'member');
+    }
+    function staff() {
+      return activeMember() && exists(memberPath(request.auth.uid))
+        && myRole() in ['owner', 'admin'];
+    }
+    function owner() {
+      return staff() && myRole() == 'owner';
+    }
+    function validProfile() {
+      return request.resource.data.name is string
         && request.resource.data.name.size() <= 100
-        && ownName(request.resource.data.name);
+        && ownName(request.resource.data.name)
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() <= 2048
+        && request.resource.data.lastSeen == request.time;
+    }
+    function auditPath(id) {
+      return /databases/$(database)/documents/memberAudit/$(id);
+    }
+    function validAdminChange(uid) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return staff() && request.auth.uid != uid
+        && before.get('role', 'member') != 'owner'
+        && (owner() || before.get('role', 'member') != 'admin')
+        && after.diff(before).affectedKeys().hasOnly(
+             ['role', 'status', 'lastAdminAction'])
+        && after.role in ['member', 'premium', 'admin']
+        && (owner() || after.role != 'admin')
+        && after.status in ['active', 'suspended']
+        && (after.role != before.get('role', 'member')
+          || after.status != before.get('status', 'active'))
+        && after.lastAdminAction is string
+        && after.lastAdminAction.size() <= 100
+        && !exists(auditPath(after.lastAdminAction))
+        && getAfter(auditPath(after.lastAdminAction)).data.targetUid == uid
+        && getAfter(auditPath(after.lastAdminAction)).data.actorUid == request.auth.uid;
+    }
+
+    // Befintlig presence-lista. Roller/status är endast admin-skrivbara;
+    // ägaren utses uttryckligen i Firebase-konsolen (aldrig första inloggningen).
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || activeMember());
+      allow list: if activeMember() && request.query.limit <= 100;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'lastSeen', 'firstSeen'])
+        && validProfile()
+        && (!('firstSeen' in request.resource.data)
+          || request.resource.data.firstSeen == request.time);
+      allow update: if (activeMember() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'photo', 'lastSeen'])
+        && validProfile()) || validAdminChange(uid);
       allow delete: if false;
+    }
+
+    // Revisionslogg: en roll-/statusändring och dess logg måste ske i samma
+    // batch/transaction. Loggen kan inte förfalskas, ändras eller raderas.
+    match /memberAudit/{id} {
+      allow get: if staff();
+      allow list: if staff() && request.query.limit <= 100;
+      allow create: if staff()
+        && request.resource.data.keys().hasOnly(
+          ['actorUid', 'targetUid', 'oldRole', 'newRole', 'oldStatus', 'newStatus', 'ts'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.targetUid is string
+        && request.resource.data.ts == request.time
+        && exists(memberPath(request.resource.data.targetUid))
+        && get(memberPath(request.resource.data.targetUid)).data.get('lastAdminAction', '') != id
+        && getAfter(memberPath(request.resource.data.targetUid)).data.lastAdminAction == id
+        && request.resource.data.oldRole == get(memberPath(request.resource.data.targetUid)).data.get('role', 'member')
+        && request.resource.data.newRole == getAfter(memberPath(request.resource.data.targetUid)).data.role
+        && request.resource.data.oldStatus == get(memberPath(request.resource.data.targetUid)).data.get('status', 'active')
+        && request.resource.data.newStatus == getAfter(memberPath(request.resource.data.targetUid)).data.status;
+      allow update, delete: if false;
+    }
+
+    // En gemensam systemnotis. Ingen betald push-tjänst eller servernyckel.
+    match /systemNotices/current {
+      allow get: if activeMember();
+      allow list: if false;
+      allow create, update: if staff()
+        && request.resource.data.keys().hasOnly(['title', 'body', 'actorUid', 'ts'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 500
+        && request.resource.data.ts == request.time;
+      allow delete: if staff();
     }
 
     // Allmän chatt.
     match /chatMessages/{id} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if activeMember();
+      allow create: if activeMember()
         && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'ts'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string
@@ -57,9 +147,9 @@ service cloud.firestore {
     // avsändare + mottagare läser; bara avsändaren
     // skapar, och participants måste vara exakt de två.
     match /whispers/{id} {
-      allow read: if signedIn()
+      allow read: if activeMember()
         && request.auth.uid in resource.data.participants;
-      allow create: if signedIn()
+      allow create: if activeMember()
         && request.resource.data.keys().hasOnly(
              ['fromUid', 'fromName', 'toUid', 'toName', 'participants', 'text', 'ts'])
         && request.resource.data.fromUid == request.auth.uid
@@ -122,9 +212,9 @@ service cloud.firestore {
           && request.resource.data.approvals == []
           && request.resource.data.ts == request.time;
       }
-      allow read: if signedIn();
-      allow create: if signedIn() && validCorrection();
-      allow update: if signedIn() && (
+      allow read: if activeMember();
+      allow create: if activeMember() && validCorrection();
+      allow update: if activeMember() && (
         // Godkännande: bara approvals ändras, eget uid läggs till,
         // aldrig på egen rättning, aldrig dubbelt.
         (request.resource.data.diff(resource.data)
@@ -140,7 +230,7 @@ service cloud.firestore {
             && (resource.data.byUid == request.auth.uid
                 || resource.data.approvals.size() > 5))
       );
-      allow delete: if signedIn() && resource.data.byUid == request.auth.uid;
+      allow delete: if activeMember() && resource.data.byUid == request.auth.uid;
     }
 
     // Allt annat stängt.

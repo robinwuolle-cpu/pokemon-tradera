@@ -259,3 +259,12 @@ För att stänga av: `"authorized": false` i
 `PRICECHARTING_SCRAPING_AUTHORIZED=0`. Vid tillbakadraget
 tillstånd ska även tidigare hämtade PriceCharting-priser tas bort.
 Offline-regressionstester: `python3 tests/test_pricecharting.py`.
+
+## Medlemmar och adminpanel (Spark)
+
+Samma Google-inloggning som chatten. ☰ → Mitt konto visar eget UID och roll.
+Ägaren kan utse admins, ändra medlemsroller och hantera avstängningar.
+Adminpanelen har medlemslista, systemnotis och revisionslogg.
+Inga betalda molnfunktioner behövs. Följ [ADMIN-SETUP.md](ADMIN-SETUP.md)
+för att testa/publicera Firestore-reglerna och utse första ägaren i Firebase Console.
+Den statiska annonsdatan är fortfarande publik på GitHub Pages.

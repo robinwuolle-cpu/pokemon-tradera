@@ -1,0 +1,60 @@
+// Run ONLY against a local Firestore emulator (never production).
+// Requires firebase & @firebase/rules-unit-testing; instructions in ADMIN-SETUP.md.
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const {initializeTestEnvironment,assertFails,assertSucceeds}=require("@firebase/rules-unit-testing");
+const {doc,collection,getDoc,getDocs,setDoc,updateDoc,query,limit,writeBatch,serverTimestamp}=require("firebase/firestore");
+(async()=>{
+  if (!process.env.FIRESTORE_EMULATOR_HOST) throw Error("Local emulator required");
+  const env=await initializeTestEnvironment({projectId:"demo-poketradera",firestore:{rules:fs.readFileSync("firestore.rules","utf8")}});
+  try {
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async context=>{
+      const db=context.firestore();
+      for(const [uid,role] of [["owner","owner"],["admin","admin"],["member","member"],["other","member"]])
+        await setDoc(doc(db,"users",uid),{name:uid,photo:"",lastSeen:serverTimestamp(),role,status:"active"});
+      await setDoc(doc(db,"chatMessages","chat"),{uid:"owner",name:"owner",text:"hello",ts:serverTimestamp()});
+      await setDoc(doc(db,"whispers","pm"),{fromUid:"owner",toUid:"other",participants:["owner","other"]});
+    });
+    const db=uid=>env.authenticatedContext(uid,{name:uid}).firestore();
+    const anon=env.unauthenticatedContext().firestore();
+    const change=(db,actor,target,oldRole,newRole,oldStatus,newStatus,id)=>{
+      const batch=writeBatch(db);
+      batch.update(doc(db,"users",target),{role:newRole,status:newStatus,lastAdminAction:id});
+      batch.set(doc(db,"memberAudit",id),{actorUid:actor,targetUid:target,oldRole,newRole,oldStatus,newStatus,ts:serverTimestamp()});
+      return batch.commit();
+    };
+    await assertFails(getDocs(query(collection(anon,"users"),limit(50))));
+    await assertSucceeds(getDocs(query(collection(db("admin"),"users"),limit(50))));
+    await assertFails(setDoc(doc(db("new"),"users","new"),{name:"new",photo:"",lastSeen:serverTimestamp(),role:"owner"}));
+    await assertSucceeds(setDoc(doc(db("new"),"users","new"),{name:"new",photo:"",lastSeen:serverTimestamp(),firstSeen:serverTimestamp()}));
+    await assertFails(updateDoc(doc(db("member"),"users","member"),{role:"admin"}));
+    await assertSucceeds(updateDoc(doc(db("member"),"users","member"),{lastSeen:serverTimestamp()}));
+    await assertFails(updateDoc(doc(db("admin"),"users","member"),{role:"premium",status:"active",lastAdminAction:"missing"}));
+    await assertFails(change(db("admin"),"admin","member","member","admin","active","active","bad1"));
+    await assertFails(change(db("admin"),"admin","owner","owner","member","active","active","bad2"));
+    await assertFails(change(db("owner"),"owner","owner","owner","member","active","active","bad3"));
+    await assertFails(change(db("owner"),"owner","member","member","owner","active","active","bad4"));
+    await assertSucceeds(change(db("owner"),"owner","member","member","admin","active","active","good1"));
+    await assertFails(change(db("admin"),"admin","member","admin","member","active","active","bad5"));
+    await assertSucceeds(change(db("admin"),"admin","other","member","premium","active","active","good2"));
+    await assertSucceeds(change(db("admin"),"admin","other","premium","premium","active","suspended","good3"));
+    await assertSucceeds(getDoc(doc(db("other"),"users","other"))); // kan se egen status
+    await assertFails(getDoc(doc(db("other"),"chatMessages","chat")));
+    await assertFails(getDoc(doc(db("other"),"whispers","pm")));
+    await assertFails(updateDoc(doc(db("other"),"users","other"),{lastSeen:serverTimestamp()}));
+    await assertFails(getDocs(query(collection(db("new"),"memberAudit"),limit(50))));
+    await assertFails(getDoc(doc(db("admin"),"whispers","pm"))); // admin kan inte läsa andras PM
+    await assertSucceeds(getDoc(doc(db("owner"),"memberAudit","good1")));
+    await assertFails(setDoc(doc(db("owner"),"memberAudit","fake"),{actorUid:"owner",targetUid:"member",oldRole:"member",newRole:"admin",oldStatus:"active",newStatus:"active",ts:serverTimestamp()}));
+    await assertFails(updateDoc(doc(db("owner"),"memberAudit","good1"),{newRole:"owner"}));
+    const data={title:"Test",body:"Info",actorUid:"admin",ts:serverTimestamp()};
+    await assertFails(setDoc(doc(db("new"),"systemNotices","current"),{...data,actorUid:"new"}));
+    await assertSucceeds(setDoc(doc(db("admin"),"systemNotices","current"),data));
+    await assertSucceeds(getDoc(doc(db("new"),"systemNotices","current")));
+    await assertFails(getDoc(doc(db("other"),"systemNotices","current")));
+    await assertSucceeds(change(db("admin"),"admin","other","premium","premium","suspended","active","good4"));
+    assert.equal((await getDoc(doc(db("other"),"users","other"))).data().status,"active");
+    console.log("Firestore emulator membership rules OK");
+  } finally {await env.cleanup();}
+})().catch(err=>{console.error(err);process.exitCode=1;});
