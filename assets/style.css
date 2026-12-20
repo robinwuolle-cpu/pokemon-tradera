@@ -424,6 +424,9 @@ main{gap:18px;padding-bottom:32px}
 .menu-panel .controls label{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:50px}
 .menu-panel .toolbtn{min-height:48px;border-radius:12px;align-self:stretch;text-align:left}
 .menu-panel-close{border-radius:12px}
+.menu-section{display:flex;flex-direction:column;gap:12px}
+.menu-section-head{margin:10px 2px 0;font-size:15px;letter-spacing:.02em;color:var(--muted,#9aa3b8);text-transform:uppercase}
+.menu-section:first-child .menu-section-head{margin-top:0}
 
 /* Kortsök, chatt, galleri, guide: samma radier/skuggor. */
 .poke-search-results{border-radius:var(--radius);padding:16px}
