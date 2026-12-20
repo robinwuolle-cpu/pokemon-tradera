@@ -857,6 +857,14 @@ function checkPriceAlarms(){
 // #newDealNotify stänger av; ikryssning begär notistillstånd.
 const NEW_DEAL_MIN_VALUE_SEK = 500;
 const NEW_DEAL_MAX_RATIO = 0.10;
+// Stärkta fyndnotiser (Robin 2026-12-20 "Alla 3"): dyrare kort
+// räcker med större marginal i kronor — värde ≥1 000 kr och
+// bud/pris ≤25 % av värdet är också fynd, inte bara ≤10 %.
+const NEW_DEAL_BIG_VALUE_SEK = 1000;
+const NEW_DEAL_BIG_MAX_RATIO = 0.25;
+const isDealRatio = (value, price) => price != null && !!value &&
+  ((value >= NEW_DEAL_MIN_VALUE_SEK && price <= value * NEW_DEAL_MAX_RATIO) ||
+   (value >= NEW_DEAL_BIG_VALUE_SEK && price <= value * NEW_DEAL_BIG_MAX_RATIO));
 const NEW_DEAL_KEY = "pokemon-newdeal-notify-v1";
 function newDealEnabled(){
   try { return localStorage.getItem(NEW_DEAL_KEY) !== "0"; }
@@ -870,8 +878,7 @@ function isNewDeal(c){
   // inte trigga fyndnotis (samma regel som Vinted-sidan).
   if (isVinted(c) && c.buyerTotalPriceSek == null) return false;
   const price = c.currentPriceSek;
-  if (!value || value < NEW_DEAL_MIN_VALUE_SEK) return false;
-  if (price == null || price > value * NEW_DEAL_MAX_RATIO) return false;
+  if (!isDealRatio(value, price)) return false;
   return !!maxBidFor(c);
 }
 function checkNewDealNotifications(freshGroups){
@@ -893,8 +900,9 @@ function checkNewDealNotifications(freshGroups){
     }
     if (hits.length > 5)
       showNotice("💎 Fler nya fynd på " + SOURCE_LABEL[source],
-        `${hits.length - 5} till med värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr ` +
-        `och bud/pris ≤${Math.round(NEW_DEAL_MAX_RATIO * 100)} % av värdet:`,
+        `${hits.length - 5} till fynd (värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr ` +
+        `och bud/pris ≤${Math.round(NEW_DEAL_MAX_RATIO * 100)} %, eller ` +
+        `värde ≥${NEW_DEAL_BIG_VALUE_SEK} kr och ≤${Math.round(NEW_DEAL_BIG_MAX_RATIO * 100)} %):`,
         null, hits.slice(5, 15).map(c => ({url: listingUrl(c), text: c.title})));
   }
 }
@@ -922,10 +930,47 @@ function checkEndingSoonNotifications(){
         listingUrl(c));
   }
 }
+// Fynd som slutar snart (Robin 2026-12-20 "Alla 3"): fyndnotisen
+// ovan gäller bara NYA annonser — ett fynd som legat ute missades
+// helt. Nu notiseras även befintliga Tradera-fynd med ≤60 min
+// kvar: exakt matchning, värde ≥500 kr, bud ≤50 % av värdet och
+// under maxbudet. En gång per annons, max 3 per kontroll,
+// högst värde först. Samma av/på-kryssruta som nya fynd.
+const ENDING_DEAL_MAX_RATIO = 0.50;
+function isEndingDeal(c, now){
+  if (isVinted(c) || isEndedCard(c) || markOf(c) === "uninterested")
+    return false;
+  const left = new Date(c.endDate) - now;
+  if (!(left > 0 && left <= 60 * 60 * 1000)) return false;
+  if (!verifiedComparison(c)) return false;
+  const value = effectivePriceSek(c), price = c.currentPriceSek;
+  if (!value || value < NEW_DEAL_MIN_VALUE_SEK) return false;
+  if (price == null || price > value * ENDING_DEAL_MAX_RATIO) return false;
+  const mb = maxBidFor(c);
+  return !!mb && price < mb.mb;
+}
+function checkEndingDealNotifications(){
+  if (!newDealEnabled()) return;
+  const now = Date.now();
+  const hits = visibleCards().filter(c => isEndingDeal(c, now))
+    .sort((a, b) => effectivePriceSek(b) - effectivePriceSek(a));
+  for (const c of hits.slice(0, 3)) {
+    const mb = maxBidFor(c);
+    notifyOnce("endingdeal:" + rawCardKey(c),
+      "💎 Fynd slutar snart på Tradera",
+      `${c.title} — ${timeLeft(c.endDate)}, bud ${kr(c.currentPriceSek)}, ` +
+      `värde ${kr(effectivePriceSek(c))}, maxbud ${kr(mb.mb)}` +
+      (mb.exclShip ? " EXKLUSIVE FRAKT" : ""),
+      listingUrl(c));
+  }
+}
 // iOS pausar timers i bakgrunden: kontrollera direkt när appen
 // kommer tillbaka i förgrunden, så 5-minutersnotisen inte missas.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) checkEndingSoonNotifications();
+  if (!document.hidden) {
+    checkEndingSoonNotifications();
+    checkEndingDealNotifications();
+  }
 });
 
 // --- Robins 10 uppdateringar: delade hjälpare -----------------------
@@ -2323,7 +2368,18 @@ async function fetchJson(url){
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
+let loadDataRunning = false, lastLoadDataAt = 0;
 async function loadData(){
+  // Snabbare hämtning (Robin 2026-12-20 "Alla 3"): poll var
+  // 2:a minut + direkt vid återkomst till fliken. Vakten hindrar
+  // överlappande hämtningar att skriva över varandra.
+  if (loadDataRunning) return;
+  loadDataRunning = true;
+  lastLoadDataAt = Date.now();
+  try { await loadDataInner(); }
+  finally { loadDataRunning = false; }
+}
+async function loadDataInner(){
   reloadStoresFromStorage();
   // Mix-vyn hämtar båda källorna; faller en visas den andra med
   // varning i stället för tom lista.
@@ -2396,6 +2452,7 @@ async function loadData(){
   checkNewDealNotifications(checkFavoriteNotifications());
   checkPriceAlarms();
   checkEndingSoonNotifications();
+  checkEndingDealNotifications();
   // Spara slutpriset i den märkta kopian, så det finns kvar även
   // efter att serverns slutpriscache (14 dagar) rensats.
   // Sista bud = slutpris när det är känt (Robin 2026-12-19: sista
@@ -2443,7 +2500,10 @@ async function loadData(){
   // alla bilder och frös mobilen med 2000+ kort.
   let tick = 0;
   setInterval(() => {
-   if (++tick % 30 === 0) checkEndingSoonNotifications();
+   if (++tick % 30 === 0) {
+     checkEndingSoonNotifications();
+     checkEndingDealNotifications();
+   }
    for (const el of document.querySelectorAll("[data-end]")) {
     const left = new Date(el.dataset.end) - Date.now();
     // Ett kort som passerar sluttid medan sidan är öppen ligger
@@ -2517,9 +2577,15 @@ window.addEventListener("focus", () => {
     } catch (e) { showNotice("Synk misslyckades", e.message); }
   }
   loadData();
-  // Färsk data var 5:e minut medan sidan/appen är öppen: nya
-  // favoritträffar, prislarm och bud uppdateras utan omladdning.
-  setInterval(loadData, 5 * 60 * 1000);
+  // Färsk data var 2:a minut medan sidan/appen är öppen (Robin
+  // 2026-12-20, förut var 5:e): nya favoritträffar, fyndnotiser,
+  // prislarm och bud uppdateras utan omladdning. Dold flik
+  // hämtar inte; vid återkomst hämtas direkt om >2 min gått.
+  setInterval(() => { if (!document.hidden) loadData(); }, 2 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - lastLoadDataAt > 2 * 60 * 1000)
+      loadData();
+  });
 })();
 for (const id of ["q","kind","sort","onlyMatched","hideOverMaxbid","profitFirst","condition","quickBuy","dupCheapest","hideOwned"])
   $(id).addEventListener("input", () => {

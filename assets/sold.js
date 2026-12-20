@@ -59,7 +59,12 @@
   }
   async function ensureNewest(){
     await loadIndex();
-    if (index?.months?.[0]) await loadMonth(index.months[0]).catch(()=>{});
+    // Fler sålda i värdet (Robin 2026-12-20 "Alla 3"): ladda de
+    // två senaste månaderna, inte bara den nyaste. Vid månadsskifte
+    // föll annars nästan alla sålda ur snittet (CM+PC+sålda) tills
+    // någon öppnade Avslutade och laddade äldre månad för hand.
+    const months = (index?.months || []).slice(0, 2);
+    await Promise.all(months.map(m => loadMonth(m).catch(()=>{})));
     return index;
   }
   // Marknadsrutan ska ha aktuellt arkiv även under en lång session.

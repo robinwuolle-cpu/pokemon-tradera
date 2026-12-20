@@ -10,8 +10,8 @@ check("app maxbud båda",read("assets/app.js").includes("maxbud ${kr(r.mb)}"));
 check("vinted maxpris båda",read("assets/vinted.js").includes("maxpris ${kr(r.mb)}"));
 check("sold jap bigGap",read("assets/sold.js").includes("bigGap: !!(pc.cmSek"));
 for(const f of["index.html","vinted.html","mix.html"])
- check(f+" bust",read(f).includes("20261220pccmbothfix"));
-check("SW v162",read("sw.js").includes("pokescalpergang-v162"));
+ check(f+" bust",read(f).includes("20261220stark3"));
+check("SW v163",read("sw.js").includes("pokescalpergang-v163"));
 // Gyarados: CM 1167 -> maxbud 864, PC 1987 -> 1471 (exkl frakt);
 // vinst vid 584: CM 583, PC 1403.
 check("CM maxbud",Math.floor(1167/1.35)===864);

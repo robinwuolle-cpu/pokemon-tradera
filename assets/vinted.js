@@ -299,6 +299,12 @@
   // delas med app.js (samma NOTIFIED_KEY) så Mix/Vinted inte
   // dubbelnotiserar samma annons.
   const NEW_DEAL_MIN_VALUE_SEK=500, NEW_DEAL_MAX_RATIO=0.10;
+  // Stärkta fyndnotiser (Robin 2026-12-20, samma som app.js):
+  // värde ≥1 000 kr och pris ≤25 % av värdet är också fynd.
+  const NEW_DEAL_BIG_VALUE_SEK=1000, NEW_DEAL_BIG_MAX_RATIO=0.25;
+  const isDealRatio=(value,price)=>price!=null&&!!value&&
+    ((value>=NEW_DEAL_MIN_VALUE_SEK&&price<=value*NEW_DEAL_MAX_RATIO)||
+     (value>=NEW_DEAL_BIG_VALUE_SEK&&price<=value*NEW_DEAL_BIG_MAX_RATIO));
   const NEW_DEAL_KEY="pokemon-newdeal-notify-v1";
   const NOTIFIED_KEY="pokemon-tradera-notified-v1";
   const newDealEnabled=()=>{try{return localStorage.getItem(NEW_DEAL_KEY)!=="0";}catch{return true;}};
@@ -347,8 +353,7 @@
   const isNewDeal=c=>{
     if(marks[cardKey(c)]==="uninterested"||!isMatched(c))return false;
     const value=effectivePriceSek(c), price=totalSek(c);
-    return !!value&&value>=NEW_DEAL_MIN_VALUE_SEK&&price!=null&&
-      price<=value*NEW_DEAL_MAX_RATIO&&!!maxPriceSek(c);
+    return isDealRatio(value,price)&&!!maxPriceSek(c);
   };
   function checkNewDealNotifications(freshGroups){
     if(!newDealEnabled())return;
@@ -364,7 +369,7 @@
           c.url);
       if(hits.length>5)
         showNotice("💎 Fler nya fynd på Vinted",
-          `${hits.length-5} till med värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr och pris ≤${Math.round(NEW_DEAL_MAX_RATIO*100)} % av värdet:`,
+          `${hits.length-5} till fynd (värde ≥${NEW_DEAL_MIN_VALUE_SEK} kr och pris ≤${Math.round(NEW_DEAL_MAX_RATIO*100)} %, eller värde ≥${NEW_DEAL_BIG_VALUE_SEK} kr och ≤${Math.round(NEW_DEAL_BIG_MAX_RATIO*100)} %):`,
           null,hits.slice(5,15).map(c=>({url:c.url,text:c.title})));
     }
   }
@@ -1022,8 +1027,19 @@
   document.addEventListener("poketradera-correction-change",e=>{
     const c=visibleCards().find(x=>cardKey(x)===e.detail.key);
     if(c)manualMatchPrompt(c);});
-  loadVinted();
-  // Färsk data var 5:e minut medan sidan är öppen (som Tradera):
-  // favoritnotiser/priser uppdateras utan omladdning.
-  setInterval(loadVinted,5*60*1000);
+  // Snabbare hämtning (Robin 2026-12-20, som Tradera): var 2:a
+  // minut, dold flik hämtar inte, direkt vid återkomst om >2 min.
+  let loadVintedRunning=false,lastLoadVintedAt=0;
+  const loadVintedGuarded=()=>{
+    if(loadVintedRunning)return;
+    loadVintedRunning=true;lastLoadVintedAt=Date.now();
+    Promise.resolve(loadVinted()).catch(()=>{})
+      .finally(()=>{loadVintedRunning=false;});
+  };
+  loadVintedGuarded();
+  setInterval(()=>{if(!document.hidden)loadVintedGuarded();},2*60*1000);
+  document.addEventListener("visibilitychange",()=>{
+    if(!document.hidden&&Date.now()-lastLoadVintedAt>2*60*1000)
+      loadVintedGuarded();
+  });
 })();

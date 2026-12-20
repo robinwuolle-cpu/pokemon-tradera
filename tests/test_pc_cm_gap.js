@@ -9,11 +9,11 @@ const check = (name, cond) => { if (!cond) { fails++; console.log("FAIL", name);
 check("sold bigGap 1.5", read("assets/sold.js").includes(">= 1.5"));
 check("search bigGap 1.5", read("assets/pokemon-search.js").includes(">= 1.5"));
 for (const f of ["index.html", "vinted.html", "mix.html", "statistik.html"]) {
-  check(f + " sold bust", read(f).includes("assets/sold.js?v=20261220pccmboth"));
+  check(f + " sold bust", read(f).includes("assets/sold.js?v=20261220stark3"));
   check(f + " search bust",
     read(f).includes("assets/pokemon-search.js?v=20261220pccmgap"));
 }
-check("SW v161", read("sw.js").includes("pokescalpergang-v161"));
+check("SW v163", read("sw.js").includes("pokescalpergang-v163"));
 
 const vm = require("vm");
 const ctx = {console, sessionStorage: {getItem: () => null, setItem() {}},
