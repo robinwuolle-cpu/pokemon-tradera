@@ -190,7 +190,11 @@ let shown = PAGE;
 // Avslutade raderar kopian (och skickbetyget följer med kopian).
 const MARKS_KEY = "pokemon-tradera-marks-v1";
 const MARKED_CARDS_KEY = "pokemon-tradera-marked-cards-v1";
-let view = location.hash === "#avslutade" ? "ended" : "all";
+// #avslutade eller #avslutade=<kort> (från Mest sålda på
+// Statistik-sidan): öppna Avslutade, med kortet sökt så
+// tabellen per kort visas direkt.
+const soldHashMatch = location.hash.match(/^#avslutade(?:=(.+))?$/);
+let view = soldHashMatch ? "ended" : "all";
 let marks = {};
 let markedCards = {};
 if (MIX) {
@@ -2170,11 +2174,19 @@ document.querySelectorAll("[data-view]").forEach(b =>
     render();
   }));
 // Djup-länk #avslutade (från Statistik-sidan): markera fliken och
-// ladda arkivet direkt, som om Avslutade tryckts.
+// ladda arkivet direkt, som om Avslutade tryckts. Med
+// #avslutade=<kort> söks kortet och vyn scrollar till tabellen.
 if (view === "ended") {
   document.querySelectorAll("[data-view]").forEach(x =>
     x.classList.toggle("active", x.dataset.view === "ended"));
-  ensureSoldArchive();
+  if (soldHashMatch && soldHashMatch[1]) {
+    try { $("q").value = decodeURIComponent(soldHashMatch[1]); } catch {}
+    ensureSoldArchive().then(() => {
+      render();
+      const panel = document.getElementById("soldTablePanel");
+      if (panel) panel.scrollIntoView({behavior: "smooth", block: "start"});
+    });
+  } else ensureSoldArchive();
 }
 
 let tickerStarted = false;

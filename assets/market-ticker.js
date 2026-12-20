@@ -5,6 +5,9 @@
 // annars marknadsindex mot sparat värde (index − 100).
 // Uppdateras var 5:e minut medan sidan är synlig (arkivet
 // hämtas färskt, SoldArchive.refreshMarket stryper själv).
+// Uppdateringen animeras (Robin 2026-12-20): linjen ritar sig
+// själv, slutpunkten poppar och % räknar till nya värdet —
+// bara när siffran faktiskt ändrats, aldrig vid reduced motion.
 (() => {
   "use strict";
   const num = n => n.toLocaleString("sv-SE",
@@ -33,7 +36,7 @@
       .join(" ");
     const last = xy[xy.length - 1];
     return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">` +
-      `<polyline points="${line}" class="mt-line ${up ? "mt-up" : "mt-down"}"/>` +
+      `<polyline points="${line}" pathLength="1" class="mt-line ${up ? "mt-up" : "mt-down"}"/>` +
       `<circle cx="${Math.round(last[0] * 10) / 10}" cy="${Math.round(last[1] * 10) / 10}" r="2" class="mt-dot ${up ? "mt-up" : "mt-down"}"/></svg>`;
   }
   const api = {tickerModel, sparklineSvg};
@@ -57,6 +60,34 @@
   place();
   new MutationObserver(place).observe(nav, {childList: true});
 
+  const reducedMotion = () => window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let lastKey = null, lastPct = null, countRaf = 0, animTimer = 0;
+  function animate(model) {
+    // Linjen ritar sig + punkten poppar (CSS), % räknar upp/ner
+    // från förra värdet (0 vid första visningen).
+    link.classList.remove("mt-anim");
+    void link.offsetWidth; // starta om animationen
+    link.classList.add("mt-anim");
+    clearTimeout(animTimer);
+    animTimer = setTimeout(() => link.classList.remove("mt-anim"), 1200);
+    const pctEl = link.querySelector(".mt-pct");
+    const from = lastPct == null ? 0 : lastPct, to = model.pct;
+    cancelAnimationFrame(countRaf);
+    if (reducedMotion() || from === to) {
+      pctEl.textContent = `${to > 0 ? "+" : ""}${num(to)}%`;
+      return;
+    }
+    const t0 = performance.now(), dur = 700;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - k, 3);
+      const v = from + (to - from) * eased;
+      pctEl.textContent = `${v > 0 ? "+" : ""}${num(v)}%`;
+      if (k < 1) countRaf = requestAnimationFrame(step);
+    };
+    countRaf = requestAnimationFrame(step);
+  }
   async function update() {
     try {
       const SA = window.SoldArchive;
@@ -67,16 +98,21 @@
         index.generatedAt, SA.isVerified);
       const model = tickerModel(m);
       if (!model) return;
-      link.querySelector(".mt-graph").innerHTML =
-        sparklineSvg(model.points, model.up);
-      const pctEl = link.querySelector(".mt-pct");
-      pctEl.textContent = `${model.pct > 0 ? "+" : ""}${num(model.pct)}%`;
+      const key = model.pct.toFixed(2) + "|" + model.points.join(",");
+      const changed = key !== lastKey;
+      if (changed) {
+        link.querySelector(".mt-graph").innerHTML =
+          sparklineSvg(model.points, model.up);
+      }
       link.classList.toggle("mt-is-up", model.up);
       link.classList.toggle("mt-is-down", !model.up);
       link.title = `${model.label} · Tryck för statistik`;
       link.setAttribute("aria-label",
         `${model.label}. Tryck för statistik.`);
       link.hidden = false;
+      if (changed) animate(model);
+      lastKey = key;
+      lastPct = model.pct;
     } catch {}
   }
   update();

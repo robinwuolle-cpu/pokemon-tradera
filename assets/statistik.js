@@ -81,6 +81,9 @@
       const key = cm.idProduct;
       const g = byCard.get(key) || {name: cm.name,
         label: `${cm.name} ${cm.cardNumber || ""} · ${cm.setName || ""}`.trim(),
+        // Djup-länk till tabellen per kort i Avslutade: sökfrågan
+        // är namn + nummer + set, så rätt tryck öppnas.
+        query: `${cm.name} ${cm.cardNumber || ""} ${cm.setName || ""}`.trim(),
         count: 0, sum: 0};
       g.count++; g.sum += r.finalPriceSek;
       byCard.set(key, g);
@@ -107,10 +110,12 @@
     if (most.length)
       html += `<div class="panel"><strong>🔁 Mest sålda kort</strong>` +
         `<div class="small sold-history"><ul>` + most.map(g =>
-          `<li>${esc(g.label)} — <strong>${g.count} sålda</strong> · ` +
+          `<li><a href="index.html#avslutade=${encodeURIComponent(g.query)}" ` +
+          `title="Öppna tabellen för ${esc(g.label)}">📊 ${esc(g.label)}</a> — ` +
+          `<strong>${g.count} sålda</strong> · ` +
           `snitt ${kr(g.sum / g.count)}</li>`).join("") + `</ul></div>` +
         `<div class="small">Exakt matchade kort, verifierade slutpriser. ` +
-        `Tabell per kort finns i Avslutade och i kortsöken.</div></div>`;
+        `Tryck på ett kort så öppnas tabellen för det i Avslutade.</div></div>`;
     return html;
   }
 

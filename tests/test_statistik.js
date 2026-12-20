@@ -41,6 +41,8 @@ check("flaggad ej i dyraste", !top.dearest.some(r => r.title === "Flaggad"));
 check("mest sålda Pikachu 3", top.most[0].count === 3);
 const topHtml = ST.topSoldHtml(records, verified);
 check("topplistor renderas", topHtml.includes("Dyraste sålda") && topHtml.includes("Mest sålda kort"));
+check("mest sålda länkar tabellen", topHtml.includes(
+  'href="index.html#avslutade=' + encodeURIComponent("Pikachu 6/12 McDonald's") + '"'));
 
 const buckets = Array.from({length: 15}, (_, i) => ({
   day: `2026-12-${String(i + 1).padStart(2, "0")}`,
@@ -68,9 +70,10 @@ check("inga statistikpaneler kvar i Avslutade",
   !app.includes("endedStatsPanel") && !app.includes("activityPanel()")
   && !app.includes("PokeX.panel"));
 check("Avslutade länkar till Statistik", app.includes('href="statistik.html"'));
-check("#avslutade djup-länk", app.includes('location.hash === "#avslutade"'));
+check("#avslutade djup-länk med kort", app.includes("#avslutade(?:=")
+  && app.includes("soldHashMatch") && app.includes("soldTablePanel"));
 const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-check("SW v148 + statistik i skalet", sw.includes("pokescalpergang-v148")
+check("SW v149 + statistik i skalet", sw.includes("pokescalpergang-v149")
   && sw.includes('"statistik.html"') && sw.includes("market-ticker.js"));
 
 // Ticker: röd/grön % + sparkline, tryck = statistik.html.
@@ -87,11 +90,21 @@ check("ticker index röd -11,6", !down.up && Math.abs(down.pct + 11.6) < 1e-9);
 check("ticker utan data null", TK.tickerModel({count: 0, index: null}) === null);
 const svg = TK.sparklineSvg([90, 92, 95], true);
 check("sparkline grön linje", svg.includes("mt-line mt-up") && svg.includes("polyline"));
+check("sparkline pathLength för ritanimation", svg.includes('pathLength="1"'));
 check("sparkline röd", TK.sparklineSvg([95, 90], false).includes("mt-down"));
 check("sparkline en punkt tom", TK.sparklineSvg([90], true) === "");
 const tickerSrc = fs.readFileSync(path.join(root, "assets/market-ticker.js"), "utf8");
 check("ticker länkar statistik + bredvid bell",
   tickerSrc.includes('"statistik.html"') && tickerSrc.includes("#noticeBtn"));
+
+// Grafuppdateringen animeras bara vid ändrad siffra.
+check("ticker animerar vid ändring", tickerSrc.includes("mt-anim")
+  && tickerSrc.includes("changed") && tickerSrc.includes("requestAnimationFrame"));
+check("ticker respekterar reduced motion",
+  tickerSrc.includes("prefers-reduced-motion"));
+const styleCss = fs.readFileSync(path.join(root, "assets/style.css"), "utf8");
+check("ritanimation i CSS", styleCss.includes("@keyframes mt-draw")
+  && styleCss.includes("stroke-dashoffset") && styleCss.includes("@keyframes mt-pop"));
 
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("test_statistik OK");
