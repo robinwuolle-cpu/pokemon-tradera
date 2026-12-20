@@ -330,6 +330,25 @@ article.card.swipe-left{outline:3px solid #e3350d;outline-offset:-3px}
 .sold-table-btn{font-weight:700}
 .sold-table-panel{outline:2px solid rgba(255,203,5,.55);scroll-margin-top:120px}
 
+/* Börsgraf över sålda slutpriser (Robin 2026-12-20, OMX-stil):
+   ljus panel i mörka appen, rutnät, H/L grönt, Utv %. */
+.sold-chart{background:#f7f8f7;color:#1c1f27;border:1px solid #d8dcd8;border-radius:12px;padding:10px 12px 4px;margin:.5em 0}
+.sold-chart svg{width:100%;height:auto;display:block}
+.sc-head{display:flex;align-items:center;gap:8px;font-size:15px;padding-bottom:6px;border-bottom:1px solid #e2e5e2}
+.sc-dot-live{width:11px;height:11px;border-radius:50%;background:#1a9e54;flex:none}
+.sc-utv{margin-left:auto;font-size:12.5px;font-weight:700;background:#e8ebe8;border-radius:5px;padding:3px 8px;font-variant-numeric:tabular-nums}
+.sc-pos{color:#147a3f}.sc-neg{color:#c0392b}
+.sc-grid{stroke:#e3e6e3;stroke-width:1}
+.sc-axis{fill:#6b7280;font-size:13px;font-variant-numeric:tabular-nums}
+.sc-hl{stroke:#9aa39a;stroke-width:1;stroke-dasharray:5 4}
+.sc-line{stroke-width:2.2;stroke-linecap:round}
+.sc-up{stroke:#2e8b9a}.sc-down{stroke:#e07b39}
+.sc-dot{fill:#fff;stroke:#2e8b9a;stroke-width:2}
+.sc-tag{fill:#3fae6a}
+.sc-tag-text{fill:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.sc-last{fill:#8a8f8a}
+.sc-last-text{fill:#fff;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+
 /* ===== Designstädning alla flikar (Robin 2026-12-19) =====
    Samma innehåll/funktion, lugnare hierarki: jämna sifferrutor,
    metarader grupperade med avdelare, en tydlig huvudhandling per

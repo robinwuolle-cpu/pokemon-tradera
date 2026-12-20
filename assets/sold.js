@@ -107,6 +107,86 @@
   const dateStr = iso => iso
     ? new Date(iso).toLocaleDateString("sv-SE", {timeZone:"Europe/Stockholm"})
     : "–";
+  // Börsgraf över verifierade slutpriser (Robin 2026-12-20,
+  // referens OMX-graf): ljus panel, rutnät, prisaxel till höger,
+  // datum under, H/L-etiketter i grönt, Utv % första→senaste,
+  // senaste pris som etikett vid linjens slut. Segment upp =
+  // grön/teal, ner = orange, som börsgrafer. Bara verifierade
+  // slutpriser med bud — flaggade/pending ritas aldrig in.
+  function chartHtml(rows){
+    const pts = rows.filter(isVerified)
+      .map(r => ({t: Date.parse(r.endDate), p: r.finalPriceSek,
+                  date: r.endDate, seller: r.seller}))
+      .filter(x => Number.isFinite(x.t) && x.p > 0)
+      .sort((a,b) => a.t - b.t);
+    if (!pts.length) return "";
+    const W = 640, H = 300, L = 8, R = 64, T = 34, B = 30;
+    const iw = W - L - R, ih = H - T - B;
+    const prices = pts.map(x => x.p);
+    const hi = Math.max(...prices), lo = Math.min(...prices);
+    let dMin = lo, dMax = hi;
+    if (dMax === dMin) { dMax = hi * 1.1 + 1; dMin = Math.max(0, lo * 0.9 - 1); }
+    else { const pad = (hi - lo) * 0.12; dMax = hi + pad; dMin = Math.max(0, lo - pad); }
+    const t0 = pts[0].t, t1 = pts[pts.length-1].t;
+    const x = t => t1 === t0 ? L + iw/2 : L + (t - t0) / (t1 - t0) * iw;
+    const y = p => T + (dMax - p) / (dMax - dMin) * ih;
+    const f = n => Math.round(n * 10) / 10;
+    // Prisaxel: 4 jämna steg över domänen.
+    let grid = "";
+    for (let i = 0; i <= 4; i++) {
+      const v = dMin + (dMax - dMin) * i / 4, gy = y(v);
+      grid += `<line x1="${L}" y1="${f(gy)}" x2="${L+iw}" y2="${f(gy)}" class="sc-grid"/>` +
+        `<text x="${L+iw+8}" y="${f(gy+4)}" class="sc-axis">${Math.round(v).toLocaleString("sv-SE")}</text>`;
+    }
+    // Datumaxel: upp till 5 etiketter jämnt fördelade.
+    const spanDays = (t1 - t0) / 864e5;
+    const xLabel = t => new Date(t).toLocaleDateString("sv-SE",
+      spanDays > 300 ? {month:"short", year:"numeric", timeZone:"Europe/Stockholm"}
+        : {day:"numeric", month:"short", timeZone:"Europe/Stockholm"});
+    let xlabels = "";
+    const nLab = Math.min(5, pts.length);
+    const seen = new Set();
+    for (let i = 0; i < nLab; i++) {
+      const idx = nLab === 1 ? 0 : Math.round(i * (pts.length-1) / (nLab-1));
+      if (seen.has(idx)) continue; seen.add(idx);
+      const anchor = idx === 0 ? "start" : idx === pts.length-1 ? "end" : "middle";
+      xlabels += `<text x="${f(x(pts[idx].t))}" y="${H-8}" text-anchor="${anchor}" class="sc-axis">${esc(xLabel(pts[idx].t))}</text>`;
+    }
+    // Linjen segment för segment: upp grön, ner orange.
+    let line = "";
+    for (let i = 1; i < pts.length; i++) {
+      const up = pts[i].p >= pts[i-1].p;
+      line += `<line x1="${f(x(pts[i-1].t))}" y1="${f(y(pts[i-1].p))}" ` +
+        `x2="${f(x(pts[i].t))}" y2="${f(y(pts[i].p))}" ` +
+        `class="sc-line ${up ? "sc-up" : "sc-down"}"/>`;
+    }
+    const dots = pts.map(pt =>
+      `<circle cx="${f(x(pt.t))}" cy="${f(y(pt.p))}" r="3.5" class="sc-dot">` +
+      `<title>${esc(dateStr(pt.date))} · ${kr(pt.p)}${pt.seller ? " · " + esc(pt.seller) : ""}</title></circle>`).join("");
+    const first = pts[0].p, last = pts[pts.length-1].p;
+    const utv = pts.length > 1 && first > 0
+      ? (last >= first ? "+" : "") +
+        ((last/first - 1) * 100).toLocaleString("sv-SE",
+          {minimumFractionDigits:1, maximumFractionDigits:1}) + "%"
+      : "–";
+    const lastY = Math.min(Math.max(y(last), T + 10), T + ih - 10);
+    return `<div class="sold-chart"><div class="sc-head">` +
+      `<span class="sc-dot-live"></span><strong>Prisutveckling — sålda</strong>` +
+      `<span class="sc-utv ${last >= first ? "sc-pos" : "sc-neg"}">Utv. ${utv}</span></div>` +
+      `<svg viewBox="0 0 ${W} ${H}" role="img" ` +
+      `aria-label="Graf över ${pts.length} verifierade slutpriser, högsta ${kr(hi)}, lägsta ${kr(lo)}, senaste ${kr(last)}">` +
+      grid +
+      `<line x1="${L}" y1="${f(y(hi))}" x2="${L+iw}" y2="${f(y(hi))}" class="sc-hl"/>` +
+      `<line x1="${L}" y1="${f(y(lo))}" x2="${L+iw}" y2="${f(y(lo))}" class="sc-hl"/>` +
+      line + dots +
+      `<g><rect x="${L}" y="${f(Math.max(T, y(hi)-11))}" width="${30 + String(hi).length*8}" height="22" class="sc-tag"/>` +
+      `<text x="${L+6}" y="${f(Math.max(T, y(hi)-11)+15)}" class="sc-tag-text">H ${hi.toLocaleString("sv-SE")}</text></g>` +
+      `<g><rect x="${L}" y="${f(Math.min(T+ih-22, y(lo)-11))}" width="${30 + String(lo).length*8}" height="22" class="sc-tag"/>` +
+      `<text x="${L+6}" y="${f(Math.min(T+ih-22, y(lo)-11)+15)}" class="sc-tag-text">L ${lo.toLocaleString("sv-SE")}</text></g>` +
+      `<g><rect x="${L+iw+2}" y="${f(lastY-11)}" width="60" height="22" rx="4" class="sc-last"/>` +
+      `<text x="${L+iw+32}" y="${f(lastY+4)}" text-anchor="middle" class="sc-last-text">${last.toLocaleString("sv-SE")}</text></g>` +
+      xlabels + `</svg></div>`;
+  }
   function tableHtml(rows, title){
     if (!rows.length)
       return `<div class="small">Inga sålda med bud i arkivet för ${esc(title)} än — fylls på när auktioner avslutas.</div>`;
@@ -120,6 +200,7 @@
       `<div><span>Senaste (${dateStr(st.latestDate)})</span><strong>${kr(st.latest)}</strong></div>` +
       `<div><span>Prisnivå lägst–högst</span><strong>${kr(st.min)}–${kr(st.max)}</strong></div></div>`;
     else html += `<div class="small">Inga verifierade slutpriser än — snitt räknas bara på verifierade.</div>`;
+    html += chartHtml(rows);
     if (flagged.length)
       html += `<div class="small">⚠️ ${flagged.length} slutpris flaggade och ej med i snittet (se tabellen).</div>`;
     if (pending.length)
@@ -248,7 +329,7 @@
     return `<div class="small" data-sold-avg="${cm.idProduct}"></div>`;
   }
   window.SoldArchive = {loadIndex, ensureNewest, loadOlder, hasOlder,
-    records, rowsFor, stats, tableHtml, isVerified, flagOf, avgLine,
+    records, rowsFor, stats, tableHtml, chartHtml, isVerified, flagOf, avgLine,
     avgStats, blended,
     get index(){ return index; },
     get loadedMonths(){ return loadedMonths; }};
