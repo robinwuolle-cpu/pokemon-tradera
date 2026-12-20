@@ -1682,6 +1682,20 @@ function cardHtml(c, dupGroups){
     // "–" (bulk/osäkert/graderat utan pris, vinst som väntar
     // slutpris) renderas inte alls — bara siffror som finns
     // visas. Annonsprofilen klonar kortet och ärver regeln.
+    // Stor PC/CM-skillnad (Robin 2026-12-20): maxbud + vinst
+    // räknas på BÅDA källorna var för sig, inte bara snittet.
+    const srcFactor = cond ? CONDITION_FACTOR[cond] : 1;
+    const srcShip = exclShip ? 0 : (c.shippingSek || 0);
+    const srcRows = blend && blend.bigGap && blend.cmSek && blend.pcSek
+      ? [["CM", blend.cmSek], ["PC", blend.pcSek]].map(([n, v]) => {
+          const val = Math.round(v * srcFactor);
+          return {n, mb: Math.floor(val / 1.35 - srcShip),
+            out: outcomeAtPrice(val, nowPrice, srcShip)};
+        }) : null;
+    const srcMbLine = srcRows
+      ? `<small>${srcRows.map(r => `${r.n} maxbud ${kr(r.mb)}`).join(" · ")}</small>` : "";
+    const srcOutLine = srcRows && nowPrice != null && !endedPendingFinal
+      ? `<small>${srcRows.map(r => `${r.n} ${r.out.amount < 0 ? "förlust" : "vinst"} ${outcomeText(r.out)}`).join(" · ")}</small>` : "";
     const quickCells = [];
     if (nowPrice != null) quickCells.push(
       `<div data-live-cell class="${mb != null && !endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span data-live-label>${isEnded
@@ -1706,20 +1720,6 @@ function cardHtml(c, dupGroups){
           : endedPendingFinal
             ? `<small>väntar slutpris</small>` : "") + srcMbLine +
         `</div>`);
-    // Stor PC/CM-skillnad (Robin 2026-12-20): maxbud + vinst
-    // räknas på BÅDA källorna var för sig, inte bara snittet.
-    const srcFactor = cond ? CONDITION_FACTOR[cond] : 1;
-    const srcShip = exclShip ? 0 : (c.shippingSek || 0);
-    const srcRows = blend && blend.bigGap && blend.cmSek && blend.pcSek
-      ? [["CM", blend.cmSek], ["PC", blend.pcSek]].map(([n, v]) => {
-          const val = Math.round(v * srcFactor);
-          return {n, mb: Math.floor(val / 1.35 - srcShip),
-            out: outcomeAtPrice(val, nowPrice, srcShip)};
-        }) : null;
-    const srcMbLine = srcRows
-      ? `<small>${srcRows.map(r => `${r.n} maxbud ${kr(r.mb)}`).join(" · ")}</small>` : "";
-    const srcOutLine = srcRows && !endedPendingFinal
-      ? `<small>${srcRows.map(r => `${r.n} ${r.out.amount < 0 ? "förlust" : "vinst"} ${outcomeText(r.out)}`).join(" · ")}</small>` : "";
     const outcome = mb != null && !endedPendingFinal
       ? outcomeAtPrice(dispValue, nowPrice,
           exclShip ? 0 : (c.shippingSek || 0)) : null;

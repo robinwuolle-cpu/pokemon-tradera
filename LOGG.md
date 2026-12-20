@@ -993,3 +993,10 @@
 - Vid stor skillnad (>=1,5x, då båda beloppen skrivs ut i värdeboxen) räknas nu maxbud/maxpris och potentiell vinst/förlust på Cardmarket och PriceCharting var för sig, utskrivet i maxbuds- och vinstboxarna på Tradera/Vinted/Mix + annonsprofilen: t.ex. Gyarados 8/110 "CM maxpris 864 kr · PC maxpris 1 471 kr" och "CM vinst 583 kr · PC vinst 1 403 kr" vid pris 584 kr. Snittets stora siffror oförändrade; skickfaktor och frakt tillämpas likadant per källa. Japanskt snitt likadant (bigGap-flagga tillagd där).
 - Cache-bust ?v=20261220pccmboth (app/vinted/sold), SW v161.
 - Testat: nya tests/test_pc_cm_both.js + uppdaterade test_pc_cm_gap.js gröna, node --check grön. Skärmbild: workspace/pokemon-tradera-pccmboth/pccmboth.png. Robins telefon efter omladdning är slutbeviset.
+
+- Testat: nya tests/test_pc_cm_both.js + uppdaterade test_pc_cm_gap.js gröna, node --check grön. Skärmbild: workspace/pokemon-tradera-pccmboth/pccmboth.png. Robins telefon efter omladdning är slutbeviset.
+
+## 2026-12-20 – ChatGPT: akut annonslista och delningslänkar (SW v162)
+- Kvällens v161 hade en temporal dead zone: app.js och vinted.js interpolerade srcMbLine före const-deklarationen, vilket avbröt renderingen för prisjämförbara annonser på Tradera/Vinted/Mix. Beräkna källraderna före prisboxarna; skydda utfallsraderna vid saknat pris. Behåller separata CM/PC-maxbud och vinster.
+- Djuplänk (#annons=) och synklänk går före sparad återvändflik/scroll; nav-restore laddas före listing-profile så hash kontrolleras innan profilen förbrukar den. Rensa gammal markering för uttryckliga länkar. Spara extern återvändmarkering endast när klicket verkligen tillåts (inte när klicket fångas för intern annonsprofil).
+- Cache-bust 20261220pccmbothfix / 20261220deeplinkfix, SW v162. Riktade Node-tester gröna (test_listing_price_render, test_nav_restore, test_pc_cm_both), JS-syntax grön. Nytt isolerat Chromium-test för Tradera/Vinted/Mix på mobil och dator i befintlig Actions-workflow; lokal Chromium-binär saknas, se Actions för resultat. Äldre versionstester har kvar hårdkodade cachevärden, tidigare notisregression kvar. Ingen Firebase- eller faktureringsändring.

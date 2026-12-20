@@ -45,11 +45,21 @@ assert.strictEqual(pageOf("/pokemon-tradera/vinted.html"), "vinted");
 assert.strictEqual(pageOf("/pokemon-tradera/"), "index");
 assert.strictEqual(pageOf("/pokemon-tradera/statistik.html"), null);
 
+// En delad annons har företräde, oavsett gammal flik och navigationstyp.
+for (const page of ["index","vinted","mix"]) {
+  for (const type of ["navigate","back_forward","reload"]) {
+    assert.deepStrictEqual(decide(state,page,type,now,"#annons=https%3A%2F%2Fwww.tradera.com%2Fitem%2F123"),
+      {action:"none",clearReturning:true});
+    assert.deepStrictEqual(decide(state,page,type,now,"#sync=abc"),
+      {action:"none",clearReturning:true});
+  }
+}
 // Inkopplad på alla tre listflikarna + i SW-skalet, cache-bustad.
 for (const f of ["index.html", "vinted.html", "mix.html"]) {
   const html = fs.readFileSync(path.join(root, f), "utf8");
   assert.ok(html.includes(
-    "assets/nav-restore.js?v=20261220behallplats"), f);
+    "assets/nav-restore.js?v=20261220deeplinkfix"), f);
+  assert.ok(html.indexOf("assets/nav-restore.js?") < html.indexOf("assets/listing-profile.js?"), f+" deep link guard before profile consumes hash");
 }
 const src = fs.readFileSync(
   path.join(root, "assets/nav-restore.js"), "utf8");
@@ -58,7 +68,7 @@ assert.ok(src.includes('getElementById("more")'),
   "pagineringen expanderas till ankarkortet");
 const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
 assert.ok(sw.includes('"assets/nav-restore.js"'), "i SW-skalet");
-assert.ok(/pokescalpergang-v15[4-9]/.test(sw), "SW bumpad");
+assert.ok(/pokescalpergang-v162/.test(sw), "SW bumpad");
 // Profilstängning får inte scrolla listan via fokus.
 const profile = fs.readFileSync(
   path.join(root, "assets/listing-profile.js"), "utf8");

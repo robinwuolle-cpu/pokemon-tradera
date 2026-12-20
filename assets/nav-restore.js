@@ -34,7 +34,10 @@
   // Ren beslutslogik (testas i node): vad ska hända vid laddning?
   // state = {pages:{vinted:{scrollY,cardKey,offset,shown,ts}},
   //          returning:{page,ts}|null}
-  function decide(state, page, navType, now) {
+  function decide(state, page, navType, now, hash = "") {
+    // En uttrycklig djuplänk eller synklänk går före sparad listplats.
+    if (/^#(?:annons|sync)=/.test(hash))
+      return {action: "none", clearReturning: !!state?.returning};
     if (!state || !page) return {action: "none"};
     const ret = state.returning;
     if (ret && PAGES.includes(ret.page) &&
@@ -124,6 +127,7 @@
   // Extern annonslänk = man kommer tillbaka hit. Flikbyte =
   // medvetet val, rensa återvänd-markeringen.
   document.addEventListener("click", e => {
+    if (e.defaultPrevented) return;
     const a = e.target.closest?.("a");
     if (!a) return;
     if (a.closest(".market-tabs")) {
@@ -139,12 +143,12 @@
       state.returning = {page, ts: Date.now()};
       save(state);
     }
-  }, true);
+  });
 
   // --- Återställning vid laddning -------------------------------
   const navType = performance.getEntriesByType?.("navigation")?.[0]
     ?.type || "";
-  const decision = decide(load(), page, navType, Date.now());
+  const decision = decide(load(), page, navType, Date.now(), location.hash);
   if (decision.clearReturning) {
     const state = load();
     state.returning = null;

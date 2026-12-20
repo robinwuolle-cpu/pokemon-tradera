@@ -4,6 +4,10 @@ on:
   push:
     paths:
       - 'assets/listing-profile.js'
+      - 'assets/nav-restore.js'
+      - 'assets/app.js'
+      - 'assets/vinted.js'
+      - 'tests/test_listing_loading_browser.cjs'
       - 'assets/style.css'
       - 'assets/upgrades10.js'
       - 'tests/test_listing_profile_browser.cjs'
@@ -21,4 +25,6 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
+      - run: node tests/test_listing_price_render.js && node tests/test_nav_restore.js && node tests/test_pc_cm_both.js
+      - run: node tests/test_listing_loading_browser.cjs
       - run: node tests/test_listing_profile_browser.cjs
