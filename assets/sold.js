@@ -17,8 +17,6 @@
   let index = null;
   const byId = new Map();
   const loadedMonths = new Set();
-  const monthIds = new Map();
-  let marketRefresh = null, marketCheckedAt = 0, marketGeneration = null;
   let statsCache = null; // idProduct -> stats, byggs ur laddade månader
   let lineLoading = null;
   const get = url => fetch(url, {cache:"no-store"})
@@ -32,23 +30,16 @@
   async function loadMonth(m){
     if (!m || loadedMonths.has(m.month)) return;
     const d = await get(m.file);
-    applyMonth(m, d);
-  }
-  function applyMonth(m, d){
-    const ids = new Set();
-    for (const id of monthIds.get(m.month) || []) byId.delete(id);
     for (const r of d.cards || []) {
       if (!r || r.id == null) continue;
       if (!((r.finalBidCount || r.bidCount) > 0)) continue; // bara med bud
       // Äldre minimala (bara slutpris, ingen titel/bild) döljs tills
       // berikningen från Tradera gett dem titel/bild (Robin 2026-12-19).
       if (r.finalPriceOnly || !r.title) continue;
-      ids.add(String(r.id));
       byId.set(String(r.id), {...r, source:"tradera",
         title: r.title || `Såld annons ${r.id}`,
         kind: r.kind || "uncertain"});
     }
-    monthIds.set(m.month, ids);
     loadedMonths.add(m.month);
     statsCache = null;
     fillAvgPlaceholders();
@@ -57,36 +48,6 @@
     await loadIndex();
     if (index?.months?.[0]) await loadMonth(index.months[0]).catch(()=>{});
     return index;
-  }
-  // Marknadsrutan ska ha aktuellt arkiv även under en lång session.
-  // Kontrollera index högst var femte minut, och hämta bara de
-  // relevanta månadsfilerna när arkivet har en ny generation.
-  function refreshMarket(){
-    if (marketRefresh) return marketRefresh;
-    if (marketCheckedAt && Date.now()-marketCheckedAt<300000) return Promise.resolve(index);
-    marketCheckedAt=Date.now();
-    marketRefresh=(async()=>{
-      const next=await get("data/sold.json");
-      if (!Array.isArray(next?.months) || !Number.isFinite(Date.parse(next.generatedAt))) return index;
-      if (next.generatedAt===marketGeneration) return index;
-      const date=new Date(next.generatedAt).toLocaleDateString("sv-SE",{timeZone:"Europe/Stockholm"});
-      const lastMonth=date.slice(0,7);
-      const firstMonth=new Date(Date.parse(date+"T00:00:00Z")-30*864e5).toISOString().slice(0,7);
-      const relevant=next.months.filter(m=>m.month>=firstMonth && m.month<=lastMonth);
-      if (next.generatedAt===index?.generatedAt && relevant.every(m=>loadedMonths.has(m.month))) {
-        marketGeneration=next.generatedAt;
-        return index;
-      }
-      const fresh=await Promise.all(relevant.map(async m=>{
-        const d=await get(m.file);
-        if (!Array.isArray(d?.cards)) throw new Error("Ogiltigt sålda-arkiv");
-        return [m,d];
-      }));
-      for (const [m,d] of fresh) applyMonth(m,d);
-      index=next; marketGeneration=next.generatedAt;
-      return index;
-    })().catch(()=>index).finally(()=>{marketRefresh=null;});
-    return marketRefresh;
   }
   async function loadOlder(){
     await loadIndex();
@@ -379,8 +340,168 @@
         .finally(() => { lineLoading = null; fillAvgPlaceholders(); });
     return `<div class="small" data-sold-avg="${cm.idProduct}"></div>`;
   }
-  window.SoldArchive = {loadIndex, ensureNewest, refreshMarket, loadOlder, hasOlder,
+
+  // Traderas säljaktivitet (Robin 2026-12-20): börsgraf över
+  // HELA sålda-arkivet — staplar = antal sålda per dag, linje =
+  // försäljning i kr per dag. Till skillnad från per-kort-
+  // snittet räknas alla sålda med bud och faktiskt slutpris,
+  // även minimala/osäkert matchade: det är aktivitet, inte
+  // prisjämförelse. Ärligt i panelen: arkivet börjar när
+  // insamlingen startade och täcker bara Pokémon-annonser
+  // appen följt, inte hela Tradera. Dagens stapel är pågående.
+  let activityRows = null;   // [{day,count,sum,bids}] äldst först
+  let activityLoading = null;
+  const dayKey = iso => {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return null;
+    return new Date(t).toLocaleDateString("sv-SE",
+      {timeZone:"Europe/Stockholm"});
+  };
+  function aggregateActivity(cards){
+    const byDay = new Map();
+    for (const r of cards || []) {
+      if (!r || !(r.finalPriceSek > 0)) continue;
+      if (!((r.finalBidCount || r.bidCount) > 0)) continue;
+      const day = dayKey(r.endDate);
+      if (!day) continue;
+      const b = byDay.get(day) || {day, count:0, sum:0, bids:0};
+      b.count++; b.sum += r.finalPriceSek;
+      b.bids += r.finalBidCount || r.bidCount || 0;
+      byDay.set(day, b);
+    }
+    const days = [...byDay.values()].sort((a,b) => a.day.localeCompare(b.day));
+    if (!days.length) return days;
+    // Fyll tomma dagar mellan första och sista med nollor, så
+    // x-axeln är ärlig tid och inte bara dagar med försäljning.
+    const filled = [];
+    const t0 = Date.parse(days[0].day + "T12:00:00Z");
+    const t1 = Date.parse(days[days.length-1].day + "T12:00:00Z");
+    for (let t = t0; t <= t1; t += 864e5) {
+      const day = new Date(t).toISOString().slice(0,10);
+      filled.push(byDay.get(day) || {day, count:0, sum:0, bids:0});
+    }
+    // Lång historik: veckobuckets i stället för oläsliga staplar.
+    if (filled.length <= 62) return filled.map(b => ({...b, weekly:false}));
+    const weeks = [];
+    for (let i = 0; i < filled.length; i += 7) {
+      const chunk = filled.slice(i, i+7);
+      weeks.push({day: chunk[0].day, weekly:true,
+        count: chunk.reduce((s,b)=>s+b.count,0),
+        sum: chunk.reduce((s,b)=>s+b.sum,0),
+        bids: chunk.reduce((s,b)=>s+b.bids,0)});
+    }
+    return weeks;
+  }
+  async function loadActivity(){
+    if (activityRows) return activityRows;
+    if (activityLoading) return activityLoading;
+    activityLoading = (async () => {
+      await loadIndex();
+      const months = (index?.months || []).slice(0, 12);
+      const cards = [];
+      for (const m of months) {
+        try { const d = await get(m.file); cards.push(...(d.cards || [])); }
+        catch {}
+      }
+      activityRows = aggregateActivity(cards);
+      return activityRows;
+    })().finally(() => { activityLoading = null; fillActivityPlaceholders(); });
+    return activityLoading;
+  }
+  function activityChartHtml(buckets){
+    if (!buckets || !buckets.length) return "";
+    const today = dayKey(new Date().toISOString());
+    const W = 640, H = 320, L = 52, R = 66, T = 34, B = 34;
+    const iw = W - L - R, ih = H - T - B;
+    const maxCount = Math.max(...buckets.map(b => b.count), 1);
+    const maxSum = Math.max(...buckets.map(b => b.sum), 1);
+    const slot = iw / buckets.length;
+    const bw = Math.max(2, Math.min(42, slot * 0.62));
+    const cx = i => L + slot * i + slot / 2;
+    const yC = v => T + ih - v / maxCount * ih;
+    const yS = v => T + ih - v / maxSum * ih;
+    const f = n => Math.round(n * 10) / 10;
+    const compact = n => n >= 1e6
+      ? (n/1e6).toLocaleString("sv-SE",{maximumFractionDigits:1}) + " M"
+      : n >= 1e3 ? Math.round(n/1e3).toLocaleString("sv-SE") + " tkr"
+      : String(Math.round(n));
+    let grid = "";
+    for (let i = 0; i <= 4; i++) {
+      const gy = T + ih - ih * i / 4;
+      grid += `<line x1="${L}" y1="${f(gy)}" x2="${L+iw}" y2="${f(gy)}" class="sc-grid"/>` +
+        `<text x="${L-6}" y="${f(gy+4)}" text-anchor="end" class="sc-axis">${Math.round(maxCount*i/4).toLocaleString("sv-SE")}</text>` +
+        `<text x="${L+iw+8}" y="${f(gy+4)}" class="sc-axis">${compact(maxSum*i/4)}</text>`;
+    }
+    const dayLabel = b => new Date(b.day + "T12:00:00Z")
+      .toLocaleDateString("sv-SE", {day:"numeric", month:"short", timeZone:"UTC"});
+    const bars = buckets.map((b,i) => {
+      const ongoing = !b.weekly && b.day === today;
+      return `<rect x="${f(cx(i)-bw/2)}" y="${f(yC(b.count))}" width="${f(bw)}" ` +
+        `height="${f(Math.max(0, T+ih-yC(b.count)))}" ` +
+        `class="sc-bar${ongoing ? " sc-bar-today" : ""}">` +
+        `<title>${esc(dayLabel(b))}${b.weekly ? " (vecka)" : ongoing ? " (idag, pågår)" : ""}: ` +
+        `${b.count.toLocaleString("sv-SE")} sålda · ${kr(b.sum)} · ` +
+        `${b.bids.toLocaleString("sv-SE")} bud</title></rect>`;
+    }).join("");
+    let line = "";
+    for (let i = 1; i < buckets.length; i++) {
+      const up = buckets[i].sum >= buckets[i-1].sum;
+      line += `<line x1="${f(cx(i-1))}" y1="${f(yS(buckets[i-1].sum))}" ` +
+        `x2="${f(cx(i))}" y2="${f(yS(buckets[i].sum))}" ` +
+        `class="sc-line ${up ? "sc-up" : "sc-down"}"/>`;
+    }
+    const dots = buckets.map((b,i) =>
+      `<circle cx="${f(cx(i))}" cy="${f(yS(b.sum))}" r="3.5" class="sc-dot">` +
+      `<title>${esc(dayLabel(b))}: ${kr(b.sum)} (${b.count.toLocaleString("sv-SE")} sålda)</title></circle>`).join("");
+    const nLab = Math.min(6, buckets.length), seen = new Set();
+    let xlabels = "";
+    for (let i = 0; i < nLab; i++) {
+      const idx = nLab === 1 ? 0 : Math.round(i*(buckets.length-1)/(nLab-1));
+      if (seen.has(idx)) continue; seen.add(idx);
+      const anchor = idx === 0 ? "start" : idx === buckets.length-1 ? "end" : "middle";
+      xlabels += `<text x="${f(cx(idx))}" y="${H-10}" text-anchor="${anchor}" class="sc-axis">${esc(dayLabel(buckets[idx]))}</text>`;
+    }
+    const totalCount = buckets.reduce((s,b)=>s+b.count,0);
+    const totalSum = buckets.reduce((s,b)=>s+b.sum,0);
+    const fullDays = buckets.filter(b => b.weekly || b.day !== today);
+    const perDay = fullDays.length
+      ? fullDays.reduce((s,b)=>s+b.count,0) /
+        fullDays.reduce((s,b)=>s+(b.weekly?7:1),0) : 0;
+    const weekly = buckets[0].weekly;
+    return `<div class="panel"><strong>📈 Traderas säljaktivitet — Pokémon</strong>` +
+      `<div class="quick">` +
+      `<div><span>Sålda totalt</span><strong>${totalCount.toLocaleString("sv-SE")} st</strong></div>` +
+      `<div><span>Försäljning totalt</span><strong>${kr(totalSum)}</strong></div>` +
+      `<div><span>Snitt sålda/dag</span><strong>${Math.round(perDay).toLocaleString("sv-SE")} st</strong></div>` +
+      `<div><span>Snittpris</span><strong>${totalCount ? kr(totalSum/totalCount) : "–"}</strong></div></div>` +
+      `<div class="sold-chart"><div class="sc-head">` +
+      `<span class="sc-dot-live"></span><strong>Sålda &amp; försäljning per ${weekly ? "vecka" : "dag"}</strong>` +
+      `<span class="sc-utv">${esc(dayLabel(buckets[0]))} – ${esc(dayLabel(buckets[buckets.length-1]))}</span></div>` +
+      `<div class="sc-legend"><span class="sc-key sc-key-bar"></span>Antal sålda (vänster axel)` +
+      `<span class="sc-key sc-key-line"></span>Försäljning kr (höger axel)</div>` +
+      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Börsgraf över Traderas säljaktivitet: ` +
+      `${totalCount} sålda för totalt ${kr(totalSum)}">` +
+      grid + bars + line + dots + xlabels + `</svg></div>` +
+      `<div class="small">Bara sålda med bud och faktiskt slutpris ur sålda-arkivet ` +
+      `(Pokémon-annonser appen följt — inte hela Tradera). Arkivet börjar ` +
+      `${esc(dayLabel(buckets[0]))}; dagens stapel är pågående och växer under dagen. ` +
+      `Tryck/håll på en stapel eller punkt för dagens siffror.</div></div>`;
+  }
+  function fillActivityPlaceholders(){
+    if (typeof document === "undefined" || !activityRows) return;
+    document.querySelectorAll("[data-sold-activity]").forEach(el => {
+      el.outerHTML = activityChartHtml(activityRows);
+    });
+  }
+  function activityPanel(){
+    if (activityRows) return activityChartHtml(activityRows);
+    loadActivity().catch(() => null);
+    return `<div class="panel" data-sold-activity><strong>📈 Traderas säljaktivitet — Pokémon</strong>` +
+      `<div class="small">Laddar sålda-arkivet…</div></div>`;
+  }
+  window.SoldArchive = {loadIndex, ensureNewest, loadOlder, hasOlder,
     records, rowsFor, stats, tableHtml, chartHtml, isVerified, flagOf, avgLine,
+    aggregateActivity, activityChartHtml, activityPanel, loadActivity,
     avgStats, blended,
     get index(){ return index; },
     get loadedMonths(){ return loadedMonths; }};

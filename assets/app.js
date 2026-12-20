@@ -152,7 +152,7 @@ async function ensureSoldArchive(){
   if (soldLoading || !window.SoldArchive) return;
   soldLoading = true;
   try {
-    await (window.SoldArchive.refreshMarket || window.SoldArchive.ensureNewest)();
+    await window.SoldArchive.ensureNewest();
     syncSold();
     if (applyArchiveFinals() || view === "ended") render();
   } catch {} finally { soldLoading = false; }
@@ -1731,9 +1731,10 @@ function render(keepKey){
   // samma säljare) och träffsäkerhet i Avslutade.
   let panels = "";
   if (view === "ended") {
+    // Börsgraf över Traderas säljaktivitet överst (Robin 2026-12-20).
+    if (window.SoldArchive?.activityPanel)
+      panels += window.SoldArchive.activityPanel();
     panels += endedStatsPanel(list);
-    if (window.PokeX && window.SoldArchive)
-      panels += window.PokeX.panel(soldArchive, soldIndex, window.SoldArchive.isVerified, soldLoadedMonths);
     if (soldIndex) {
       const older = (soldIndex.months || []).some(m => !soldLoadedMonths.has(m.month));
       panels += `<div class="panel"><strong>🏁 Sålda-arkiv</strong>` +
