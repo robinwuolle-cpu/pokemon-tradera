@@ -783,3 +783,7 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
 .links a.bid-btn{min-height:56px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800}
 .card-more-btn{min-height:52px;border-radius:14px;font-size:15px;font-weight:700;background:#232a3d}
 .badge-row-primary .badge{font-size:13px;padding:6px 12px}
+
+/* POKÉX säljtryck: etiketterna får brytas på smal skärm (320 px)
+   så boxarna aldrig overflow:ar (Actions test_pokex_browser). */
+.px-pressure .quick span{overflow-wrap:anywhere;letter-spacing:0}

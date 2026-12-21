@@ -28,8 +28,8 @@ for(const page of ["index.html","mix.html"])
     .includes("assets/app.js?v=20261221hjarta"),page+" bust app");
 assert(fs.readFileSync("vinted.html","utf8")
   .includes("assets/vinted.js?v=20261221hjarta"),"vinted bust");
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v171"),
-  "SW v171");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v172"),
+  "SW v172");
 console.log("test_profile_star OK");
 // Intresse hjärta grått/rött, följer stjärna (Robin 2026-12-21).
 assert(profile.includes("profile-interest"),"hjärtknapp saknas i profilen");
@@ -48,7 +48,7 @@ for(const file of ["assets/app.js","assets/vinted.js"])
     file+" saknar favoritbryggan");
 for(const page of ["index.html","vinted.html","mix.html","statistik.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/style.css?v=20261221tillbaka"),page+" style-bust");
+    .includes("assets/style.css?v=20261221tillbakapokex"),page+" style-bust");
 console.log("test_profile_heart OK");
 
 // Hjärta även i annonslistan, ingen Intresse-text (Robin 2026-12-21).
