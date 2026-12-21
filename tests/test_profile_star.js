@@ -25,11 +25,11 @@ for(const page of ["index.html","vinted.html","mix.html"]){
 }
 for(const page of ["index.html","mix.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/app.js?v=20261221flaggahjarta"),page+" bust app");
+    .includes("assets/app.js?v=20261221rubrik"),page+" bust app");
 assert(fs.readFileSync("vinted.html","utf8")
-  .includes("assets/vinted.js?v=20261221flaggahjarta"),"vinted bust");
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v173"),
-  "SW v173");
+  .includes("assets/vinted.js?v=20261221rubrik"),"vinted bust");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v174"),
+  "SW v174");
 console.log("test_profile_star OK");
 // Intresse hjärta grått/rött, följer stjärna (Robin 2026-12-21).
 assert(profile.includes("profile-interest"),"hjärtknapp saknas i profilen");
@@ -48,7 +48,7 @@ for(const file of ["assets/app.js","assets/vinted.js"])
     file+" saknar favoritbryggan");
 for(const page of ["index.html","vinted.html","mix.html","statistik.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/style.css?v=20261221flaggahjarta"),page+" style-bust");
+    .includes("assets/style.css?v=20261221rubrik"),page+" style-bust");
 console.log("test_profile_heart OK");
 
 // Hjärta även i annonslistan, ingen Intresse-text (Robin 2026-12-21).
@@ -77,6 +77,17 @@ for(const file of ["assets/app.js","assets/vinted.js"]){
 assert(css.includes(".badge-row-primary .match-flag-button{position:static"),
   "flaggan i primärraden är inte statisk");
 console.log("test_flag_beside_heart OK");
+
+// Rubrik ovanför bilden (Robin 2026-12-21).
+for(const file of ["assets/app.js","assets/vinted.js"]){
+  const src=fs.readFileSync(file,"utf8");
+  assert(src.indexOf('class="title card-title-top"') <
+         src.indexOf('class="imgwrap"'),
+    file+" rubriken sitter inte ovanför bilden");
+}
+assert(css.includes(".card-title-top{position:static"),
+  "rubriken är fortfarande overlay på bilden");
+console.log("test_title_above_image OK");
 
 // Dela-symbol + tillbaka-knapp bredvid Till annonsen (Robin 2026-12-21).
 assert(profile.includes('aria-label="Tillbaka"'),"tillbaka-knapp saknas");

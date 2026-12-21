@@ -1076,3 +1076,9 @@
 - Matchningsflaggan flyttad från bilden (uppe till höger, under/över följer-stjärnan) till primärraden direkt efter ♥-hjärtat, i annonslistan (Tradera/Vinted/Mix, app.js/vinted.js) och därmed annonsprofilen (klonen ärver). Statisk 44 px rund knapp i raden; samma flaggfunktion/räknare/admin-granskning som förut. Följer-stjärnan ★ ensam kvar uppe till höger på bilden, bilden full bredd.
 - Cache-bust ?v=20261221flaggahjarta (app/vinted/style.css), SW v173.
 - Testat: test_profile_star (nya assertions flagga efter hjärta i app/vinted, inte på bilden), test_ui_usability, test_set_row, test_corrections gröna; node --check app/vinted grön; headless mobilvy 390×844: flaggan höger om hjärtat på samma rad i lista + profil, 44 px, overflow 0, inga JS-fel. Skärmbild: workspace/pokemon-tradera-tillbaka/profil.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.
+
+## 2026-12-21 – Muse: rubrik ovanför bilden (SW v174)
+- Robin 02:07: "Rubrik ovanför bilden."
+- Annonsrubriken flyttad från overlay på fotot till ovanför bilden i annonslistan (Tradera/Vinted/Mix, app.js/vinted.js); en rad med ellipsis som förut, hela rubriken i title. Annonsprofilen hade redan rubriken ovanför bilden (profile-title) och är oförändrad där. Följer-stjärnan ★ kvar uppe till höger på bilden.
+- Cache-bust ?v=20261221rubrik (app/vinted/style.css), SW v174.
+- Testat: test_profile_star (nya assertions rubrik före imgwrap i app/vinted, statisk CSS), test_ui_usability, test_set_row, test_corrections gröna; node --check app/vinted grön; headless mobilvy 390×844: rubriken ovanför bilden i lista + profil, tillbaka bredvid Till annonsen och flagga bredvid hjärtat kvar, overflow 0, inga JS-fel. Skärmbild: workspace/pokemon-tradera-tillbaka/profil.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.

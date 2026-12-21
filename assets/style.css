@@ -791,3 +791,8 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
 /* Flaggan bredvid hjärtat (Robin 2026-12-21): i primärraden
    efter ♥ i lista + profil, inte längre på bilden. */
 .badge-row-primary .match-flag-button{position:static;flex:none;border-radius:99px;background:none;min-width:44px;height:44px}
+
+/* Rubrik ovanför bilden (Robin 2026-12-21): inte längre
+   overlay på fotot; en rad med ellipsis som förut. */
+.card-title-top{position:static;margin:10px 12px 8px;background:none;border:0;border-radius:0;padding:0;backdrop-filter:none;min-height:0}
+.card-title-top a{color:var(--txt)}
