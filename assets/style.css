@@ -74,14 +74,14 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 .marks button.active[data-mark=interested]{color:#14161c;background:var(--gold);border-color:var(--gold);font-weight:700}
 .marks button.active[data-mark=uninterested]{color:var(--txt);background:#4a3038;border-color:var(--bad);font-weight:700}
 .badge.interested{color:var(--gold);border-color:var(--gold)}
-button.badge.mark-star{cursor:pointer;background:none;font:inherit;line-height:1.4;padding:1px 9px;opacity:.8;filter:grayscale(1)}
-button.badge.mark-star:hover{opacity:.85;filter:none}
-button.badge.mark-star.active{opacity:1;filter:none;background:var(--gold);border-color:var(--gold);color:#14161c;font-weight:700}
-/* Intresse i annonsprofilen: hjärta grått -> rött (Robin 2026-12-21). */
-button.badge.mark-star.profile-interest{opacity:1;filter:none;gap:5px}
-button.badge.mark-star.profile-interest .heart{color:#9aa3b2;font-size:18px;line-height:1}
-button.badge.mark-star.profile-interest.active{background:rgba(229,72,77,.16);border-color:#e5484d;color:#ff8589}
-button.badge.mark-star.profile-interest.active .heart{color:#e5484d}
+/* Intresse = hjärta grått -> rött, bara hjärtat utan text, i
+   annonslistan bredvid tiden och i annonsprofilen (Robin
+   2026-12-21). Följer/favorit = stjärnan ★ på bilden. */
+button.badge.mark-star{cursor:pointer;background:none;font:inherit;line-height:1.4;padding:1px 9px}
+button.badge.mark-star .heart{color:#9aa3b2;font-size:18px;line-height:1}
+button.badge.mark-star:hover .heart{color:#c3cad8}
+button.badge.mark-star.active{background:rgba(229,72,77,.16);border-color:#e5484d;color:#ff8589}
+button.badge.mark-star.active .heart{color:#e5484d}
 .badge.uninterested{color:var(--bad);border-color:var(--bad)}
 .card.marked-interested{border-color:var(--gold)}
 .card.marked-uninterested{opacity:.65}
@@ -506,7 +506,7 @@ button.set-switch:hover{color:#ffd54a}
 .gallery-count{left:auto;right:8px;transform:none}
 
 /* Följer bredvid tiden, aldrig egen rad (Robin 2026-12-19 16:59):
-   primärraden (typ + tid/Fast pris + ⭐ Följer) är nowrap; typ och
+   primärraden (typ + tid/Fast pris + ♥) är nowrap; typ och
    tid får krympa/kapas vid behov, Följer-knappen krymper aldrig.
    Övriga badges ligger i en egen rad under som får wrappa. */
 .body>div.badge-row-primary{display:flex;flex-wrap:nowrap;gap:5px;align-items:center;justify-content:center;min-width:0}
@@ -712,7 +712,7 @@ main{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));padding
 .star{width:44px;height:44px}
 .card-title-top{display:flex;align-items:center;min-height:44px}
 .card-title-top a{flex:1;min-width:0}
-.badge-row-primary button.badge.mark-star{min-height:44px;display:inline-flex;align-items:center}
+.badge-row-primary button.badge.mark-star{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
 button.badge{min-height:36px}
 .seller-row button{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
 button.set-switch,button.set-missing{min-height:44px}

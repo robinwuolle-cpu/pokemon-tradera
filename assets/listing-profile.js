@@ -184,7 +184,7 @@
     clone.querySelectorAll("[data-manual]:not([data-set-switch]),[data-owned-key]," +
       "[data-mark]:not(.mark-star)").forEach(el => el.remove());
     // Intresse = hjärta grått/rött i annonsprofilen (Robin
-    // 2026-12-21): samma intressemärkning som ⭐ Följer bredvid
+    // 2026-12-21): samma intressemärkning som ♥ bredvid
     // tiden i listan — Intresserade-listan, 5-min-notisen och
     // svep fungerar oförändrat. Följer/favorit = stjärnan ★ på
     // bilden, kvar som i listan. Klonen har inga egna lyssnare,
@@ -195,7 +195,7 @@
       el.classList.add("profile-interest");
       const syncHeart = active => {
         el.classList.toggle("active", active);
-        el.innerHTML = `<span class="heart" aria-hidden="true">♥</span> Intresse`;
+        el.innerHTML = `<span class="heart" aria-hidden="true">♥</span>`;
         el.setAttribute("aria-pressed", String(active));
         el.setAttribute("aria-label",
           active ? "Ta bort intresse" : "Markera intresse");
@@ -450,7 +450,7 @@
   // Fånga tryck på kortet innan länken/galleriet hinner agera:
   // rubrik, bild, säljarfoto-öppna och Till annonsen/Tradera/
   // Vinted-länken öppnar profilen i stället för att lämna appen.
-  // Pilar (bläddra), ⭐ Följer, favoritstjärna, ⚠️-rättning,
+  // Pilar (bläddra), ♥ intresse, favoritstjärna, ⚠️-rättning,
   // säljare, skick och PriceCharting/Cardmarket rörs inte.
   document.addEventListener("click", e => {
     if (e.target.closest(".listing-profile")) return;

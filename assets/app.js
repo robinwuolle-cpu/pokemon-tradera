@@ -1219,7 +1219,7 @@ function setMark(c, mark){
   }
   saveMarks(); render(k);
 }
-// ⭐ Följer i annonsprofilen (Robin 2026-12-21): listing-profile.js
+// ♥ intresse i annonsprofilen (Robin 2026-12-21): listing-profile.js
 // togglar intresse via samma setMark som listknappen.
 window.PokeInterested = {
   toggleByKey(key){
@@ -1253,7 +1253,7 @@ function timeLeft(end){
   const ms = new Date(end) - Date.now();
   if (ms <= 0) return "Avslutad";
   const s = Math.floor(ms/1000), m = Math.floor(s/60), h = Math.floor(m/60);
-  if (h) return `${h} h ${m%60} min`; // sekunder bort över 1 h så ⭐ Följer får plats bredvid tiden
+  if (h) return `${h} h ${m%60} min`; // sekunder bort över 1 h så ♥ får plats bredvid tiden
   if (m) return `${m} min ${s%60} s kvar`;
   return `${s} s kvar`;
 }
@@ -1934,10 +1934,10 @@ function cardHtml(c, dupGroups){
     const msLeft = c.endDate ? new Date(c.endDate) - Date.now() : Infinity;
     const watch = view === "interested" && mark === "interested";
     const endingSoon = watch && msLeft > 0 && msLeft <= 5 * 60 * 1000;
-    // ⭐ Följer bredvid tiden (Robin 16:59): primärraden är nowrap
+    // ♥ intresse bredvid tiden (Robin 2026-12-21; förut ⭐ Följer): primärraden är nowrap
     // så knappen aldrig flyttar ner till en egen rad.
     const markBadge = mark === "uninterested" ? '<span class="badge uninterested">🚫 ointressant</span>' : "";
-    const markStar = `<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Sluta följa annonsen":"Följ annonsen"}" title="${mark==="interested"?"Följer — tryck för att sluta följa":"Följ annonsen"}">⭐ Följer</button>`;
+    const markStar = `<button type="button" class="badge mark-star${mark==="interested"?" active":""}" data-mark="interested" data-key="${esc(cardKey(c))}" aria-pressed="${mark==="interested"}" aria-label="${mark==="interested"?"Ta bort intresse":"Markera intresse"}" title="${mark==="interested"?"Intresserad — tryck för att ta bort":"Markera intresse"}"><span class="heart" aria-hidden="true">♥</span></button>`;
     const condBadge = cond ? `<span class="badge condition condition-${cond}">Skick: ${CONDITION_LABEL[cond]} · ${Math.round(CONDITION_FACTOR[cond]*100)}% av standardpris</span>` : "";
     const markBtns = `<div class="marks">
           <button type="button" data-mark="uninterested" data-key="${esc(cardKey(c))}" class="${mark==="uninterested"?"active":""}" aria-pressed="${mark==="uninterested"}">🚫 Ointressant</button>
@@ -2223,7 +2223,7 @@ function render(keepKey){
   $("grid").innerHTML = panels + favChips + (total ? list.map(c => cardHtml(c, dupGroups)).join("") + (total > list.length
     ? `<div class="empty">Visar ${list.length} av ${total} kort<br><button id="more" type="button">Visa fler</button></div>` : "")
     : `<div class="empty">${view === "interested"
-        ? "Inga intressanta kort än — tryck ⭐ Följer bredvid tiden på ett kort så hamnar det här, i sluttidsordning."
+        ? "Inga intressanta kort än — tryck ♥ bredvid tiden på ett kort så hamnar det här, i sluttidsordning."
         : view === "uninterested"
         ? "Inga ointressanta kort — kort du märker 🚫 Ointressant döljs ur huvudlistan och hamnar här."
         : view === "ended"
