@@ -139,6 +139,20 @@ const SA = sandbox.window.SoldArchive;
   check("granskad rad visar beslutschip, skälet som historik",
     members.includes('"✅ Korrigerad"') &&
     members.includes("Ursprunglig flagga: ⚠️ "));
+  // Robin 2026-12-21 igen: "När jag har ändrat en är den
+  // fortfarande kvar på listan". Egna beslut sparas lokalt och
+  // vinner över en äldre pending-snapshot / saknat dokument
+  // (limit 1000), fel vid sparning visas med alert (msg ligger
+  // överst i panelen och syntes inte nedscrollad) och lyckat
+  // beslut bekräftas i själva listan.
+  check("eget beslut sparas lokalt och vinner över stale snapshot",
+    corr.includes("poke-admin-decisions-v1") &&
+    corr.includes("saveLocalDecision(id, applied)") &&
+    corr.includes("flag.status === \"pending\"") &&
+    corr.includes("clearLocalDecision(d.id)"));
+  check("sparfel visas med alert, lyckat beslut i listan",
+    members.includes("Beslutet sparades INTE") &&
+    members.includes("Ändrad och borttagen ur väntelistan"));
 
   console.log(fails ? `${fails} FAIL` : "sold-admin OK");
   process.exit(fails ? 1 : 0);

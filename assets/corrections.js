@@ -374,6 +374,40 @@
   let points = {};       // uid -> poäng
   let meUid = null;
   let myRole = "member";
+  // Egna granskningsbeslut sparas lokalt (Robin 2026-12-21:
+  // "När jag har ändrat en är den fortfarande kvar på listan").
+  // Snapshot-lyssnaren kan leverera en äldre pending-version
+  // efter beslutet (cache/omprenumeration) eller tappa dokumentet
+  // helt (limit 1000 utan sortering) — då återuppstod posten i
+  // väntelistan trots att transaktionen gått igenom. Lokala
+  // beslutet vinner tills snapshoten bekräftar samma reviewId.
+  const DECISION_KEY = "poke-admin-decisions-v1";
+  function loadLocalDecisions() {
+    try {
+      const v = JSON.parse(localStorage.getItem(DECISION_KEY) || "{}");
+      return v && typeof v === "object" ? v : {};
+    } catch { return {}; }
+  }
+  function saveLocalDecision(id, applied) {
+    try {
+      const all = loadLocalDecisions();
+      all[id] = {...applied, ts: null, reviewedTs: null,
+                 decidedAt: Date.now()};
+      const entries = Object.entries(all)
+        .sort((a, b) => (b[1].decidedAt || 0) - (a[1].decidedAt || 0))
+        .slice(0, 200);
+      localStorage.setItem(DECISION_KEY,
+        JSON.stringify(Object.fromEntries(entries)));
+    } catch {}
+  }
+  function clearLocalDecision(id) {
+    try {
+      const all = loadLocalDecisions();
+      if (!(id in all)) return;
+      delete all[id];
+      localStorage.setItem(DECISION_KEY, JSON.stringify(all));
+    } catch {}
+  }
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
                approvalsOf, isGreen, isSetSwitch, docId, pointsByUid, adminPoints, badgeHtml,
                flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates, VARIANTS, variantFromTitle, VERIFIED_PRODUCTS,
@@ -601,7 +635,10 @@
     // optimistiskt i stället för att vänta på snapshot-lyssnaren
     // — raden lämnar "Väntar på granskning" direkt och syns
     // under Granskade. Snapshoten bekräftar samma sak strax efter.
-    if (applied) { flagsByKey[id] = applied; emitIfChanged(); }
+    if (applied) {
+      saveLocalDecision(id, applied);
+      flagsByKey[id] = applied; emitIfChanged();
+    }
   };
   // Granska en flaggad SÅLD post (Robin 2026-12-21): samma
   // matchFlags-dokument och regler som annonsflaggorna. Saknas
@@ -825,6 +862,10 @@
       return;
     }
     meUid = ctx.user.uid;
+    // Egna beslut gäller direkt, även före första snapshoten.
+    for (const [id, local] of Object.entries(loadLocalDecisions()))
+      if (local && ["accepted","rejected","corrected"].includes(local.status))
+        flagsByKey[id] = local;
     const {collection, query, limit, onSnapshot} = ctx.fb;
     unsubs.push(onSnapshot(
       query(collection(ctx.db, "matchCorrections"), limit(1000)),
@@ -855,6 +896,7 @@
       query(collection(ctx.db, "matchFlags"), limit(1000)),
       snap => {
         const str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+        const localDecisions = loadLocalDecisions();
         flagsByKey = {};
         for (const d of snap.docs) {
           const f = d.data();
@@ -878,8 +920,30 @@
             reviewedByUid: str(f.reviewedByUid, 128) || null,
             reviewedByName: str(f.reviewedByName, 100) || null,
           };
-          if (d.id === docId(flag.source, flag.itemId)) flagsByKey[d.id] = flag;
+          if (d.id !== docId(flag.source, flag.itemId)) continue;
+          const local = localDecisions[d.id];
+          if (local?.reviewId && flag.reviewId !== local.reviewId &&
+              flag.status === "pending") {
+            // Äldre pending-version efter eget beslut: beslutet
+            // vinner, posten ska inte tillbaka i väntelistan.
+            flagsByKey[d.id] = {...flag, status: local.status,
+              adminCorrection: local.adminCorrection || flag.adminCorrection,
+              reviewId: local.reviewId, voterUids: [],
+              reviewedByUid: local.reviewedByUid || null,
+              reviewedByName: local.reviewedByName || null};
+          } else {
+            if (local && flag.reviewId === local.reviewId)
+              clearLocalDecision(d.id);
+            flagsByKey[d.id] = flag;
+          }
         }
+        // Beslut vars dokument saknas i snapshoten (limit 1000)
+        // gäller ändå lokalt tills servern visar dem.
+        for (const [id, local] of Object.entries(localDecisions))
+          if (!flagsByKey[id] && local &&
+              ["accepted","rejected","corrected"].includes(local.status) &&
+              Date.now() - (local.decidedAt || 0) < 7 * 24 * 3600 * 1000)
+            flagsByKey[id] = local;
         emitIfChanged();
       },
       () => { /* regler ej publicerade än: flaggor avstängda tyst */ }));

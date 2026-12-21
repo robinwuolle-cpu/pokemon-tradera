@@ -519,6 +519,7 @@
   // annonsflaggorna); SoldArchive tillämpar beslutet i
   // tabell/snitt/graf hos alla.
   let soldQueue = [], soldShown = 50, soldLoading = false, soldLoaded = false;
+  let soldNotice = "";
   const soldKr = n => n == null || !Number.isFinite(n) ? "–"
     : Math.round(n).toLocaleString("sv-SE") + " kr";
   async function loadSoldFlags() {
@@ -555,7 +556,8 @@
               x.effective.cardmarket?.setName]
         .join(" ").toLowerCase().includes(q)));
     $("memberSoldFlagSummary").textContent = soldLoaded
-      ? pending.length + " väntar på granskning · " +
+      ? (soldNotice ? soldNotice + " · " : "") +
+        pending.length + " väntar på granskning · " +
         (soldQueue.length - pending.length) + " granskade · " +
         rows.length + " i denna vy (nyast först)"
       : "";
@@ -647,12 +649,23 @@
               id: r.id, title: r.title, url: r.url,
               matchName: cm.name || "", matchLabel: cm.cardNumber || ""},
               action, correction);
+            // Synligt besked i själva listan (msg ligger överst i
+            // panelen och syns inte när man scrollat ner): posten
+            // är ändrad och borta ur väntelistan.
+            soldNotice = "✅ Ändrad och borttagen ur väntelistan: " +
+              (r.title || "Såld annons " + r.id);
             msg((action === "corrected" ? "Matchningen korrigerad — posten räknas nu under rätt kort."
               : action === "rejected" ? "Posten godkänd — räknas nu i statistiken."
               : "Flaggan bekräftad — posten hålls utanför statistiken.") +
               " Loggat under Logg & drift (+1 adminpoäng per ärende).");
             loadFlagHistory();
-          } catch (e) { msg(messageFor(e), true); }
+          } catch (e) {
+            // Fel får aldrig vara tyst: posten ligger kvar i
+            // listan, så säg det rakt i ansiktet på admin.
+            msg(messageFor(e), true);
+            alert("Beslutet sparades INTE — posten ligger kvar i listan.\n" +
+              messageFor(e));
+          }
           finally { writing = false; renderSoldFlags(); }
         });
         controls.append(btn);
@@ -753,7 +766,11 @@
             msg("Sparar…");await C.reviewFlag(id,action,correction);
             msg("Granskningsbeslut sparat" + (action === "undo" ? "." : " — loggat under Logg & drift (+1 adminpoäng per ärende).") + " Berörda medlemmar får en notis.");
             await loadFlagHistory();
-          } catch(e){msg(messageFor(e),true);}
+          } catch(e){
+            msg(messageFor(e),true);
+            alert("Beslutet sparades INTE — annonsen ligger kvar i listan.\n"+
+              messageFor(e));
+          }
           finally {writing=false;renderFlags();}
         });
         controls.append(btn);

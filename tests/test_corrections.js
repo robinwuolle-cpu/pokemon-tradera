@@ -146,8 +146,8 @@ check("adminpanelens flaggkö",
   read("assets/members.js").includes("pendingFlags"));
 for (const page of ["index.html", "vinted.html", "mix.html"])
   check(page + " cache-bust flaggor",
-    read(page).includes("assets/corrections.js?v=20261221gengargrading"));
-check("SW v181", read("sw.js").includes("pokescalpergang-v181"));
+    read(page).includes("assets/corrections.js?v=20261221kvarlista"));
+check("SW v182", read("sw.js").includes("pokescalpergang-v182"));
 
 console.log(fails ? fails + " FAIL" : "corrections OK");
 process.exit(fails ? 1 : 0);
