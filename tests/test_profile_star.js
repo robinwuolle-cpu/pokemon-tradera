@@ -20,7 +20,7 @@ for(const file of ["assets/app.js","assets/vinted.js"]){
 }
 for(const page of ["index.html","vinted.html","mix.html"]){
   const html=fs.readFileSync(page,"utf8");
-  assert(html.includes("assets/listing-profile.js?v=20261221hjarta"),
+  assert(html.includes("assets/listing-profile.js?v=20261221profilbild"),
     page+" bust listing-profile");
 }
 for(const page of ["index.html","mix.html"])
@@ -28,8 +28,8 @@ for(const page of ["index.html","mix.html"])
     .includes("assets/app.js?v=20261221hjarta"),page+" bust app");
 assert(fs.readFileSync("vinted.html","utf8")
   .includes("assets/vinted.js?v=20261221hjarta"),"vinted bust");
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v169"),
-  "SW v169");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v170"),
+  "SW v170");
 console.log("test_profile_star OK");
 // Intresse hjärta grått/rött, följer stjärna (Robin 2026-12-21).
 assert(profile.includes("profile-interest"),"hjärtknapp saknas i profilen");
@@ -48,7 +48,7 @@ for(const file of ["assets/app.js","assets/vinted.js"])
     file+" saknar favoritbryggan");
 for(const page of ["index.html","vinted.html","mix.html","statistik.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/style.css?v=20261221hjarta"),page+" style-bust");
+    .includes("assets/style.css?v=20261221profilbild"),page+" style-bust");
 console.log("test_profile_heart OK");
 
 // Hjärta även i annonslistan, ingen Intresse-text (Robin 2026-12-21).
@@ -63,3 +63,30 @@ for(const page of ["index.html","vinted.html","mix.html"])
   assert(fs.readFileSync(page,"utf8").includes("♥ Intresserade"),
     page+" menyhjärta saknas");
 console.log("test_list_heart OK");
+
+// Följer-stjärnan under flaggan i profilen (Robin 2026-12-21).
+assert(css.includes(".listing-profile .imgwrap:has(.match-flag-button) .star{top:60px}"),
+  "profilstjärnan sitter inte under flaggan");
+assert(css.includes(".listing-profile .match-flag-button{top:8px}"),
+  "flaggan överst i profilen saknas");
+console.log("test_profile_star_under_flag OK");
+
+// Dela-symbol + tillbaka-knapp vänster (Robin 2026-12-21).
+assert(profile.includes('aria-label="Tillbaka"'),"tillbaka-knapp saknas");
+assert(!profile.includes('aria-label="Stäng annonsprofilen">✕'),
+  "gamla stängkrysset kvar");
+assert(profile.indexOf("listing-profile-close") <
+       profile.indexOf("<strong>Annonsprofil</strong>"),
+  "tillbaka-knappen sitter inte till vänster om rubriken");
+assert(profile.includes('aria-label="Dela" title="Dela"><svg'),
+  "dela-symbol saknas");
+assert(!profile.includes("data-profile-share hidden>Dela</button>"),
+  "Dela-texten kvar på knappen");
+assert(css.includes(".profile-share svg{width:24px;height:24px}"),
+  "dela-symbolens storlek saknas");
+console.log("test_profile_share_back OK");
+
+// Bilden centrerad i profilen (Robin 2026-12-21).
+assert(css.includes(".listing-profile .imgwrap:has(.match-flag-button)>.cardimg,.listing-profile .imgwrap:has(.match-flag-button)>.noimg{width:100%;margin:0 auto}"),
+  "profilbilden är inte centrerad i full bredd");
+console.log("test_profile_image_centered OK");

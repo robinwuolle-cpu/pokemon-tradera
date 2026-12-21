@@ -544,8 +544,8 @@ button.set-switch:hover{color:#ffd54a}
 body.listing-profile-open{overflow:hidden}
 .listing-profile{position:fixed;inset:0;z-index:190;background:rgba(8,9,13,.88);display:flex;align-items:stretch;justify-content:center}
 .listing-profile-box{width:min(720px,100%);background:var(--bg,#14161c);display:flex;flex-direction:column;max-height:100dvh}
-.listing-profile-top{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line)}
-.listing-profile-close{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--txt);font-size:18px;cursor:pointer}
+.listing-profile-top{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.listing-profile-close{width:44px;height:44px;flex-shrink:0;border-radius:50%;border:1px solid var(--line);background:none;color:var(--txt);font-size:20px;cursor:pointer}
 .listing-profile-scroll{overflow:auto;padding:12px 12px 20px;-webkit-overflow-scrolling:touch}
 .listing-profile .profile-card{box-shadow:none}
 /* Profilen har en egen rubrik och bildkontroller utanför fotot.
@@ -564,7 +564,8 @@ body.listing-profile-open{overflow:hidden}
 .listing-profile-foot{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg,#14161c)}
 .listing-profile-foot .profile-go{background:var(--gold);color:#14161c;box-shadow:0 6px 18px rgba(255,203,5,.22);display:flex;align-items:center;justify-content:center;min-height:56px;font-size:18px;font-weight:800;border-radius:14px;text-decoration:none}
 .listing-profile-foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.profile-share{min-width:76px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:none;color:var(--txt);font:inherit;font-weight:700;cursor:pointer}
+.profile-share{min-width:56px;min-height:56px;padding:0 12px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:14px;background:none;color:var(--txt);font:inherit;font-weight:700;cursor:pointer}
+.profile-share svg{width:24px;height:24px}
 .profile-share:disabled{opacity:.55}
 .profile-share-status,.profile-share-copy{grid-column:1/-1;color:var(--txt)}
 .profile-share-status:empty{position:absolute;width:1px;height:1px;overflow:hidden}
@@ -603,7 +604,16 @@ body.listing-profile-open{overflow:hidden}
 .match-flag-button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .match-flag-button:disabled{opacity:.65;cursor:default}
 .listing-profile .match-flag-button{top:8px}
+/* Följer-stjärnan under flaggan i profilen (Robin 2026-12-21):
+   flaggan sitter överst till höger i profilen och täckte annars
+   stjärnan på samma plats. Listan orörd (stjärna överst,
+   flagga under). Utan flagga stannar stjärnan överst. */
+.listing-profile .imgwrap:has(.match-flag-button) .star{top:60px}
 .imgwrap:has(.match-flag-button)>.cardimg,.imgwrap:has(.match-flag-button)>.noimg{width:calc(100% - 58px);margin-right:58px}
+/* Bilden centrerad i profilen (Robin 2026-12-21): full bredd,
+   flagga + följer-stjärna ligger kvar uppe till höger ovanpå
+   kanten. Listan orörd (bilden krympt bredvid flaggan). */
+.listing-profile .imgwrap:has(.match-flag-button)>.cardimg,.listing-profile .imgwrap:has(.match-flag-button)>.noimg{width:100%;margin:0 auto}
 .seller-panel button{margin-top:8px;min-height:44px}
 
 /* Tre flikar + graf + 🔔💬☰ på mobil (Statistik-fliken

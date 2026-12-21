@@ -328,15 +328,18 @@
     overlay.innerHTML =
       `<div class="listing-profile-box">
          <div class="listing-profile-top">
-           <strong>Annonsprofil</strong>
            <button type="button" class="listing-profile-close"
-             aria-label="Stäng annonsprofilen">✕</button>
+             aria-label="Tillbaka" title="Tillbaka">←</button>
+           <strong>Annonsprofil</strong>
          </div>
          <div class="listing-profile-scroll"></div>
          <div class="listing-profile-foot">
            <a class="bid-btn profile-go" data-profile-go
              href="${esc(href)}">${esc(goLabel(card))}</a>
-           <button type="button" class="profile-share" data-profile-share hidden>Dela</button>
+           <button type="button" class="profile-share" data-profile-share hidden
+             aria-label="Dela" title="Dela"><svg viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg></button>
            <small class="profile-share-status" data-profile-share-status role="status"></small>
            <input type="text" class="profile-share-copy" data-profile-share-copy
              aria-label="Länk till annonsprofilen" readonly hidden>
