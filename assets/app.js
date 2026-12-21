@@ -1621,8 +1621,8 @@ async function manualMatchPrompt(c, setSwitch = false){
       ? `Byt set för ${cm.name || "kortet"} ${cm.cardNumber || ""} — ` +
         `bara registrerade set där namn och nummer stämmer. ` +
         `Skriv bara numret (1–${shownHits.length}):\n${list}` + moreNote +
-        `\n\nBytet delas som rättning med ditt namn (admin ser vem ` +
-        `som bytt) och blir grönt när premium+ accepterar.`
+        `\n\nBytet gäller direkt för alla — ingen acceptans behövs. ` +
+        `Det delas med ditt namn (admin ser vem som bytt).`
       : `Lägg till set / välj rätt kort — set som passar, exakt först. Skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}` +
         moreNote +
         `\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102 eller 203/193 30th.` + removeNote,
@@ -1661,12 +1661,13 @@ async function manualMatchPrompt(c, setSwitch = false){
   tombstones.manual.delete(key);
   manualMatches[key] = {input: setSwitch
       ? `setbyte: ${cm.setName || "saknas"} ${cm.cardNumber || ""} → ${setName} ${label}`.slice(0, 100)
-      : String(input).trim(), name, setName, setId:h.set.id,
+      : String(input).trim().replace(/^setbyte:/i, "manuell:"), name, setName, setId:h.set.id,
     label, idProduct, trendEur, avg30Eur, trendHoloEur, avg30HoloEur,
     cardImage, cardImageStandard, card:{...c, suspect:c.suspect}};
   saveManual();
-  // Dela rättningen: kortnumret visas gult för alla tills fler än 5
-  // godkänt, då grönt + 1 poäng till den som rättade.
+  // Dela rättningen: setbyte gäller direkt för alla (Robin
+  // 2026-12-21, ingen acceptans); annan manuell matchning visas
+  // gul tills en annan medlem accepterat den.
   if (window.PokeCorrections)
     window.PokeCorrections.publish(c.source || "tradera", c, manualMatches[key])
       .catch(err => alert("Rättningen sparades hos dig, men kunde inte delas med andra: " +

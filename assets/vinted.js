@@ -681,7 +681,7 @@
         (setSwitch&&normText(h.set.name)===normText(cm.setName||"")?" (nuvarande)":"")).join("\n");
       const moreNote=hits.length>shownHits.length?`\nVisar ${shownHits.length} av ${hits.length} alternativ — skriv kortnummer/set för att smalna av.`:"";
       const choice=prompt(setSwitch
-        ?`Byt set för ${cm.name||"kortet"} ${cm.cardNumber||""} — bara registrerade set där namn och nummer stämmer. Skriv bara numret (1–${shownHits.length}):\n${list}`+moreNote+`\n\nBytet delas som rättning med ditt namn (admin ser vem som bytt) och blir grönt när premium+ accepterar.`
+        ?`Byt set för ${cm.name||"kortet"} ${cm.cardNumber||""} — bara registrerade set där namn och nummer stämmer. Skriv bara numret (1–${shownHits.length}):\n${list}`+moreNote+`\n\nBytet gäller direkt för alla — ingen acceptans behövs. Det delas med ditt namn (admin ser vem som bytt).`
         :`Lägg till set / välj rätt kort — set som passar, exakt först. Skriv bara numret (1–${shownHits.length}), t.ex. 1:\n${list}`+moreNote+`\n\nSaknas rätt kort? Skriv eget kortnummer/set, t.ex. 4/102 eller 203/193 30th.`+removeNote,"1");
       if(choice==null)return;
       const t=choice.trim();
@@ -701,7 +701,7 @@
     if(!entry){alert(`${h.name} · ${h.set.name} ${h.lid} hittades, men saknar Cardmarket-pris i indexet.`);return;}
     const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=entry;
     tombstones.manual.delete(key);
-    manualMatches[key]={input:setSwitch?`setbyte: ${cm.setName||"saknas"} ${cm.cardNumber||""} → ${setName} ${label}`.slice(0,100):String(input).trim(),name,setName,setId:h.set.id,label,idProduct,
+    manualMatches[key]={input:setSwitch?`setbyte: ${cm.setName||"saknas"} ${cm.cardNumber||""} → ${setName} ${label}`.slice(0,100):String(input).trim().replace(/^setbyte:/i,"manuell:"),name,setName,setId:h.set.id,label,idProduct,
       trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard,card:{...c,suspect:c.suspect}};
     saveManual();
     if(window.PokeCorrections)

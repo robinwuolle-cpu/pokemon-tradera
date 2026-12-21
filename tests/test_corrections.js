@@ -32,6 +32,19 @@ check("accepterad grön",
 check("äldre 6 godkända grön", C.isGreen(corr({approvals: uids(6)})) === true);
 check("äldre 5 godkända ej grön", C.isGreen(corr({approvals: uids(5)})) === false);
 
+// Setbyte direkt (Robin 2026-12-21): alla byter set utan acceptans.
+const setCorr = corr({input: "setbyte: Gym Heroes 18/132 → 30th Classic Collection 018/30",
+  label: "018/30", setName: "30th Classic Collection"});
+check("setbyte är setbyte", C.isSetSwitch(setCorr) === true);
+check("setbyte grön direkt utan acceptans", C.isGreen(setCorr) === true);
+check("manuell ej setbyte", C.isSetSwitch(corr({input: "64/86"})) === false);
+const setHtml = C.badgeHtml(setCorr, "123", "annan", {u1: 1}, "member");
+check("setbyte-badge direkt", setHtml.includes("Set bytt direkt") &&
+      setHtml.includes("gäller direkt för alla") &&
+      !setHtml.includes("väntar på acceptans"));
+check("setbyte ingen acceptera-knapp", !setHtml.includes("data-correction-approve"));
+check("setbyte ändra finns", setHtml.includes("data-correction-change"));
+
 // Gul badge: väntar på en annan medlem, acceptera-knapp för alla.
 let html = C.badgeHtml(corr(), "123", "annan", {}, "member");
 check("gul text", html.includes('correction-number yellow">64/86'));
@@ -133,8 +146,8 @@ check("adminpanelens flaggkö",
   read("assets/members.js").includes("pendingFlags"));
 for (const page of ["index.html", "vinted.html", "mix.html"])
   check(page + " cache-bust flaggor",
-    read(page).includes("assets/corrections.js?v=20261220allakan"));
-check("SW v164", read("sw.js").includes("pokescalpergang-v164"));
+    read(page).includes("assets/corrections.js?v=20261221setdirekt"));
+check("SW v166", read("sw.js").includes("pokescalpergang-v166"));
 
 console.log(fails ? fails + " FAIL" : "corrections OK");
 process.exit(fails ? 1 : 0);

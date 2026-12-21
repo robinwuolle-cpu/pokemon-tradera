@@ -9,6 +9,11 @@
 // aldrig). Egen rättning kan man inte acceptera själv. Äldre gröna
 // rättningar (>5 godkännanden, gamla regeln) förblir gröna. Gul
 // rättning styr aldrig priset hos andra — inget gissat pris.
+// Undantag setbyte (Robin 2026-12-21): alla får byta set direkt
+// utan att vänta på acceptans av annan medlem. Setbyte känns igen
+// på input "setbyte: …" (bara setbyteslistan, där namn + tryckt
+// nummer redan kontrollerats, skriver den) och gäller direkt
+// (grönt) för pris/maxbud hos alla; admin ser vem som bytt.
 //
 // Flaggning (Robin 2026-12-20): medlemmar och uppåt kan flagga en
 // matchning som felaktig (matchFlags). Flaggan ändrar ingenting
@@ -26,7 +31,10 @@
     c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const approvalsOf = corr =>
     Array.isArray(corr && corr.approvals) ? corr.approvals : [];
-  const isGreen = corr => !!(corr && corr.acceptedByUid) ||
+  const isSetSwitch = corr =>
+    typeof corr?.input === "string" && corr.input.startsWith("setbyte:");
+  const isGreen = corr => isSetSwitch(corr) ||
+    !!(corr && corr.acceptedByUid) ||
     approvalsOf(corr).length > GREEN_AFTER;
   const docId = (source, itemId) =>
     String(source || "tradera") + "_" +
@@ -52,7 +60,10 @@
     const who = esc(corr.byName || "någon");
     const num = `<span class="correction-number ${green ? "green" : "yellow"}">${esc(corr.label)}</span>`;
     let html;
-    if (green) {
+    if (green && isSetSwitch(corr) && !corr.acceptedByUid) {
+      const total = points && corr.byUid ? (points[corr.byUid] || 0) : 1;
+      html = `<span class="badge correction correction-green" title="Setbyte gäller direkt för alla — ingen acceptans behövs">✅ Set bytt direkt: ${num} · ${esc(corr.setName || "")} · av ${who} · gäller direkt för alla · +1 poäng (totalt ${total} poäng)</span>`;
+    } else if (green) {
       const total = points && corr.byUid ? (points[corr.byUid] || 0) : 1;
       const acceptedBy = corr.acceptedByUid
         ? `accepterad av ${esc(corr.acceptedByName || "en annan medlem")}` +
@@ -65,7 +76,7 @@
     if (!own && meUid && !green)
       html += `<button type="button" class="badge correction-approve" data-correction-approve="${esc(docId(corr.source, corr.itemId))}" title="Acceptera rättningen som ${ROLE_LABEL[myRole] || "Medlem"} — den blir grön, styr pris/maxbud hos alla och ${who} får 1 poäng">👍 Acceptera rättning</button>`;
     if (green || own)
-      html += `<button type="button" class="badge correction-change" data-correction-change="${esc(key)}" title="Föreslå en annan rättning — den måste accepteras av en annan medlem på nytt">Ändra rättning</button>`;
+      html += `<button type="button" class="badge correction-change" data-correction-change="${esc(key)}" title="${isSetSwitch(corr) ? "Byt set igen — gäller direkt, ingen acceptans behövs" : "Föreslå en annan rättning — den måste accepteras av en annan medlem på nytt"}">Ändra rättning</button>`;
     return html;
   }
 
@@ -163,7 +174,7 @@
   let meUid = null;
   let myRole = "member";
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
-               approvalsOf, isGreen, docId, pointsByUid, badgeHtml,
+               approvalsOf, isGreen, isSetSwitch, docId, pointsByUid, badgeHtml,
                flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates,
                // Alla delade rättningar/setbyten, nyast först —
                // adminpanelen visar vem som bytt (missbruksspårning).

@@ -14,10 +14,13 @@ for(const needle of [
  ".quick span{font-size:12px}",
  "minmax(min(250px,100%),1fr)",
  "prefers-reduced-motion:reduce",
+ "button.set-switch,button.set-missing{display:block;width:100%",
+ "border:1.5px solid rgba(255,203,5,.55)",
+ ".card{border-radius:18px",
 ]) assert(css.includes(needle),"saknas: "+needle);
 for(const page of ["index.html","vinted.html","mix.html","statistik.html"]){
   const html=fs.readFileSync(page,"utf8");
-  assert(html.includes("assets/style.css?v=20261221ui"),page+" bust");
+  assert(html.includes("assets/style.css?v=20261221setdirekt"),page+" bust");
 }
 for(const page of ["index.html","mix.html"]){
   const html=fs.readFileSync(page,"utf8");
@@ -25,5 +28,5 @@ for(const page of ["index.html","mix.html"]){
   assert(html.includes('aria-label="Typ av kort"'),page+" typ-label");
   assert(html.includes('aria-label="Filtrera på säljare"'),page+" säljare-label");
 }
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v165"),"SW v165");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v166"),"SW v166");
 console.log("test_ui_usability OK");

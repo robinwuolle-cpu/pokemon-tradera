@@ -46,6 +46,15 @@ C._setForTest([
    label:"4/130", setName:"Base Set 2", input:"setbyte: Base Set 4/102 → Base Set 2 4/130",
    byUid:"u2", byName:"Anna", approvals:[], ts:{toMillis:()=>1000}},
 ], "u1", "owner", []);
+// Direkt utan acceptans (Robin 2026-12-21) + prompttexten säger det.
+assert.strictEqual(C.isGreen({input:"setbyte: A 1/1 → B 1/1", approvals:[]}), true,
+  "setbyte grön direkt");
+for (const [name, src] of [["app", app], ["vinted", vinted]]) {
+  assert(src.includes("gäller direkt för alla — ingen acceptans behövs"),
+    name + ": direkt-text i prompten");
+  assert(!src.includes("blir grönt när premium+ accepterar"),
+    name + ": ingen premium-acceptanstext kvar");
+}
 const rows = C.allCorrections();
 assert.strictEqual(rows.length, 2);
 assert.strictEqual(rows[0].byName, "Robin", "nyast först");
