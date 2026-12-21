@@ -31,5 +31,5 @@ for(const page of ["index.html","mix.html"]){
   assert(html.includes('aria-label="Typ av kort"'),page+" typ-label");
   assert(html.includes('aria-label="Filtrera på säljare"'),page+" säljare-label");
 }
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v174"),"SW v174");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v175"),"SW v175");
 console.log("test_ui_usability OK");

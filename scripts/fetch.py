@@ -458,6 +458,47 @@ _ANNIV30_RE = re.compile(
     r"\b(30th|30\s*(arsjubileum|ars|ar|anniversary))\b")
 
 
+def _pikachu_subset(title, db, t):
+    """30th huvudsetets Pikachu-delset: Pikachu 023-052/128 bär
+    också Pikachu-ikonens nummer 1/30-30/30 (036/128 = 14/30,
+    Robin 2026-12-21). Det är INTE Classic Collection, vars
+    Pikachu är 014/30 med originalets tryckta 58/102. Utan
+    orden classic collection är Pikachu x/30 delsetet
+    (x != 14), Pikachu 14/30 tvetydigt mellan delset och
+    nytryck, och huvudsetets fraktion (036/128) avgör till
+    delsetet även när 14/30 också står i rubriken."""
+    if "classic collection" in t:
+        return None
+    if not re.search(r"\bpikachu\b", t) or re.search(
+            r"\bpikachu\s+(ex|gx|v|vmax|&)\b", t):
+        return None
+    fracs = [(int(a), int(b)) for a, b in
+             re.findall(r"\b(\d{1,3})\s*/\s*(\d{1,3})\b", title)]
+    main = [a for a, b in fracs if b == 128 and 23 <= a <= 52]
+    sub = [a for a, b in fracs if b == 30 and 1 <= a <= 30]
+    s = db["by_id"].get("30th")
+    if not s:
+        return None
+    if main:
+        lid = f"{main[0]:03d}"
+        return {"set": s, "localId": lid, "name": "Pikachu",
+                "label": f"{main[0]}/128", "method": "pikachu-subset",
+                "setname_matched": True}
+    if not sub or not _ANNIV30_RE.search(t):
+        return None
+    if sub[0] == 14:
+        c = db["by_id"].get("30th-c")
+        if not c:
+            return None
+        return {"set": c, "localId": "014", "name": "Pikachu",
+                "label": "014/30", "method": "pikachu-14-30-ambiguous",
+                "setname_matched": False}
+    lid_num = 22 + sub[0]
+    return {"set": s, "localId": f"{lid_num:03d}", "name": "Pikachu",
+            "label": f"{lid_num}/128", "method": "pikachu-subset",
+            "setname_matched": True}
+
+
 def _classic_reprint(title, db, t, tc):
     """Classic Collection-nytryck: tryckt nummer = originalets och
     Pikachu-30-ikonen (30th) resp. Celebrations-stämpeln är det som
@@ -471,6 +512,16 @@ def _classic_reprint(title, db, t, tc):
     originalets nummer, inte nytryckets (029/30). Flera träffar
     (Charizard finns i båda classic-seten, Darkrai & Cresselia
     LEGEND har två halvor) = ingen gissning."""
+    subset = _pikachu_subset(title, db, t)
+    if subset:
+        return subset
+    # Huvudsetets fraktion /128 är aldrig ett classic-nytryck,
+    # även om säljaren skriver classic collection (Pikachu
+    # 33/128 "30th Classic Collection" är huvudsetets Pikachu).
+    _fracs = [(int(a), int(b)) for a, b in
+              re.findall(r"\b(\d{1,3})\s*/\s*(\d{1,3})\b", title)]
+    if _fracs and all(b == 128 for a, b in _fracs):
+        return None
     classic = "classic collection" in t
     anniv = bool(_ANNIV30_RE.search(t))
     celebr = "celebrations" in t
@@ -1002,6 +1053,12 @@ def match_by_number(title, cm, db):
     # som skäl även om produkten/priset ändå inte kan verifieras.
     classic_alt = CLASSIC_ORIGINALS.get((s["id"], lid_key(r["localId"])))
     classic_reason = None
+    if r["method"] == "pikachu-14-30-ambiguous":
+        classic_reason = ("Pikachu 14/30 kan vara huvudsetets "
+                          "Pikachu-delset (036/128) eller Classic "
+                          "Collection-nytrycket (014/30, original "
+                          "58/102) — rubriken anger inte classic "
+                          "collection, så inget pris gissas")
     if classic_alt and not _ORIGINAL_ONLY_RE.search(title):
         if REPRINT_RE.search(title) and s["id"] not in {
                 "cel25", "30th", "30th-c", "cel25cc"}:

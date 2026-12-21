@@ -62,5 +62,31 @@ check("tabellen innehåller graf + tabell",
 const css = fs.readFileSync(path.join(root, "assets/style.css"), "utf8");
 check("CSS för grafen", css.includes(".sold-chart{") && css.includes(".sc-tag{"));
 
+
+// Original/nytryck separerade (Robin 2026-12-21): felmatchade
+// poster i tabellen flaggas och räknas aldrig i snitt/graf.
+const classicRow = (title, price) => row("2026-12-20T20:00:00+01:00", price, {
+  title, normalPriceSek: 395,
+  cardmarket: {confidence: "exact", idProduct: 908141, name: "Pikachu",
+    cardNumber: "014/30", setId: "30th-c"}});
+check("classic äkta nytryck verifierad",
+  SA.isVerified(classicRow("Pikachu 58/102 Holo 30th Classic Collection", 110)));
+check("classic 14/30 med classic-ord verifierad",
+  SA.isVerified(classicRow("Pikachu 14/30 30th Classic Collection", 110)));
+check("Pikachu 14/30 utan classic-ord ej i nytrycksstatistik",
+  !SA.isVerified(classicRow("Pikachu 14/30 30th", 10)) &&
+  /delset/.test(SA.flagOf(classicRow("Pikachu 14/30 30th", 10))));
+check("huvudset /128 ej i nytrycksstatistik",
+  !SA.isVerified(classicRow("Pikachu 33/128 Holo 30th Classic Collection", 5)));
+const origRow = row("2026-12-20T20:00:00+01:00", 110, {
+  title: "Pikachu 58/102 Holo 30th Classic Collection", normalPriceSek: 395,
+  cardmarket: {confidence: "exact", idProduct: 999, name: "Pikachu",
+    cardNumber: "58/102", setId: "base1"}});
+check("nytryck ej i originalets statistik", !SA.isVerified(origRow));
+const mixed = SA.stats([classicRow("Pikachu 58/102 Holo 30th Classic Collection", 110),
+  classicRow("Pikachu 14/30 30th", 10),
+  classicRow("Pikachu 33/128 Holo 30th Classic Collection", 5)]);
+check("snitt bara äkta nytryck", mixed && mixed.count === 1 && mixed.avg === 110);
+
 console.log(fails ? `${fails} FAIL` : "sold-chart OK");
 process.exit(fails ? 1 : 0);

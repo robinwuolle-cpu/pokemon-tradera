@@ -873,9 +873,26 @@ for title in ["Pikachu 10/30- 30th Celebration",
     r = fetch.resolve_card(title, DB)
     check(f"classic fel nummer {title}",
           not r or r["method"] != "classic-reprint", r)
+# Robin 2026-12-21: Pikachu 14/30 är OCKSÅ huvudsetets
+# Pikachu-delset (036/128 bär ikonen 14/30). Utan orden
+# classic collection är det tvetydigt mot Classic-nytrycket
+# 014/30 (original 58/102) — inget exakt pris. Med classic
+# collection eller originalfraktionen är det nytrycket, med
+# huvudsetets fraktion delsetet, och x/30 (x != 14) delsetet
+# Pikachu (22+x)/128.
 r = fetch.resolve_card("Pikachu 14/30 30th Celebration", DB)
-check("classic rätt nummer Pikachu 14/30",
-      r and r["set"]["id"] == "30th-c" and r["localId"] == "014", r)
+check("Pikachu 14/30 tvetydigt delset/classic",
+      r and r["method"] == "pikachu-14-30-ambiguous", r)
+for title, set_id, lid in [
+        ("Pikachu 14/30 30th Classic Collection", "30th-c", "014"),
+        ("Pikachu 58/102 Holo 30th Classic Collection", "30th-c", "014"),
+        ("Pikachu 036/128 14/30 30th", "30th", "036"),
+        ("Pikachu 14/30 036/128 30th", "30th", "036"),
+        ("Pikachu 10/30 30th Celebration", "30th", "032"),
+        ("Pikachu 33/128 Holo 30th Classic Collection", "30th", "033")]:
+    r = fetch.resolve_card(title, DB)
+    check(f"pikachu delset/classic {title}",
+          r and r["set"]["id"] == set_id and r["localId"] == lid, r)
 # Ensamt "Classic Collection" med Charizard i båda classic-seten
 # och Darkrai & Cresselia LEGEND med två halvor: ingen gissning.
 for title in ["Charizard 4/102 Classic Collection",

@@ -111,6 +111,27 @@
     if (r.finalFlag) return r.finalFlag;
     if (r.finalPriceSek == null) return null;
     if (r.finalPriceOnly) return "bara slutpris sparat — kortet okänt";
+    // Original/nytryck separerade i statistiken (Robin
+    // 2026-12-21): poster som matchats till fel tryck räknas
+    // aldrig i det andra tryckets snitt/graf. Pikachu 14/30
+    // är huvudsetets Pikachu-delset (036/128) ELLER Classic
+    // Collection-nytrycket (014/30, original 58/102) — utan
+    // orden classic collection går de inte att skilja åt.
+    const cm0 = r.cardmarket || {};
+    const title0 = r.title || "";
+    const fracs0 = [...title0.matchAll(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/g)]
+      .map(m => [Number(m[1]), Number(m[2])]);
+    const classicWords = /classic collection/i.test(title0);
+    if (cm0.setId === "30th-c" || cm0.setId === "cel25cc") {
+      if (fracs0.length && fracs0.every(([, b]) => b === 128))
+        return "huvudsetets nummer (/128) — inte nytrycket, räknas inte i nytryckets statistik";
+      if (/\bpikachu\b/i.test(title0) &&
+          fracs0.some(([a, b]) => a === 14 && b === 30) && !classicWords &&
+          !fracs0.some(([a, b]) => a === 58 && b === 102))
+        return "Pikachu 14/30 kan vara huvudsetets delset (036/128) eller Classic-nytrycket — räknas inte i nytryckets statistik";
+    } else if (classicWords && cm0.setId) {
+      return "rubriken säger Classic Collection-nytryck — räknas inte i originalets/huvudsetets statistik";
+    }
     const lastKnown = r.lastKnownBidSek ??
       (r.currentPriceSek !== r.finalPriceSek ? r.currentPriceSek : null);
     if (lastKnown != null && r.finalPriceSek < lastKnown)
@@ -134,7 +155,8 @@
     const qn = norm(cand.name), label = String(cand.label || cand.cardNumber || "");
     return records().filter(r => {
       const cm = r.cardmarket || {};
-      if (cand.idProduct != null && cm.idProduct === cand.idProduct) return true;
+      if (cand.idProduct != null && cm.idProduct === cand.idProduct &&
+          (!cand.setId || !cm.setId || cm.setId === cand.setId)) return true;
       return qn && norm(cm.name) === qn &&
         String(cm.cardNumber || "") === label &&
         (!cand.setId || !cm.setId || cm.setId === cand.setId);
