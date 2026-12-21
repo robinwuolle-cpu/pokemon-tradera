@@ -533,8 +533,18 @@
       const info = el("div","member-info");
       info.append(el("strong","member-name", r.title || "Såld annons " + r.id));
       const chips = el("div","member-chips");
-      chips.append(el("span","member-role","⚠️ " + x.reason));
+      // Granskad post ska inte se ut som potentiellt fel längre
+      // (Robin 2026-12-21): beslutet är chippen, ursprungliga
+      // flaggskälet står som historik under.
+      chips.append(el("span","member-role",
+        x.decision === "corrected" ? "✅ Korrigerad"
+        : x.decision === "rejected" ? "✅ Godkänd post"
+        : x.decision === "accepted" ? "🚫 Flaggan bekräftad"
+        : "⚠️ " + x.reason));
       info.append(chips);
+      if (x.decision)
+        info.append(el("span","member-muted",
+          "Ursprunglig flagga: ⚠️ " + x.reason));
       const vs = r.normalPriceSek
         ? " · mot värde " + Math.round((r.finalPriceSek / r.normalPriceSek - 1) * 100) + "%" : "";
       info.append(el("span","member-muted",

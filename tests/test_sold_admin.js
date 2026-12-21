@@ -106,6 +106,16 @@ const SA = sandbox.window.SoldArchive;
   const corr = fs.readFileSync(path.join(root, "assets/corrections.js"), "utf8");
   check("reviewSoldFlagged återanvänder matchFlags",
     corr.includes("api.reviewSoldFlagged") && corr.includes("api.flagDoc"));
+  // Robin 2026-12-21: korrigerad post låg kvar som potentiellt
+  // fel i listan. Beslutet uppdaterar lokala cachen direkt efter
+  // transaktionen (väntar inte på snapshot) och granskad rad
+  // visar beslutet som chip, inte ⚠️-skälet.
+  check("beslut uppdaterar cachen direkt",
+    corr.includes("flagsByKey[id] = applied") &&
+    corr.includes("emitIfChanged()"));
+  check("granskad rad visar beslutschip, skälet som historik",
+    members.includes('"✅ Korrigerad"') &&
+    members.includes("Ursprunglig flagga: ⚠️ "));
 
   console.log(fails ? `${fails} FAIL` : "sold-admin OK");
   process.exit(fails ? 1 : 0);

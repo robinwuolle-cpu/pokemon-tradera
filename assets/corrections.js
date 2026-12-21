@@ -360,6 +360,7 @@
     const {doc, collection, runTransaction, serverTimestamp} = ctx.fb;
     const ref = doc(ctx.db,"matchFlags",id);
     const eventRef = doc(collection(ctx.db,"matchFlagReviews"));
+    let applied = null;
     await runTransaction(ctx.db, async tx => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw new Error("Flaggan finns inte längre.");
@@ -393,7 +394,21 @@
         action,beforeStatus:f.status,afterStatus:status,
         beforeCorrection:f.adminCorrection || null,afterCorrection:nextCorrection,
         recipients:[...new Set(recipients)],actorUid:ctx.user.uid,actorName,ts:serverTimestamp()});
+      applied = {source:f.source,itemId:f.itemId,title:f.title,url:f.url,
+        matchName:f.matchName,matchLabel:f.matchLabel,
+        flaggedByUid:f.flaggedByUid,flaggedByName:f.flaggedByName,
+        voterUids:Array.isArray(f.voterUids) ? f.voterUids : [],
+        status,adminCorrection:nextCorrection,reviewId:eventRef.id,
+        reviewedByUid:ctx.user.uid,reviewedByName:actorName,
+        ts:f.ts || null,reviewedTs:f.reviewedTs || null};
     });
+    // Beslutet gäller direkt i den egna vyn (Robin 2026-12-21:
+    // korrigerad post låg kvar som potentiellt fel i listan).
+    // Transaktionen är klar här, så uppdatera lokala cachen
+    // optimistiskt i stället för att vänta på snapshot-lyssnaren
+    // — raden lämnar "Väntar på granskning" direkt och syns
+    // under Granskade. Snapshoten bekräftar samma sak strax efter.
+    if (applied) { flagsByKey[id] = applied; emitIfChanged(); }
   };
   // Granska en flaggad SÅLD post (Robin 2026-12-21): samma
   // matchFlags-dokument och regler som annonsflaggorna. Saknas
