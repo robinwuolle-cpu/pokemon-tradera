@@ -750,3 +750,20 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
 .quick>div{border-width:1.5px;background:#232a3d}
 .badge-row-primary .badge{border-radius:99px;padding:4px 10px}
 .links a.bid-btn{border-radius:14px;font-size:16px}
+
+/* ===== UI 1+2+3 (Robin 2026-12-21 "Kör 1 2 3 UI") =====
+   1 Toppmeny: aktiv flik fylld, sök/sortering tydligare.
+   2 Prisboxar: större siffror, värdeboxen guldmarkerad.
+   3 Knappar: Till annonsen/Visa mer större och tydligare. */
+.market-tabs a[aria-current=page]{background:var(--gold);color:#14161c;font-weight:800}
+.market-tabs a[href="vinted.html"][aria-current=page]{background:#63d5cf;color:#0b2422}
+.market-tabs a[href="mix.html"][aria-current=page]{background:#c4b5fd;color:#241b4d}
+.poke-search-form button{min-height:52px;border-radius:14px;font-size:16px}
+.poke-search-form input{min-height:52px}
+.sort-bar-btn{min-height:52px;font-size:15px}
+.quick strong{font-size:27px}
+.quick span{font-weight:700}
+.quick>div:nth-child(2){border-color:rgba(255,203,5,.65);background:rgba(255,203,5,.07)}
+.links a.bid-btn{min-height:56px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800}
+.card-more-btn{min-height:52px;border-radius:14px;font-size:15px;font-weight:700;background:#232a3d}
+.badge-row-primary .badge{font-size:13px;padding:6px 12px}

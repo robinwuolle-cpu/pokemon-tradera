@@ -1027,3 +1027,10 @@
 - Synligare UI (v165 var för subtil + cache): set-raden är nu en tydlig gul knapp hela bredden, korten rundare med starkare kant/skugga och större mellanrum, aktiv flik med gul dubbelkant, sök/sortering tjockare kant, prisboxar tydligare, Till annonsen större text. Samma layout/beslut som förut.
 - Cache-bust ?v=20261221setdirekt (style/corrections/app/vinted/members), SW v166.
 - Testat: test_corrections (setbyte direkt grön/badge/ingen acceptera-knapp), test_set_switch, test_set_row, test_ui_usability gröna; node --check grön; headless mobilvy 390×844 overflow 0, set-knappen 344×55 px. Skärmbild: workspace/pokemon-tradera-setdirekt/setdirekt.png. Robins telefon efter omladdning (ibland två gånger — SW-cache) är slutbeviset.
+
+## 2026-12-21 – Muse: UI 1+2+3 (SW v167)
+- Robin 01:43: "Kör 1 2 3 UI".
+- 1 Toppmeny: aktiv flik fylld (Tradera gul, Vinted teal, Mix lila) med mörk fet text, sökfält/knappar 52 px, sorteringsraden 52 px/15 px.
+- 2 Prisboxar: siffror 27 px, etiketter fetare, värdeboxen guldmarkerad kant/bakgrund så värdet hittas först.
+- 3 Knappar: Till annonsen 56 px/17 px fet centrerad, Visa mer 52 px tydligare bakgrund, primärbadges större. Samma layout/beslut som förut.
+- Cache-bust ?v=20261221ui123 (style.css), SW v167. Testat: test_ui_usability grön, headless mobilvy 390×844 overflow 0. Skärmbild: workspace/pokemon-tradera-setdirekt/ui123.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.
