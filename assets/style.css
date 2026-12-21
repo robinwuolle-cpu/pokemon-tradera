@@ -691,3 +691,44 @@ body.listing-profile-open{overflow:hidden}
 .px-pressure .quick>div:first-child{grid-column:1/-1}
 .px-pressure .quick>div:last-child{grid-column:auto}
 @media(min-width:720px){.px-pressure .quick{grid-template-columns:repeat(3,minmax(0,1fr))}.px-pressure .quick>div:first-child{grid-column:auto}}
+
+/* ===== UI-granskning användarvänlighet (Robin 2026-12-21) =====
+   Samma layout/beslut som förut (sortering hela bredden under
+   sök, Följer bredvid tiden, rubrik en rad, ingen sidzoom) —
+   bara större tryckytor, läsbarare småtext och ingen overflow. */
+:root{--dim:#aeb6c9}
+main{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+.card{scroll-margin-top:210px}
+.body,.quick>div{min-width:0}
+.quick strong,.quick small{overflow-wrap:anywhere}
+.quick span{font-size:12px}
+.quick small{font-size:13px}
+.badge-row-primary .badge{font-size:12.5px}
+.star{width:44px;height:44px}
+.card-title-top{display:flex;align-items:center;min-height:44px}
+.card-title-top a{flex:1;min-width:0}
+.badge-row-primary button.badge.mark-star{min-height:44px;display:inline-flex;align-items:center}
+button.badge{min-height:36px}
+.seller-row button{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
+button.set-switch,button.set-missing{min-height:44px}
+.links a:not(.bid-btn),.links .sold-table-btn{min-height:44px;display:inline-flex;align-items:center}
+.fav-chips .chip,.poke-search-cands .chip{min-height:44px}
+.notice-clear{min-height:40px}
+.menu-panel-close{width:44px;height:44px}
+.poke-search-head button{min-width:44px;min-height:44px}
+.controls input[type=search],.controls select,.chat-form input{font-size:16px}
+.listing-profile-top{padding-top:calc(12px + env(safe-area-inset-top))}
+@media (max-width:560px){
+  .market-tabs-inner{gap:3px}
+  .market-tabs-inner>a{flex:1 1 auto;min-width:0;padding:7px 4px;font-size:13px}
+  .market-ticker{flex:none;font-size:12.5px}
+  .chat-btn,.menu-btn,.notice-btn{flex:none;min-width:44px;padding:7px 6px}
+  .sort-bar-btn{min-height:44px;font-size:14px}
+  .sort-bar-item{min-height:48px;font-size:14.5px}
+  #more{width:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+.seller-row button{background:none;border:0;font:inherit;cursor:pointer}
+.badge-row-primary .badge{min-height:36px;display:inline-flex;align-items:center}

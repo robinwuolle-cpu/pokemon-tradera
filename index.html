@@ -65,8 +65,8 @@ html:not(.auth-pending) #authGate{display:none}
 .loading-sub{color:#9aa3b8;font-size:14px;margin-top:4px}
 @media (prefers-reduced-motion:reduce){.loading-ball{animation:loading-pulse 1.6s ease-in-out infinite}@keyframes loading-pulse{50%{transform:scale(1.07)}}}
 </style>
-<link rel="stylesheet" href="assets/style.css?v=20261220vintedbild" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="assets/style.css?v=20261220vintedbild"></noscript>
+<link rel="stylesheet" href="assets/style.css?v=20261221ui" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="assets/style.css?v=20261221ui"></noscript>
 <link rel="stylesheet" href="assets/members.css?v=20261220flagadmin" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="assets/members.css?v=20261220flagadmin"></noscript>
 </head>
@@ -149,8 +149,8 @@ html:not(.auth-pending) #authGate{display:none}
       <button type="button" role="tab" data-view="mismatched">⚠️ Felmatchade (<span id="nMismatched">0</span>)</button>
       <button type="button" role="tab" data-view="favorites">★ Favoriter (<span id="nFavorites">0</span>)</button>
     </div>
-    <input id="q" type="search" placeholder="Sök kort…">
-    <select id="kind">
+    <input id="q" type="search" aria-label="Sök kort" placeholder="Sök kort…">
+    <select id="kind" aria-label="Typ av kort">
       <option value="">Alla typer</option>
       <option value="graded">Graderade</option>
       <option value="ungraded">Ograderade</option>
@@ -172,7 +172,7 @@ html:not(.auth-pending) #authGate{display:none}
       <option value="near-mint">Near Mint</option>
       <option value="mint">Mint</option>
     </select>
-    <select id="seller">
+    <select id="seller" aria-label="Filtrera på säljare">
       <option value="">Alla säljare</option>
     </select>
     <select id="sort" aria-label="Sortering">
