@@ -561,7 +561,7 @@
           "Godkänn kräver exakt matchning utan hårt fel — korrigera matchningen eller bekräfta flaggan."));
       if (/^https:\/\//i.test(r.url || "")) {
         const a = el("a","","Till annonsen ↗");
-        a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.href = r.url;
         info.append(a);
       }
       row.append(info);
@@ -645,7 +645,7 @@
       if (f.adminCorrection) info.append(el("span","member-muted","Aktuell adminrättning: "+f.adminCorrection.name+" "+f.adminCorrection.label+" · "+f.adminCorrection.setName));
       if (f.reviewedByName) info.append(el("span","member-muted","Granskad av "+f.reviewedByName+" · "+fmt(f.reviewedTs)));
       if (/^https:\/\//i.test(f.url||"")) {
-        const a=el("a","","Till annonsen ↗");a.href=f.url;a.target="_blank";a.rel="noopener noreferrer";info.append(a);
+        const a=el("a","","Till annonsen ↗");a.href=f.url;info.append(a);
       }
       // Aktuella röster eller de UIDs som berördes av senaste beslutet.
       const last=flagHistory.find(e=>e.id===f.reviewId);

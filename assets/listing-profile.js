@@ -156,9 +156,11 @@
     if (!profile || profile.overlay !== overlay) return;
     const cand = {idProduct: id, name: card.dataset.soldName || "",
       label: card.dataset.soldLabel || "",
+      variant: card.dataset.soldVariant || "",
       setId: card.dataset.soldSet || null};
     const title = `${cand.name} ${cand.label}`.trim() +
-      (card.dataset.soldSetName ? ` · ${card.dataset.soldSetName}` : "");
+      (card.dataset.soldSetName ? ` · ${card.dataset.soldSetName}` : "") +
+      (cand.variant ? ` · ${cand.variant}` : "");
     slot.innerHTML = window.SoldArchive.tableHtml(
       window.SoldArchive.rowsFor(cand), title);
   }
@@ -456,7 +458,7 @@
   // Pilar (bläddra), ♥ intresse, favoritstjärna, ⚠️-rättning,
   // säljare, skick och PriceCharting/Cardmarket rörs inte.
   document.addEventListener("click", e => {
-    if (e.target.closest(".listing-profile")) return;
+    if (e.target.closest(".listing-profile, .member-dialog, .admin-picker")) return;
     // Annonslänk utanför ett kort (notis i dropdownen, kortsök,
     // fallback-rutan): profilen först, inte direkt ut.
     const outside = e.target.closest("a");

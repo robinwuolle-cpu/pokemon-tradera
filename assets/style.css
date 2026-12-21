@@ -796,3 +796,21 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
    overlay på fotot; en rad med ellipsis som förut. */
 .card-title-top{position:static;margin:10px 12px 8px;background:none;border:0;border-radius:0;padding:0;backdrop-filter:none;min-height:0}
 .card-title-top a{color:var(--txt)}
+
+/* Adminrättningsväljaren (nummer · set · variant) */
+.admin-picker{border:1px solid #334155;border-radius:16px;background:#0f172a;color:#e5e7eb;
+  width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 40px);padding:16px}
+.admin-picker::backdrop{background:rgba(0,0,0,.65)}
+.admin-picker-head{display:flex;justify-content:space-between;align-items:center;font-size:18px}
+.admin-picker-close{min-width:44px;min-height:44px;border-radius:12px}
+.admin-picker-sub{color:#9ca3af;margin:6px 0 10px;overflow-wrap:anywhere}
+.admin-picker-search{width:100%;min-height:52px;font-size:16px;border-radius:12px;padding:0 14px;box-sizing:border-box}
+.admin-picker-variants{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.admin-picker-chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #475569;
+  background:transparent;color:#e5e7eb;font-size:15px}
+.admin-picker-chip.active{background:#facc15;color:#111827;border-color:#facc15;font-weight:700}
+.admin-picker-list{display:grid;gap:8px;overflow-y:auto;max-height:46dvh}
+.admin-picker-row{display:grid;gap:2px;text-align:left;min-height:56px;padding:10px 14px;
+  border-radius:12px;border:1px solid #334155;background:#1e293b;color:#e5e7eb;font-size:16px}
+.admin-picker-row span{color:#9ca3af;font-size:14px}
+.admin-picker-empty{color:#9ca3af}

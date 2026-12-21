@@ -168,6 +168,20 @@
       String(a.setName).localeCompare(String(b.setName)));
   }
 
+  const VARIANTS = ["", "1st Edition", "Shadowless",
+                    "Reverse Holo", "Non-Holo", "Stamped"];
+  const variantFromTitle = title => {
+    const t = String(title || "");
+    if (/1st edition|first edition|1:a upplagan|första upplagan/i.test(t))
+      return "1st Edition";
+    if (/shadowless/i.test(t)) return "Shadowless";
+    if (/reverse[\s-]*(?:holo(?:foil)?|foil)|omvänd[\s-]*holo/i.test(t))
+      return "Reverse Holo";
+    if (/non[\s-]*holo(?:foil)?|icke[\s-]*holo|utan[\s-]*holo/i.test(t))
+      return "Non-Holo";
+    if (/stamped/i.test(t)) return "Stamped";
+    return "";
+  };
   let byKey = {};        // docId -> rättning
   let flagsByKey = {};   // docId -> matchningsflagga
   let points = {};       // uid -> poäng
@@ -175,7 +189,7 @@
   let myRole = "member";
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
                approvalsOf, isGreen, isSetSwitch, docId, pointsByUid, badgeHtml,
-               flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates,
+               flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates, VARIANTS, variantFromTitle,
                // Alla delade rättningar/setbyten, nyast först —
                // adminpanelen visar vem som bytt (missbruksspårning).
                allCorrections: () => Object.values(byKey)
@@ -411,7 +425,17 @@
     const snap = await getDocs(query(collection(ctx.db,"matchFlagReviews"),orderBy("ts","desc"),limit(100)));
     return snap.docs.map(d=>({id:d.id,...d.data()}));
   };
-  // Bara verifierade produkter från befintlig prisindexdata får väljas.
+  // Variantval i adminrättningen (Robin 2026-12-21): raden
+  // läses "nummer/nummer · set · variant", t.ex.
+  // "60/102 · Base Set · 1st Edition". Varianten kodas i
+  // setName-suffixet ("Base Set · 1st Edition") eftersom
+  // Firestore-reglernas correctionValid har hasOnly på fälten —
+  // ett nytt variantfält skulle nekas server-side. Sålda-
+  // statistiken (sold.js) läser suffixet och separerar varianten.
+  // Bara verifierade produkter från befintlig prisindexdata får
+  // väljas. Tryckbar väljare i stället för prompt-listan (Robin
+  // 2026-12-21: smidigare, first edition som alternativ):
+  // sökfält + variantchips + rader "nummer · set · variant".
   api.pickAdminCorrection = async flag => {
     const data = await (async () => {
       const r = await fetch("data/manual_index.json",{cache:"no-store"});
@@ -420,46 +444,98 @@
     })();
     const rows = Object.entries(data.cards || {});
     const pcPrices = data.pricecharting?.prices || {};
-    const norm = normKey;
-    const line = (c,i) => (i+1)+". "+c.setName+" · "+c.name+" "+c.label+
-      " · PriceCharting: "+(c.pc?"pris finns":"pris hämtas");
-    const toCorrection = c => {
+    const toCorrection = (c, variant) => {
       const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=c.entry;
       const num = x => typeof x === "number" && Number.isFinite(x) ? x : null;
-      return {name,setName,label,setId:c.setId,idProduct,trendEur:num(trendEur),avg30Eur:num(avg30Eur),
+      return {name,
+        setName: variant ? setName + " · " + variant : setName,
+        label,setId:c.setId,idProduct,trendEur:num(trendEur),avg30Eur:num(avg30Eur),
         trendHoloEur:num(trendHoloEur),avg30HoloEur:num(avg30HoloEur),
         cardImage:/^https:\/\//i.test(cardImage||"")?String(cardImage).slice(0,500):null,
         cardImageStandard:!!cardImageStandard};
     };
-    // Direkt till listan med set som passar rapporterade
-    // namn+nummer (exakt först) — inget sökord behövs.
-    let shown = setCandidates(rows, flag, pcPrices).slice(0,20);
-    let heading = shown.length
-      ? "Lägg till set — set som passar "+[flag.matchName,flag.matchLabel].filter(Boolean).join(" ")+
-        " (exakt namn+nummer först):"
-      : null;
-    let input = heading ? null
-      : prompt("Sök rätt kort/set: kortnummer (t.ex. 4/102), kortnamn, set eller Cardmarket-ID.",flag.matchLabel || flag.matchName || "");
-    while (heading || input != null) {
-      if (!heading) {
-        const q = norm(input);
-        const hits = q ? rows.filter(([k,v])=>Number.isInteger(v[3]) && v[3]>0 &&
-          (String(v[3]) === q || q.split(" ").every(part=>norm(v.slice(0,3).join(" ")).includes(part)))) : [];
-        shown = hits.slice(0,20).map(([k,v])=>({key:k,setId:k.split("|")[0],
-          name:v[0],setName:v[1],label:v[2],idProduct:v[3],entry:v,pc:!!pcPrices[k]}));
-        if (!shown.length) { input = prompt("Ingen verifierad träff. Sök kort/set igen:",input);continue; }
-        heading = "Välj set/kort (1–"+shown.length+")."+(hits.length>20?" Visar 20 av "+hits.length+".":"");
-      }
-      const choice = prompt(heading+"\n"+shown.map(line).join("\n")+
-        "\nSkriv bara numret — eller ett nytt sökord (kort/set) för att söka igen.","1");
-      if (choice == null) return null;
-      const n = Number(choice.trim());
-      if (Number.isInteger(n) && shown[n-1]) return toCorrection(shown[n-1]);
-      heading = null; input = choice;
-    }
-    return null;
+    const all = rows.filter(([,v]) => Number.isInteger(v[3]) && v[3] > 0)
+      .map(([k,v]) => ({key:k,setId:k.split("|")[0],name:v[0],
+        setName:v[1],label:v[2],idProduct:v[3],entry:v,
+        pc:!!pcPrices[k]}));
+    const exactFirst = setCandidates(rows, flag, pcPrices);
+    return new Promise(resolve => {
+      let variant = variantFromTitle(flag && flag.title);
+      const dlg = document.createElement("dialog");
+      dlg.className = "admin-picker";
+      dlg.innerHTML =
+        `<div class="admin-picker-head"><strong>Korrigera matchning</strong>` +
+        `<button type="button" class="admin-picker-close" aria-label="Stäng">✕</button></div>` +
+        `<div class="admin-picker-sub">${esc(flag?.title || "")}</div>` +
+        `<input type="search" class="admin-picker-search" ` +
+        `placeholder="Sök nummer, namn eller set — t.ex. 60/102" ` +
+        `aria-label="Sök kort">` +
+        `<div class="admin-picker-variants" role="group" aria-label="Variant"></div>` +
+        `<div class="admin-picker-list"></div>`;
+      document.body.append(dlg);
+      const search = dlg.querySelector(".admin-picker-search");
+      const chips = dlg.querySelector(".admin-picker-variants");
+      const list = dlg.querySelector(".admin-picker-list");
+      const done = value => { dlg.close(); dlg.remove(); resolve(value); };
+      dlg.querySelector(".admin-picker-close")
+        .addEventListener("click", () => done(null));
+      dlg.addEventListener("cancel", e => { e.preventDefault(); done(null); });
+      const renderChips = () => {
+        chips.replaceChildren();
+        for (const v of VARIANTS) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "admin-picker-chip" + (v === variant ? " active" : "");
+          b.textContent = v || "Standard";
+          b.setAttribute("aria-pressed", String(v === variant));
+          b.addEventListener("click", () => { variant = v; renderChips(); renderList(); });
+          chips.append(b);
+        }
+      };
+      const renderList = () => {
+        const q = normKey(search.value);
+        let shown;
+        if (!q) shown = exactFirst.slice(0, 30);
+        else {
+          const parts = q.split(" ");
+          shown = all.filter(c => {
+            const hay = normKey(c.label + " " + c.name + " " + c.setName);
+            return parts.every(part => hay.includes(part));
+          }).sort((a,b) =>
+            (normKey(b.label) === q) - (normKey(a.label) === q) ||
+            String(a.setName).localeCompare(String(b.setName)))
+            .slice(0, 30);
+        }
+        list.replaceChildren();
+        if (!shown.length) {
+          const p = document.createElement("p");
+          p.className = "admin-picker-empty";
+          p.textContent = "Ingen verifierad träff — sök nummer, namn eller set.";
+          list.append(p); return;
+        }
+        for (const c of shown) {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "admin-picker-row";
+          b.innerHTML =
+            `<strong>${esc(c.label)} · ${esc(c.setName)}` +
+            `${variant ? " · " + esc(variant) : ""}</strong>` +
+            `<span>${esc(c.name)} · PriceCharting: ` +
+            `${c.pc ? "pris finns" : "pris hämtas"}</span>`;
+          b.addEventListener("click", () => done(toCorrection(c, variant)));
+          list.append(b);
+        }
+      };
+      search.addEventListener("input", () => {
+        // Variantord i sökningen sätter chippen: "60/102 1st"
+        const v = variantFromTitle(search.value);
+        if (v && v !== variant) { variant = v; renderChips(); }
+        renderList();
+      });
+      renderChips(); renderList();
+      dlg.showModal();
+      search.focus();
+    });
   };
-
   function emitIfChanged() {
     const sig = Object.values(byKey).map(c =>
         docId(c.source, c.itemId) + ":" + c.label + ":" +

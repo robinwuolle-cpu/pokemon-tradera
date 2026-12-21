@@ -34,7 +34,7 @@ check("annat kort ej med", !hits.some(h=>h.name==="Charizard"));
 // Admin-korrigeringen öppnar direkt i setlistan.
 const corr = read("assets/corrections.js");
 check("picker listar passande set direkt",
-  corr.includes("Lägg till set — set som passar") &&
+  corr.includes("admin-picker") &&
   corr.includes("PriceCharting: ") && corr.includes("pris hämtas"));
 
 // Setrad på annonserna: Tradera/Mix (app.js) + Vinted, direkt
@@ -60,8 +60,8 @@ check("flagga visar set", read("assets/members.js").includes(
 
 // Cache-bust + SW.
 for (const f of ["index.html","vinted.html","mix.html"])
-  check(f+" bust", read(f).includes("assets/listing-profile.js?v=20261221tillbaka"));
-check("SW v176", read("sw.js").includes("pokescalpergang-v176"));
+  check(f+" bust", read(f).includes("assets/listing-profile.js?v=20261221adminpicker"));
+check("SW v177", read("sw.js").includes("pokescalpergang-v177"));
 
 console.log(fails ? fails + " FAIL" : "test_set_row OK");
 process.exit(fails ? 1 : 0);

@@ -20,16 +20,16 @@ for(const file of ["assets/app.js","assets/vinted.js"]){
 }
 for(const page of ["index.html","vinted.html","mix.html"]){
   const html=fs.readFileSync(page,"utf8");
-  assert(html.includes("assets/listing-profile.js?v=20261221tillbaka"),
+  assert(html.includes("assets/listing-profile.js?v=20261221adminpicker"),
     page+" bust listing-profile");
 }
 for(const page of ["index.html","mix.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/app.js?v=20261221rubrik"),page+" bust app");
+    .includes("assets/app.js?v=20261221adminpicker"),page+" bust app");
 assert(fs.readFileSync("vinted.html","utf8")
-  .includes("assets/vinted.js?v=20261221rubrik"),"vinted bust");
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v176"),
-  "SW v176");
+  .includes("assets/vinted.js?v=20261221adminpicker"),"vinted bust");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v177"),
+  "SW v177");
 console.log("test_profile_star OK");
 // Intresse hjärta grått/rött, följer stjärna (Robin 2026-12-21).
 assert(profile.includes("profile-interest"),"hjärtknapp saknas i profilen");
@@ -48,7 +48,7 @@ for(const file of ["assets/app.js","assets/vinted.js"])
     file+" saknar favoritbryggan");
 for(const page of ["index.html","vinted.html","mix.html","statistik.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/style.css?v=20261221rubrik"),page+" style-bust");
+    .includes("assets/style.css?v=20261221adminpicker"),page+" style-bust");
 console.log("test_profile_heart OK");
 
 // Hjärta även i annonslistan, ingen Intresse-text (Robin 2026-12-21).

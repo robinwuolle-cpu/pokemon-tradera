@@ -128,12 +128,25 @@
   }
   // Posten med rättad identitet (admin/grön rättning) — det är
   // den identiteten tabell/snitt/graf ska räkna på.
+  // Variant (1st Edition/shadowless/reverse/non-holo/stamped)
+  // är egen prisnivå (Robin 2026-12-21): adminrättningen kodar
+  // den i setName-suffixet ("Base Set · 1st Edition", inga nya
+  // Firestore-fält), annars läses den ur rubriken. Variantposter
+  // räknas aldrig i standardtryckets snitt/tabell och tvärtom.
+  const VARIANT_SUFFIX = / · (1st Edition|Shadowless|Reverse Holo|Non-Holo|Stamped)$/;
+  function variantOf(r, corr){
+    const m = VARIANT_SUFFIX.exec(corr?.setName || "");
+    if (m) return m[1];
+    return window.PokeCorrections?.variantFromTitle?.(r.title) || "";
+  }
   function effective(r){
     const corr = correctionOf(r);
-    if (!corr || !Number.isInteger(corr.idProduct)) return r;
+    const variant = variantOf(r, corr);
+    if (!corr || !Number.isInteger(corr.idProduct))
+      return variant ? {...r, cardmarket:{...(r.cardmarket || {}), variant}} : r;
     return {...r, suspect:false, normalPriceSek:null,
       cardmarket:{...(r.cardmarket || {}), name:corr.name,
-        setName:corr.setName, setId:corr.setId,
+        setName:corr.setName, setId:corr.setId, variant,
         cardNumber:corr.label, idProduct:corr.idProduct,
         confidence:"exact", candidates:1, productMatch:"manual"}};
   }
@@ -253,6 +266,7 @@
     const qn = norm(cand.name), label = String(cand.label || cand.cardNumber || "");
     return records().filter(r => {
       const cm = effective(r).cardmarket || {};
+      if ((cm.variant || "") !== (cand.variant || "")) return false;
       if (cand.idProduct != null && cm.idProduct === cand.idProduct &&
           (!cand.setId || !cm.setId || cm.setId === cand.setId)) return true;
       return qn && norm(cm.name) === qn &&
@@ -409,7 +423,9 @@
     if (statsCache) return statsCache;
     const groups = new Map();
     for (const r of records()) {
-      const id = (effective(r).cardmarket || {}).idProduct;
+      const cmE = effective(r).cardmarket || {};
+      if (cmE.variant) continue; // variant = egen prisnivå
+      const id = cmE.idProduct;
       if (!Number.isInteger(id) || !isVerified(r)) continue;
       if (!groups.has(id)) groups.set(id, []);
       groups.get(id).push(r);
