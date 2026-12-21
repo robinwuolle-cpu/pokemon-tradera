@@ -106,8 +106,56 @@
   const hasOlder = () => (index?.months || [])
     .some(m => !loadedMonths.has(m.month));
   const records = () => [...byId.values()];
+  // Flaggade sålda till adminpanelen (Robin 2026-12-21): admin
+  // granskar manuellt och kan korrigera matchningen, godkänna
+  // posten eller bekräfta flaggan. Beslutet sparas i samma
+  // matchFlags-dokument som annonsflaggorna (adminCorrection /
+  // status) — inga nya Firestore-regler behövs — och styr här:
+  // korrigerad post flyttas till rätt korts tabell och räknas
+  // där, godkänd post räknas trots mjuk flagga (osäker/
+  // misstänkt/avviker/original-nytryck), bekräftad flagga hålls
+  // utanför. Hårda fel räknas aldrig ens efter godkännande:
+  // graderat/annan prisnivå, slutpris 0/under sista bud,
+  // krympt budantal, bara slutpris sparat.
+  const decisionOf = r =>
+    window.PokeCorrections?.flagDoc?.("tradera", r.id) || null;
+  function correctionOf(r){
+    const d = decisionOf(r);
+    if (d?.adminCorrection && d.status !== "accepted")
+      return {...d.adminCorrection, _admin:true};
+    const green = window.PokeCorrections?.greenEntry?.("tradera", r.id);
+    return green ? {...green, _admin:false} : null;
+  }
+  // Posten med rättad identitet (admin/grön rättning) — det är
+  // den identiteten tabell/snitt/graf ska räkna på.
+  function effective(r){
+    const corr = correctionOf(r);
+    if (!corr || !Number.isInteger(corr.idProduct)) return r;
+    return {...r, suspect:false, normalPriceSek:null,
+      cardmarket:{...(r.cardmarket || {}), name:corr.name,
+        setName:corr.setName, setId:corr.setId,
+        cardNumber:corr.label, idProduct:corr.idProduct,
+        confidence:"exact", candidates:1, productMatch:"manual"}};
+  }
+  function hardFlag(r){
+    if (r.finalPriceSek == null) return null;
+    if (!(r.finalPriceSek > 0)) return "slutpris saknas/är 0";
+    if (r.finalPriceOnly) return "bara slutpris sparat — kortet okänt";
+    const lastKnown = r.lastKnownBidSek ??
+      (r.currentPriceSek !== r.finalPriceSek ? r.currentPriceSek : null);
+    if (lastKnown != null && r.finalPriceSek < lastKnown)
+      return "slutpris under sista kända bud — kontrollera";
+    const knownBids = r.lastKnownBidCount ??
+      (r.bidCount !== r.finalBidCount ? r.bidCount : null);
+    if (r.finalBidCount != null && knownBids != null &&
+        r.finalBidCount < knownBids)
+      return "budantalet krympte — kontrollera";
+    if (r.kind && r.kind !== "ungraded")
+      return r.kind + " — annan prisnivå än löst kort";
+    return null;
+  }
   // Samma verifiering som fetch.py (för poster utan flagga).
-  function flagOf(r){
+  function rawFlagOf(r){
     if (r.finalFlag) return r.finalFlag;
     if (r.finalPriceSek == null) return null;
     if (r.finalPriceOnly) return "bara slutpris sparat — kortet okänt";
@@ -147,14 +195,64 @@
       return "avviker kraftigt mot värdet — kontrollera variant/skick";
     return null;
   }
+  function flagOf(r){
+    const d = decisionOf(r);
+    if (d?.status === "accepted")
+      return "bekräftad av admin — hålls utanför statistiken";
+    // Korrigerad identitet eller godkänd post: mjuka flaggor
+    // (osäker/misstänkt/avviker/original-nytryck) är avgjorda av
+    // admin, bara hårda fel håller posten utanför.
+    if (correctionOf(r) || d?.status === "rejected")
+      return hardFlag(r);
+    return rawFlagOf(r);
+  }
   const isVerified = r => r.finalPriceSek != null &&
     (r.finalBidCount || r.bidCount) > 0 && !flagOf(r);
+  // Skälskategori för adminfiltret.
+  function flagCategory(reason){
+    const t = String(reason || "");
+    if (/nytryck|delset|huvudset|originalets/.test(t)) return "reprint";
+    if (/avviker kraftigt/.test(t)) return "deviation";
+    if (/annan prisnivå/.test(t)) return "graded";
+    if (/slutpris|budantalet|bara slutpris/.test(t)) return "price";
+    return "match";
+  }
+  // Alla flaggade sålda (ursprunglig flagga), nyast först, med
+  // adminbeslutets status — adminpanelens granskningskö.
+  function flaggedQueue(){
+    return records()
+      .filter(r => r.finalPriceSek != null &&
+        (r.finalBidCount || r.bidCount) > 0 && rawFlagOf(r))
+      .map(r => {
+        const d = decisionOf(r), e = effective(r);
+        return {record:r, effective:e, reason:rawFlagOf(r),
+          category:flagCategory(rawFlagOf(r)),
+          decision:d && ["accepted","corrected","rejected"].includes(d.status)
+            ? d.status : null,
+          reviewedByName:d?.reviewedByName || null,
+          reviewedTs:d?.reviewedTs || null,
+          adminCorrection:d?.adminCorrection || null,
+          // Godkännande kan bara räkna in posten om den redan har
+          // exakt identitet och inget hårt fel — annars korrigera.
+          canApprove: !hardFlag(r) &&
+            (r.cardmarket || {}).confidence === "exact" &&
+            Number.isInteger((r.cardmarket || {}).idProduct)};
+      })
+      .sort((a,b) => String(b.record.endDate || "")
+        .localeCompare(String(a.record.endDate || "")));
+  }
+  async function loadAll(){
+    await loadIndex();
+    await Promise.all((index?.months || [])
+      .map(m => loadMonth(m).catch(() => {})));
+    return index;
+  }
   // Rader för ett exakt kort: idProduct först, annars namn+nummer+set.
   function rowsFor(cand){
     if (!cand) return [];
     const qn = norm(cand.name), label = String(cand.label || cand.cardNumber || "");
     return records().filter(r => {
-      const cm = r.cardmarket || {};
+      const cm = effective(r).cardmarket || {};
       if (cand.idProduct != null && cm.idProduct === cand.idProduct &&
           (!cand.setId || !cm.setId || cm.setId === cand.setId)) return true;
       return qn && norm(cm.name) === qn &&
@@ -279,12 +377,16 @@
       `<th>Bud</th><th>Säljare</th><th>Mot värde</th></tr></thead><tbody>` +
       rows.slice(0, 20).map(r => {
         const flag = flagOf(r);
-        const vs = r.finalPriceSek != null && r.normalPriceSek
-          ? Math.round((r.finalPriceSek / r.normalPriceSek - 1) * 100) : null;
+        const eff = effective(r);
+        const corr = correctionOf(r);
+        const vs = r.finalPriceSek != null && eff.normalPriceSek
+          ? Math.round((r.finalPriceSek / eff.normalPriceSek - 1) * 100) : null;
         return `<tr${flag ? ' class="sold-flagged"' : ""}>` +
           `<td>${dateStr(r.endDate)}</td>` +
           `<td><a href="${esc(String(r.url||"").replace(/^http:\/\/(www\.)?tradera\.com\//,"https://www.tradera.com/"))}">${r.finalPriceSek != null ? kr(r.finalPriceSek) : "väntar…"}</a>` +
-          `${flag ? `<div class="small">⚠️ ${esc(flag)}</div>` : ""}</td>` +
+          `${flag ? `<div class="small">⚠️ ${esc(flag)}</div>`
+            : corr ? `<div class="small">✅ ${corr._admin ? "adminrättad" : "rättad"} till ${esc(corr.name)} ${esc(corr.label)}${corr.setName ? " · " + esc(corr.setName) : ""}</div>`
+            : decisionOf(r)?.status === "rejected" ? `<div class="small">✅ godkänd av admin</div>` : ""}</td>` +
           `<td>${r.finalBidCount ?? r.bidCount ?? "–"}</td>` +
           `<td>${esc(r.seller || "–")}</td>` +
           `<td>${vs == null ? "–" : (vs>0?"+":"") + vs + "%"}</td></tr>`;
@@ -307,7 +409,7 @@
     if (statsCache) return statsCache;
     const groups = new Map();
     for (const r of records()) {
-      const id = (r.cardmarket || {}).idProduct;
+      const id = (effective(r).cardmarket || {}).idProduct;
       if (!Number.isInteger(id) || !isVerified(r)) continue;
       if (!groups.has(id)) groups.set(id, []);
       groups.get(id).push(r);
@@ -610,7 +712,12 @@
     return `<div class="panel" data-sold-activity><strong>📈 Traderas säljaktivitet — Pokémon</strong>` +
       `<div class="small">Laddar sålda-arkivet…</div></div>`;
   }
+  if (typeof document !== "undefined")
+    document.addEventListener("poketradera-corrections", () => {
+      statsCache = null; fillAvgPlaceholders();
+    });
   window.SoldArchive = {loadIndex, ensureNewest, refreshMarket, loadOlder, hasOlder,
+    loadAll, flaggedQueue, flagCategory, effective, decisionOf, rawFlagOf,
     records, rowsFor, stats, tableHtml, chartHtml, isVerified, flagOf, avgLine,
     aggregateActivity, activityChartHtml, activityPanel, loadActivity,
     avgStats, blended,

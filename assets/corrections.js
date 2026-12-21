@@ -237,6 +237,10 @@
   api.reviewableFlags = () => sortFlags(Object.values(flagsByKey).filter(f =>
     f.status === "accepted" || f.status === "corrected" || f.status === "rejected"));
   api.adminEntry = (source,itemId) => flagsByKey[docId(source,itemId)]?.adminCorrection || null;
+  // Hela flaggdokumentet (även granskat) — sålda-kön i
+  // adminpanelen läser beslutet härifrån.
+  api.flagDoc = (source,itemId) => flagsByKey[docId(source,itemId)] || null;
+  api.allFlags = () => Object.values(flagsByKey);
   // Grön rättning som manuell-matchningspost (pris/maxbud hos alla).
   api.greenEntry = (source, itemId) => {
     const corr = api.get(source, itemId);
@@ -376,6 +380,29 @@
         beforeCorrection:f.adminCorrection || null,afterCorrection:nextCorrection,
         recipients:[...new Set(recipients)],actorUid:ctx.user.uid,actorName,ts:serverTimestamp()});
     });
+  };
+  // Granska en flaggad SÅLD post (Robin 2026-12-21): samma
+  // matchFlags-dokument och regler som annonsflaggorna. Saknas
+  // flagga (posten flaggades av systemet, inte en medlem) skapas
+  // den först som väntande med admin som flaggare, sedan beslutet:
+  // corrected = ny matchning, rejected = posten godkänd som den
+  // är, accepted = flaggan bekräftad (hålls utanför statistiken).
+  // Redan granskad post kan granskas om: den flaggas på nytt
+  // (adminCorrection bevaras) och beslutet skrivs över.
+  api.reviewSoldFlagged = async (item, action, correction = null) => {
+    if (!isStaffRole(readRole()))
+      throw new Error("bara admin eller ägare kan granska flaggade sålda");
+    const id = docId("tradera", item.id);
+    const existing = flagsByKey[id];
+    if (existing?.status === "accepted" && action === "accepted") return;
+    const needsFlag = !existing ||
+      ["corrected","rejected"].includes(existing.status) ||
+      (existing.status === "pending" && !voterUids(existing).length);
+    if (needsFlag)
+      await api.flag({source:"tradera", id:item.id, title:item.title,
+        url:item.url, matchName:item.matchName,
+        matchLabel:item.matchLabel}, true);
+    await api.reviewFlag(id, action, correction);
   };
   api.reviewHistory = async () => {
     const ctx = fbCtx();

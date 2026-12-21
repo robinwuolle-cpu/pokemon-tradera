@@ -102,6 +102,7 @@
         <div class="member-tabs" role="group" aria-label="Adminpanelens avsnitt">
           <button type="button" data-member-tab="directory">Medlemmar</button>
           <button type="button" data-member-tab="flags">Flaggade annonser</button>
+          <button type="button" data-member-tab="soldflags">Flaggade sålda</button>
           <button type="button" data-member-tab="notice">Systemnotis</button>
           <button type="button" data-member-tab="audit">Logg & drift</button>
         </div>
@@ -120,6 +121,18 @@
           <div id="memberFlagList" class="member-list"></div>
           <div class="member-card"><h3>Rättningar &amp; setbyten — vem har bytt</h3><div id="memberCorrectionList" class="member-list"></div></div>
           <div class="member-card"><h3>Granskningshistorik</h3><button type="button" id="memberFlagHistoryRefresh">Hämta senaste 100</button><div id="memberFlagHistory" class="member-list"></div></div>
+        </section>
+        <section id="memberSoldFlags" hidden>
+          <p class="member-muted">Sålda poster som flaggats i statistiken (felmatchning, avvikande slutpris, original/nytryck, graderat m.m.) räknas inte i snitt/graf. Granska manuellt: korrigera matchningen så posten flyttas till rätt korts tabell, godkänn posten så den räknas som den är, eller bekräfta flaggan så den hålls utanför. Beslutet gäller för alla.</p>
+          <div class="member-toolbar">
+            <select id="memberSoldFlagFilter" aria-label="Visa flaggade sålda"><option value="pending">Väntar på granskning</option><option value="reviewed">Granskade</option></select>
+            <select id="memberSoldFlagReason" aria-label="Filtrera på flaggskäl"><option value="">Alla skäl</option><option value="match">Felmatchning / osäker</option><option value="reprint">Original / nytryck</option><option value="deviation">Avviker mot värde</option><option value="graded">Graderat / annan prisnivå</option><option value="price">Slutprisproblem</option></select>
+            <input type="search" id="memberSoldFlagSearch" placeholder="Sök titel, kort eller säljare" aria-label="Sök bland flaggade sålda">
+            <button type="button" id="memberSoldFlagRefresh">Uppdatera</button>
+          </div>
+          <p id="memberSoldFlagSummary" class="member-muted" role="status"></p>
+          <div id="memberSoldFlagList" class="member-list"></div>
+          <button type="button" id="memberSoldFlagMore" hidden>Visa fler</button>
         </section>
         <section id="memberNotice" class="member-card" hidden>
           <h3>Skicka systemnotis</h3>
@@ -457,6 +470,152 @@
       row.append(info); list.append(row);
     }
   }
+  // Flaggade sålda (Robin 2026-12-21): granskningskö över
+  // sålda-arkivets flaggade poster. Beslut via
+  // PokeCorrections.reviewSoldFlagged (samma matchFlags som
+  // annonsflaggorna); SoldArchive tillämpar beslutet i
+  // tabell/snitt/graf hos alla.
+  let soldQueue = [], soldShown = 50, soldLoading = false, soldLoaded = false;
+  const soldKr = n => n == null || !Number.isFinite(n) ? "–"
+    : Math.round(n).toLocaleString("sv-SE") + " kr";
+  async function loadSoldFlags() {
+    if (!isStaff(actor()) || soldLoading || !window.SoldArchive) return;
+    soldLoading = true;
+    const list = $("memberSoldFlagList");
+    if (!soldLoaded) list.textContent = "Hämtar sålda-arkivet…";
+    try {
+      await window.SoldArchive.loadAll();
+      soldQueue = window.SoldArchive.flaggedQueue();
+      soldLoaded = true;
+      renderSoldFlags();
+    } catch (e) { list.textContent = messageFor(e); }
+    finally { soldLoading = false; }
+  }
+  function renderSoldFlags() {
+    if (!isStaff(actor())) return;
+    // Köstatus kan ha ändrats av ett beslut nyss — räkna om ur
+    // arkivet + aktuella flaggdokument utan ny hämtning.
+    if (soldLoaded && window.SoldArchive)
+      soldQueue = window.SoldArchive.flaggedQueue();
+    const pending = soldQueue.filter(q => !q.decision);
+    const tab = dialog.querySelector('[data-member-tab="soldflags"]');
+    if (tab) tab.textContent = "Flaggade sålda" +
+      (pending.length ? " (" + pending.length + ")" : "");
+    const status = $("memberSoldFlagFilter").value;
+    const reason = $("memberSoldFlagReason").value;
+    const q = $("memberSoldFlagSearch").value.trim().toLowerCase();
+    const rows = soldQueue.filter(x =>
+      (status === "reviewed" ? !!x.decision : !x.decision) &&
+      (!reason || x.category === reason) &&
+      (!q || [x.record.title, x.record.seller,
+              x.effective.cardmarket?.name,
+              x.effective.cardmarket?.setName]
+        .join(" ").toLowerCase().includes(q)));
+    $("memberSoldFlagSummary").textContent = soldLoaded
+      ? pending.length + " väntar på granskning · " +
+        (soldQueue.length - pending.length) + " granskade · " +
+        rows.length + " i denna vy (nyast först)"
+      : "";
+    const list = $("memberSoldFlagList");
+    list.replaceChildren();
+    if (soldLoaded && !rows.length)
+      list.append(el("p","member-muted","Inga flaggade sålda i denna vy."));
+    for (const x of rows.slice(0, soldShown)) {
+      const r = x.record, cm = x.effective.cardmarket || {};
+      const row = el("article","member-row");
+      const img = (r.sellerImages || [])[0] || r.sellerImage;
+      if (/^https:\/\//i.test(img || "")) {
+        const im = el("img","");
+        im.src = img; im.alt = ""; im.loading = "lazy";
+        im.style.cssText = "width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none";
+        row.append(im);
+      }
+      const info = el("div","member-info");
+      info.append(el("strong","member-name", r.title || "Såld annons " + r.id));
+      const chips = el("div","member-chips");
+      chips.append(el("span","member-role","⚠️ " + x.reason));
+      info.append(chips);
+      const vs = r.normalPriceSek
+        ? " · mot värde " + Math.round((r.finalPriceSek / r.normalPriceSek - 1) * 100) + "%" : "";
+      info.append(el("span","member-muted",
+        "Slutpris " + soldKr(r.finalPriceSek) + " · " +
+        (r.finalBidCount ?? r.bidCount ?? "–") + " bud · " +
+        (r.endDate ? new Date(r.endDate).toLocaleDateString("sv-SE",{timeZone:"Europe/Stockholm"}) : "–") +
+        " · säljare " + (r.seller || "–") + vs));
+      info.append(el("span","member-muted",
+        "Matchning nu: " + ([cm.name, cm.cardNumber, cm.setName]
+          .filter(Boolean).join(" · ") || "saknas") +
+        (r.normalPriceSek ? " · värde vid avslut " + soldKr(r.normalPriceSek) : "")));
+      if (x.decision)
+        info.append(el("span","member-muted",
+          (x.decision === "corrected"
+            ? "✅ Korrigerad till " + [x.adminCorrection?.name,
+                x.adminCorrection?.label, x.adminCorrection?.setName]
+                .filter(Boolean).join(" · ")
+            : x.decision === "rejected" ? "✅ Godkänd post — räknas i statistiken"
+            : "🚫 Flaggan bekräftad — hålls utanför statistiken") +
+          (x.reviewedByName ? " · av " + x.reviewedByName : "") +
+          " · " + fmt(x.reviewedTs)));
+      if (!x.canApprove && !x.decision)
+        info.append(el("span","member-muted",
+          "Godkänn kräver exakt matchning utan hårt fel — korrigera matchningen eller bekräfta flaggan."));
+      if (/^https:\/\//i.test(r.url || "")) {
+        const a = el("a","","Till annonsen ↗");
+        a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        info.append(a);
+      }
+      row.append(info);
+      const controls = el("div","member-actions");
+      const C = window.PokeCorrections;
+      const addSoldAction = (label, action, primary = false) => {
+        const btn = el("button", primary ? "member-primary" : "", label);
+        btn.type = "button"; btn.disabled = writing || !C;
+        btn.addEventListener("click", async () => {
+          if (writing || !isStaff(actor()) || !C) return;
+          writing = true; renderSoldFlags();
+          try {
+            let correction = null;
+            if (action === "corrected") {
+              correction = await C.pickAdminCorrection({
+                title: r.title,
+                matchName: cm.name || "",
+                matchLabel: cm.cardNumber || ""});
+              if (!correction) return;
+            }
+            const question = action === "corrected"
+              ? "Korrigera till " + correction.name + " " + correction.label +
+                " · " + correction.setName + "? Posten flyttas till det kortets sålda-tabell och räknas där hos alla."
+              : action === "rejected"
+              ? "Godkänn posten som den är? Slutpriset räknas då i kortets statistik hos alla."
+              : "Bekräfta flaggan? Posten hålls utanför statistiken hos alla.";
+            if (!confirm(question)) return;
+            msg("Sparar…");
+            await C.reviewSoldFlagged({
+              id: r.id, title: r.title, url: r.url,
+              matchName: cm.name || "", matchLabel: cm.cardNumber || ""},
+              action, correction);
+            msg(action === "corrected" ? "Matchningen korrigerad — posten räknas nu under rätt kort."
+              : action === "rejected" ? "Posten godkänd — räknas nu i statistiken."
+              : "Flaggan bekräftad — posten hålls utanför statistiken.");
+          } catch (e) { msg(messageFor(e), true); }
+          finally { writing = false; renderSoldFlags(); }
+        });
+        controls.append(btn);
+      };
+      addSoldAction(x.decision ? "Korrigera igen" : "Korrigera matchning",
+        "corrected", true);
+      if (x.canApprove && x.decision !== "rejected")
+        addSoldAction("Godkänn posten", "rejected");
+      if (x.decision !== "accepted")
+        addSoldAction("Bekräfta flaggan", "accepted");
+      row.append(controls);
+      list.append(row);
+    }
+    const more = $("memberSoldFlagMore");
+    more.hidden = rows.length <= soldShown;
+    more.textContent = "Visa fler (" + Math.min(50, rows.length - soldShown) +
+      " av " + (rows.length - soldShown) + " kvar)";
+  }
   function renderFlags() {
     renderCorrections();
     const list = $("memberFlagList");
@@ -649,8 +808,9 @@
   }
   function setTab(tab) {
     activeTab=tab;
-    for(const [name,id] of [["directory","memberDirectory"],["flags","memberFlags"],["notice","memberNotice"],["audit","memberAudit"]]) $(id).hidden=name!==tab;
+    for(const [name,id] of [["directory","memberDirectory"],["flags","memberFlags"],["soldflags","memberSoldFlags"],["notice","memberNotice"],["audit","memberAudit"]]) $(id).hidden=name!==tab;
     if(tab==="flags"){renderFlags();loadFlagHistory().then(renderFlags);}
+    if(tab==="soldflags"){soldShown=50;renderSoldFlags();loadSoldFlags();}
     dialog.querySelectorAll("[data-member-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.memberTab===tab)));
     if(tab==="audit")loadAudit();
   }
@@ -682,7 +842,7 @@
     $("memberAdmin").hidden=mode!=="admin";$("memberAccount").hidden=mode==="admin";
     if(mode==="account")renderAccount();
     if(!dialog.open)dialog.showModal();
-    if(mode==="admin"){clearDirectory();setTab("directory");loadMembers(true);}
+    if(mode==="admin"){clearDirectory();setTab("directory");loadMembers(true);loadSoldFlags();}
   }
   accountBtn.addEventListener("click",()=>open("account"));
   adminBtn.addEventListener("click",()=>open("admin"));
@@ -696,10 +856,16 @@
   $("memberAuditRefresh").addEventListener("click",loadAudit);
   $("memberFlagHistoryRefresh").addEventListener("click",()=>loadFlagHistory().then(renderFlags));
   $("memberFlagFilter").addEventListener("change",renderFlags);
+  $("memberSoldFlagFilter").addEventListener("change",()=>{soldShown=50;renderSoldFlags();});
+  $("memberSoldFlagReason").addEventListener("change",()=>{soldShown=50;renderSoldFlags();});
+  $("memberSoldFlagSearch").addEventListener("input",()=>{soldShown=50;renderSoldFlags();});
+  $("memberSoldFlagRefresh").addEventListener("click",loadSoldFlags);
+  $("memberSoldFlagMore").addEventListener("click",()=>{soldShown+=50;renderSoldFlags();});
   $("memberNoticeForm").addEventListener("submit",e=>{e.preventDefault();editNotice(false);});
   $("memberNoticeClear").addEventListener("click",()=>editNotice(true));
   document.addEventListener("poketradera-corrections",()=>{
     if(dialog.open&&openedAs==="admin"&&activeTab==="flags")renderFlags();
+    if(dialog.open&&openedAs==="admin"&&activeTab==="soldflags")renderSoldFlags();
   });
   document.addEventListener("poketradera-auth",sync);
   document.addEventListener("poketradera-member",sync);
