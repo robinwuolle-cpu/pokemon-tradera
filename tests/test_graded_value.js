@@ -37,6 +37,16 @@ const psa10 = sandbox.pcGradedSek(graded("PSA 10"));
 check("PSA 10 -> PSA 10-priset i SEK",
   psa10 && psa10.value === 30000 && psa10.gradeLabel === "PSA 10" &&
   psa10.pcLabel === "PSA 10");
+// Graderingsnummer (Robin 2026-12-21): Beckett/Rauk + betyg,
+// även decimalkomma, ska ge graderat värde med rätt etikett.
+const beckett95 = sandbox.pcGradedSek(graded("Beckett 9,5"));
+check("Beckett 9,5 känns igen som BGS 9.5",
+  beckett95 && beckett95.gradeLabel === "BGS 9.5");
+const rauk10 = sandbox.pcGradedSek(graded("Rauk 10"));
+check("Rauk 10 -> PSA 10-priset, ärligt märkt",
+  rauk10 && rauk10.value === 30000 &&
+  rauk10.gradeLabel === "RAUK 10" &&
+  rauk10.detail.includes("PSA 10"));
 const psa9 = sandbox.pcGradedSek(graded("PSA 9"));
 check("PSA 9 -> Grade 9-priset",
   psa9 && psa9.value === 9000 && psa9.pcLabel === "Grade 9");

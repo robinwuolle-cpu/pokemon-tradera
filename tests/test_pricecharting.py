@@ -274,6 +274,15 @@ grades2 = pc.parse_product_grades(
 check("CGC 10 ur tabellcell, sålda-titel ignoreras",
       grades2.get("cgc10") == 792.78 and "cgc7" not in grades2
       and grades2.get("7") == 253.35)
+# Graderingsnummer i tabellen (Robin 2026-12-21: PSA/Beckett/
+# Rauk): Beckett skrivs som BGS-nyckel, Rauk får egen nyckel.
+grades3 = pc.parse_product_grades(
+    "<table><tr><td>Beckett 9.5</td><td>$410.00</td></tr>"
+    "<tr><td>Rauk 10</td><td>$390.00</td></tr>"
+    "<tr><td>PSA 10</td><td>$689.99</td></tr></table>")
+check("Beckett/Rauk passar i betygstabellen",
+      grades3.get("bgs95") == 410.0 and grades3.get("rauk10") == 390.0
+      and grades3.get("psa10") == 689.99)
 en_index = {"cards": {"ecard2|41": ["Umbreon"]},
             "pricecharting": {"prices": {}, "sets": {}}}
 en_db = {"sets": [{"id": "ecard2", "name": "Aquapolis",

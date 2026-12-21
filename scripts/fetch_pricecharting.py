@@ -343,12 +343,14 @@ def parse_product_grades(page_html):
             r"<t[dh][^>]*>[^$<]*\$([\d,]+\.\d{2})",
             page_html or ""):
         m = re.fullmatch(
-            r"(PSA|CGC|BGS|SGC|TAG|ACE)\s+"
+            r"(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s+"
             r"(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)",
             label.strip(), re.I)
         if m:
-            key = (m.group(1).lower() +
-                   m.group(2).replace(".", ""))
+            # Beckett = BGS (samma nyckel som klientens pcGradeOf),
+            # Rauk m.fl. får egen nyckel (rauk10) i tabellen.
+            company = m.group(1).lower().replace("beckett", "bgs")
+            key = company + m.group(2).replace(".", "")
             out.setdefault(key, float(price.replace(",", "")))
             if key == "psa10":
                 out.setdefault("10",

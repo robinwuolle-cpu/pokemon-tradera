@@ -1252,6 +1252,60 @@ check("XY66/XY69 i manual_index",
       and xy_index.get("xyp|xy69", [None] * 4)[3] == 289780,
       {k: xy_index.get(k) for k in ("xyp|xy66", "xyp|xy69")})
 
+# Lost Origin Trainer Gallery (Robin 2026-12-21: "Gengar
+# TG06/TG30 lost origon finns den ens?"): kortet finns, men TG
+# delar Cardmarket-expansion 5093 med huvudsetet och samma namn
+# (Gengar 066/196 + TG06) gjorde produkten tvetydig — 14 TG-kort
+# + 12 huvudsetkort tappades och visades osäkra utan pris.
+# Verifierade ID (CM_VERIFIED): TG06 = 674226, aldrig
+# huvudsetets 674075.
+lo_names = {}
+for _sid in ("swsh11", "swsh11tg"):
+    for _lid, _n in DB["by_id"][_sid]["cards"]:
+        lo_names[(_sid, fetch.lid_key(_lid))] = _n
+lo_prods = [{"idProduct": pid, "name": f"{lo_names[key]} [x]",
+             "idExpansion": 5093}
+            for key, (pid, _u) in fetch.CM_VERIFIED.items()
+            if key[0] in ("swsh11", "swsh11tg")]
+lo_prods.append({"idProduct": 674075,
+                 "name": "Gengar [Netherworld Gate | Screaming Circle]",
+                 "idExpansion": 5093})
+lo_cm = ({}, {p["idProduct"]: {"trend": 34.49, "avg30": 33.7}
+              for p in lo_prods}, None, {5093: lo_prods})
+fetch._ALIGN_CACHE.clear()
+m = fetch.match_by_number(
+    "Pokémon Gengar TG06/TG30 – Lost Origin Trainer Gallery 2022 – LP",
+    lo_cm, DB)
+check("Gengar TG06/TG30 exakt, egen produkt",
+      m and m["confidence"] == "exact"
+      and m["setName"] == "Lost Origin Trainer Gallery"
+      and m["idProduct"] == 674226, m)
+m = fetch.match_by_number("Gengar 66/196 Lost Origin", lo_cm, DB)
+check("Gengar 66/196 huvudsetet, ej TG-produkten",
+      m and m["confidence"] == "exact" and m["idProduct"] == 674075, m)
+lo_index = fetch.build_manual_index(lo_cm, DB)["cards"]
+check("alla 27 Lost Origin/TG i manual_index",
+      all(lo_index.get(f"{sid}|{lid}", [None] * 4)[3] == pid
+          for (sid, lid), (pid, _u) in fetch.CM_VERIFIED.items()
+          if sid in ("swsh11", "swsh11tg")),
+      {k: lo_index.get(k) for k in ("swsh11tg|tg6", "swsh11|130")})
+
+# Graderingsnummer (Robin 2026-12-21: "Grading PSA Beckett
+# Rauk" / "Graderingsnummer"): bolag + betyg ska kännas igen
+# överallt, även Beckett/Rauk och svenskt decimalkomma 9,5 —
+# förut saknades Beckett/Rauk i PriceCharting-sökningen.
+for _title, _label in [
+        ("Charizard 4/102 PSA 10", "PSA 10"),
+        ("Charizard 4/102 Beckett 9,5 Gem Mint", "BECKETT 9.5"),
+        ("Charizard 4/102 BGS 9.5", "BGS 9.5"),
+        ("Charizard 4/102 Rauk 10", "RAUK 10"),
+        ("Charizard 4/102 RAUK 8,5", "RAUK 8.5")]:
+    check(f"graderingsnummer {_label}",
+          fetch.classify(item(_title)) == ("graded", _label)
+          and _label in fetch.pricecharting_query(_title, DB),
+          (fetch.classify(item(_title)),
+           fetch.pricecharting_query(_title, DB)))
+
 
 # Classic-nytryck utan nytrycksord i rubriken (Robin 2026-12-20:
 # "Misty 18/132" på Vinted blev Gym Heroes 598 kr mot pris 67 kr,

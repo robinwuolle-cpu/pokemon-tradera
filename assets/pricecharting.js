@@ -346,8 +346,8 @@ window.priceChartingUrl = function (c) {
   // hittar sökningen originalet (Lugia 149/147 = Aquapolis).
   if (cm0 && cm0.setId === "30th-c") extra.push("30th");
   else if (cm0 && cm0.setId === "cel25cc") extra.push("Celebrations");
-  const g = title.match(/\b(PSA|CGC|BGS|SGC|TAG|ACE)\s*(10|9\.5|9|8\.5|8|7|6|5|4|3|2|1)\b/i);
-  if (g) extra.push(g[1].toUpperCase() + " " + g[2]);
+  const g = title.match(/\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9[.,]5|9|8[.,]5|8|7[.,]5|7|6|5|4|3|2|1)\b/i);
+  if (g) extra.push(g[1].toUpperCase() + " " + g[2].replace(",", "."));
   const cm = c && c.cardmarket;
   const frac = title.match(/\b\d{1,3}\/\d{1,3}\b/);
   let base = null;
@@ -724,14 +724,14 @@ window.pcBlendedSek = function (c) {
 // variantens.
 function pcGradeOf(c) {
   const gradeText = String(c.grade || "") + " " + (c.title || "");
-  const gm = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
+  const gm = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9[.,]5|9|8[.,]5|8|7[.,]5|7|6|5|4|3|2|1)\b/i
     .exec(gradeText) ||
-    /\bgrade\s*(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b/i
+    /\bgrade\s*(10|9[.,]5|9|8[.,]5|8|7[.,]5|7|6|5|4|3|2|1)\b/i
       .exec(gradeText);
   if (!gm) return null;
   return {company: gm.length > 2
             ? gm[1].toUpperCase().replace("BECKETT", "BGS") : null,
-          grade: gm.length > 2 ? gm[2] : gm[1]};
+          grade: (gm.length > 2 ? gm[2] : gm[1]).replace(",", ".")};
 }
 function pcUsd(n) {
   return "$" + n.toLocaleString("en-US",

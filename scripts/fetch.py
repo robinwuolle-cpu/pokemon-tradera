@@ -30,8 +30,10 @@ GRADE_COMPANY_RE = re.compile(r"\b(" + "|".join(GRADED_COMPANIES) + r")\b", re.I
 LOT_RE = re.compile(r"\b(lot|samling|bulk|pärm|parm|binder|box|booster|display|etb|"
                     r"\d+\s*(st|kort|cards)|kortpaket|mystery|mix|set\s+komplett|"
                     r"komplett\s+set|alla\s+kort)\b", re.I)
+# Graderingsnummer: PSA/Beckett/Rauk m.fl. + betyg, även svenskt
+# decimalkomma (Beckett 9,5). Normaliseras till punkt i etiketten.
 GRADE_RE = re.compile(r"\b(" + "|".join(GRADED_COMPANIES) + r")\s*(gem\s*mint\s*)?"
-                      r"(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)\b", re.I)
+                      r"(10|9[.,]5|9|8[.,]5|8|7[.,]5|7|6|5|4|3|2|1)\b", re.I)
 SLAB_RE = re.compile(r"\b(slab|graderad|graderat|graded|gem\s*mint|pristine)\b", re.I)
 SEALED_RE = re.compile(r"\b(förseglat|förseglad|sealed|oöppnad\w*|unopened|"
                        r"inplastad\w*)\b", re.I)
@@ -206,6 +208,48 @@ CM_VERIFIED = {
     # XY64:s produkt, XY69 -> 289723), använd den inte här.
     ("xyp", "xy66"): (289723, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=289723"),
     ("xyp", "xy69"): (289780, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=289780"),
+    # Lost Origin + Trainer Gallery delar Cardmarket-expansion 5093
+    # (Robin 2026-12-21: "Gengar TG06/TG30 lost origon finns den
+    # ens?" — kortet finns, men samma namn i huvudsetet (Gengar
+    # 066/196) och TG (TG06) gjorde produkten tvetydig, så 14 TG-
+    # kort + 12 huvudsetkort tappades ur matchningen/manual_index
+    # och visades osäkra utan pris). ID:n verifierade mot
+    # Cardmarkets produktlista + prisguide 2026-12-21: TG-blocket
+    # 674224-674245 ligger i TG-ordning med redan matchade ankare
+    # (TG11 Castform 674230 ... TG30 Mew VMAX 674245), så
+    # TG06 Gengar = 674226 (avg30 33,70 €, full art) mot
+    # huvudsetets 066 = 674075 (avg30 3,31 €). Resten ligger i
+    # blocket 670810-670833 med ankarna TG03 Charizard 670827,
+    # TG14 Centiskorch V 670830, TG25 Cook 670832, TG27 Nessa
+    # 670833; Enamorus V 178 = 674187 mellan Gallade V 674186
+    # (181) och Drapion V 674188 (182) i fullart-blocket.
+    ("swsh11tg", "tg1"): (670826, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670826"),
+    ("swsh11tg", "tg2"): (674224, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674224"),
+    ("swsh11tg", "tg4"): (670828, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670828"),
+    ("swsh11tg", "tg5"): (674225, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674225"),
+    ("swsh11tg", "tg6"): (674226, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674226"),
+    ("swsh11tg", "tg7"): (674227, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674227"),
+    ("swsh11tg", "tg8"): (674228, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674228"),
+    ("swsh11tg", "tg9"): (674229, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674229"),
+    ("swsh11tg", "tg10"): (670829, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670829"),
+    ("swsh11tg", "tg17"): (674235, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674235"),
+    ("swsh11tg", "tg18"): (674236, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674236"),
+    ("swsh11tg", "tg19"): (670831, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670831"),
+    ("swsh11tg", "tg24"): (674241, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674241"),
+    ("swsh11tg", "tg29"): (674244, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674244"),
+    ("swsh11", "5"): (670810, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670810"),
+    ("swsh11", "37"): (670811, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670811"),
+    ("swsh11", "66"): (674075, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674075"),
+    ("swsh11", "58"): (670812, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670812"),
+    ("swsh11", "76"): (670814, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670814"),
+    ("swsh11", "93"): (670815, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670815"),
+    ("swsh11", "130"): (670816, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670816"),
+    ("swsh11", "136"): (670818, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670818"),
+    ("swsh11", "147"): (670819, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670819"),
+    ("swsh11", "155"): (670820, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670820"),
+    ("swsh11", "178"): (674187, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=674187"),
+    ("swsh11", "187"): (670824, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670824"),
+    ("swsh11", "196"): (670825, "https://www.cardmarket.com/en/Pokemon/Products?idProduct=670825"),
 }
 
 # Dessa fyra 30th Celebration Pikachu ex är holo i sitt standardtryck.
@@ -1574,10 +1618,10 @@ def pricecharting_query(title, db=None, r=None):
         extra.append("30th")
     elif r and r["set"]["id"] == "cel25cc":
         extra.append("Celebrations")
-    g = re.search(r"\b(PSA|CGC|BGS|SGC|TAG|ACE)\s*(10|9\.5|9|8\.5|8|7|6|5|4|3|2|1)\b",
-                  title, re.I)
+    g = GRADE_RE.search(title)
     if g:
-        extra.append(f"{g.group(1).upper()} {g.group(2)}")
+        extra.append(f"{g.group(1).upper()} "
+                     f"{g.group(3).replace(',', '.')}")
     if r:
         classic = PC_CLASSIC.get((r["set"]["id"],
                                   lid_key(r["localId"])))
@@ -1633,12 +1677,13 @@ def classify(item):
     attrs = flatten_attrs(item)
     text = f"{title} {attrs}"
     m = GRADE_RE.search(text)
-    attr_grade = re.search(r"pokemon[_ ]?grade\D{0,4}(10|9\.5|9|8\.5|8|7|6|5|4|3|2|1)\b",
+    attr_grade = re.search(r"pokemon[_ ]?grade\D{0,4}(10|9[.,]5|9|8[.,]5|8|7[.,]5|7|6|5|4|3|2|1)\b",
                            attrs, re.I)
     if m:
-        return "graded", f"{m.group(1).upper()} {m.group(3)}"
+        return "graded", (f"{m.group(1).upper()} "
+                          f"{m.group(3).replace(',', '.')}")
     if attr_grade:
-        return "graded", f"Grade {attr_grade.group(1)}"
+        return "graded", f"Grade {attr_grade.group(1).replace(',', '.')}"
     if SLAB_RE.search(text):
         return "graded", "Graderad"
     cm_company = GRADE_COMPANY_RE.search(title)
