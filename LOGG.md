@@ -1058,3 +1058,9 @@
 - Bilden centrerad i profilen: full bredd i stället för krympt bredvid flaggan; flagga + stjärna ligger kvar uppe till höger ovanpå kanten. Listan orörd.
 - Cache-bust ?v=20261221profilbild (style.css/listing-profile.js), SW v170.
 - Testat: test_profile_star (nya assertions stjärna under flagga/dela-symbol/tillbaka vänster/bild centrerad) grön; node --check grön; headless mobilvy 390×844: stjärnan under flaggan, tillbaka vänster om rubriken och stänger profilen, dela-symbol utan text, bilden centrerad full bredd, stjärnan togglar favorit, overflow 0, inga JS-fel. Skärmbild: workspace/pokemon-tradera-stjarnaflagga/profil.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.
+
+## 2026-12-21 – Muse: tillbaka-knappen bredvid Till annonsen i profilen (SW v171)
+- Robin 02:03: "Tillbaka knappen bredvid till annons !"
+- Tillbaka-knappen ← flyttad från profilhuvudet till profilfoten, till vänster om "Till annonsen" (dela-symbolen kvar till höger); stänger profilen som förut (bakåt/Escape/tryck utanför oförändrat). Profilhuvudet har nu bara "Annonsprofil".
+- Cache-bust ?v=20261221tillbaka (style.css/listing-profile.js), SW v171.
+- Testat: test_profile_star (nya assertions tillbaka bredvid Till annonsen i foten, inte i huvudet), test_ui_usability, test_set_row, test_corrections gröna; node --check grön; headless mobilvy 390×844: tillbaka vänster om Till annonsen på samma rad 56 px, dela till höger, tillbaka stänger profilen, overflow 0, inga JS-fel. Skärmbild: workspace/pokemon-tradera-tillbaka/profil.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.

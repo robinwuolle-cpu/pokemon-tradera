@@ -328,12 +328,12 @@
     overlay.innerHTML =
       `<div class="listing-profile-box">
          <div class="listing-profile-top">
-           <button type="button" class="listing-profile-close"
-             aria-label="Tillbaka" title="Tillbaka">←</button>
            <strong>Annonsprofil</strong>
          </div>
          <div class="listing-profile-scroll"></div>
          <div class="listing-profile-foot">
+           <button type="button" class="listing-profile-close profile-back"
+             aria-label="Tillbaka" title="Tillbaka">←</button>
            <a class="bid-btn profile-go" data-profile-go
              href="${esc(href)}">${esc(goLabel(card))}</a>
            <button type="button" class="profile-share" data-profile-share hidden
