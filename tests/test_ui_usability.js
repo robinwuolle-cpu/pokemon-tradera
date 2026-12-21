@@ -23,7 +23,7 @@ for(const needle of [
 ]) assert(css.includes(needle),"saknas: "+needle);
 for(const page of ["index.html","vinted.html","mix.html","statistik.html"]){
   const html=fs.readFileSync(page,"utf8");
-  assert(html.includes("assets/style.css?v=20261221ui123"),page+" bust");
+  assert(html.includes("assets/style.css?v=20261221profilstjarna"),page+" bust");
 }
 for(const page of ["index.html","mix.html"]){
   const html=fs.readFileSync(page,"utf8");
@@ -31,5 +31,5 @@ for(const page of ["index.html","mix.html"]){
   assert(html.includes('aria-label="Typ av kort"'),page+" typ-label");
   assert(html.includes('aria-label="Filtrera på säljare"'),page+" säljare-label");
 }
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v167"),"SW v167");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v168"),"SW v168");
 console.log("test_ui_usability OK");

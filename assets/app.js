@@ -476,6 +476,16 @@ function toggleFavorite(c){
   }
   saveFavorites(); render();
 }
+// ★ Följer/favorit i annonsprofilen (Robin 2026-12-21):
+// listing-profile.js togglar via samma toggleFavorite.
+window.PokeFavorite = {
+  toggleByKey(key){
+    const c = visibleCards().find(x => cardKey(x) === key);
+    if (!c) return null;
+    toggleFavorite(c);
+    return isFavorite(c);
+  },
+};
 function checkFavoriteNotifications(){
   // I mix-vyn hålls seen-listorna isär per källa (samma nycklar som
   // Tradera- resp. Vinted-sidan), annars skulle mixen markera den
@@ -1209,6 +1219,16 @@ function setMark(c, mark){
   }
   saveMarks(); render(k);
 }
+// ⭐ Följer i annonsprofilen (Robin 2026-12-21): listing-profile.js
+// togglar intresse via samma setMark som listknappen.
+window.PokeInterested = {
+  toggleByKey(key){
+    const c = visibleCards().find(x => cardKey(x) === key);
+    if (!c) return null;
+    setMark(c, "interested");
+    return marks[key] === "interested";
+  },
+};
 function updateMarkCounts(){
   let ni = 0, nu = 0, ne = 0, nm = 0;
   const now = Date.now();

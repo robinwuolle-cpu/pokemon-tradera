@@ -60,8 +60,8 @@ check("flagga visar set", read("assets/members.js").includes(
 
 // Cache-bust + SW.
 for (const f of ["index.html","vinted.html","mix.html"])
-  check(f+" bust", read(f).includes("assets/listing-profile.js?v=20261220aterstall"));
-check("SW v166", read("sw.js").includes("pokescalpergang-v166"));
+  check(f+" bust", read(f).includes("assets/listing-profile.js?v=20261221profilstjarna"));
+check("SW v168", read("sw.js").includes("pokescalpergang-v168"));
 
 console.log(fails ? fails + " FAIL" : "test_set_row OK");
 process.exit(fails ? 1 : 0);

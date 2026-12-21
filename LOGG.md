@@ -1034,3 +1034,11 @@
 - 2 Prisboxar: siffror 27 px, etiketter fetare, värdeboxen guldmarkerad kant/bakgrund så värdet hittas först.
 - 3 Knappar: Till annonsen 56 px/17 px fet centrerad, Visa mer 52 px tydligare bakgrund, primärbadges större. Samma layout/beslut som förut.
 - Cache-bust ?v=20261221ui123 (style.css), SW v167. Testat: test_ui_usability grön, headless mobilvy 390×844 overflow 0. Skärmbild: workspace/pokemon-tradera-setdirekt/ui123.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.
+
+## 2026-12-21 – Muse: intresse hjärta + följer stjärna i annonsprofilen (SW v168)
+- Robin 01:52: "Lägg till stjärna för intresse på annons profil" + "Intresse hjärta grått rött, följer stjärna".
+- Annonsprofilen (Tradera/Vinted/Mix) har nu ♥ Intresse bredvid tiden: hjärtat grått när annonsen inte är intressant, rött när den är det. Samma intressemärkning som ⭐ Följer i listan (setMark via nya bryggan window.PokeInterested i app.js/vinted.js) — Intresserade-listan, 5-min-notisen och svepmärkningen fungerar oförändrat, och listans knapp synkas. Tryck igen tar bort intresset; profilen stängs inte.
+- Följer/favorit-stjärnan ★ på bilden finns nu också i profilen (togs bort ur klonen förut) och togglar samma favoritsökord som i listan (window.PokeFavorite, samma toggleFavorite, notis vid nya träffar).
+- Orsak att de saknades: listing-profile.js klonade kortet men tog bort alla [data-mark]/[data-star]-kontroller som "döda" eftersom klonen saknar lyssnare; nu behålls intresse + stjärna och kopplas via bryggorna, ointressant/äger/manuell tas fortfarande bort.
+- Cache-bust ?v=20261221profilstjarna (app/vinted/listing-profile/style.css), SW v168.
+- Testat: nya tests/test_profile_star.js grön (hjärta grått/rött, stjärna kvar, bryggor, bust/SW), test_corrections/test_set_row/test_set_switch/test_ui_usability gröna (bust/SW-förväntningar uppdaterade), node --check grön på listing-profile/app/vinted, headless mobilvy 390×844: profilen öppnas, hjärtat grått rgb(154,163,178) -> tryck -> rött rgb(229,72,77) + listan synkad + profilen kvar öppen, stjärnan togglar favorit, tryck igen tar bort intresset, overflow 0, inga JS-fel. Skärmbild: workspace/pokemon-tradera-profilstjarna/profilstjarna.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.

@@ -171,7 +171,7 @@
     clone.classList.add("profile-card");
     clone.removeAttribute("data-watch");
     // Detaljerna alltid öppna i profilen; Visa mer-knappen behövs
-    // inte. Döda kontroller (märkning/säljare/manuell/äger)
+    // inte. Döda kontroller (ointressant/säljare/manuell/äger)
     // tas bort. Skick bedöms däremot BARA här i profilen
     // (Robin 2026-12-20) — väljaren byggs nedan, och bedömt
     // skick syns som badge på korten på samtliga sidor.
@@ -179,11 +179,63 @@
     // zoom-galleriet som förut.
     clone.querySelector(".card-more-btn")?.remove();
     clone.querySelector(".card-details")?.removeAttribute("hidden");
-    clone.querySelector(".star")?.remove();
     clone.querySelector(".marks")?.remove();
     clone.querySelector(".sold-table-btn")?.remove();
     clone.querySelectorAll("[data-manual]:not([data-set-switch]),[data-owned-key]," +
-      "[data-mark],[data-star]").forEach(el => el.remove());
+      "[data-mark]:not(.mark-star)").forEach(el => el.remove());
+    // Intresse = hjärta grått/rött i annonsprofilen (Robin
+    // 2026-12-21): samma intressemärkning som ⭐ Följer bredvid
+    // tiden i listan — Intresserade-listan, 5-min-notisen och
+    // svep fungerar oförändrat. Följer/favorit = stjärnan ★ på
+    // bilden, kvar som i listan. Klonen har inga egna lyssnare,
+    // så trycken går via bryggorna i app.js/vinted.js (samma
+    // setMark/toggleFavorite) och lägena synkas direkt utan att
+    // profilen stängs.
+    clone.querySelectorAll(".mark-star").forEach(el => {
+      el.classList.add("profile-interest");
+      const syncHeart = active => {
+        el.classList.toggle("active", active);
+        el.innerHTML = `<span class="heart" aria-hidden="true">♥</span> Intresse`;
+        el.setAttribute("aria-pressed", String(active));
+        el.setAttribute("aria-label",
+          active ? "Ta bort intresse" : "Markera intresse");
+        el.title = active
+          ? "Intresserad — tryck för att ta bort" : "Markera intresse";
+      };
+      syncHeart(el.classList.contains("active"));
+      el.addEventListener("click", () => {
+        const key = el.dataset.key;
+        let active = window.PokeInterested?.toggleByKey(key);
+        if (active == null) {
+          const target = [...document.querySelectorAll(
+            ".mark-star[data-mark='interested']")]
+            .find(x => x.dataset.key === key &&
+              !x.closest(".listing-profile"));
+          if (!target) return;
+          target.click();
+          active = !el.classList.contains("active");
+        }
+        syncHeart(active);
+      });
+    });
+    clone.querySelectorAll(".star").forEach(el => {
+      el.addEventListener("click", () => {
+        const key = el.dataset.star;
+        let active = window.PokeFavorite?.toggleByKey(key);
+        if (active == null) {
+          const target = [...document.querySelectorAll(".star[data-star]")]
+            .find(x => x.dataset.star === key &&
+              !x.closest(".listing-profile"));
+          if (!target) return;
+          target.click();
+          active = !el.classList.contains("active");
+        }
+        el.classList.toggle("active", active);
+        el.setAttribute("aria-pressed", String(active));
+        el.title = active ? "Ta bort från favoriter"
+          : "Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp";
+      });
+    });
     // Setraden i profilen byter set som i listan: stäng profilen
     // och tryck på originalkortets setrad (samma kontrollerade
     // lista där namn + nummer måste stämma).

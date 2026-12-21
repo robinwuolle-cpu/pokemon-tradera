@@ -77,6 +77,11 @@ footer{max-width:1200px;margin:auto;padding:0 20px 32px;color:var(--dim);font-si
 button.badge.mark-star{cursor:pointer;background:none;font:inherit;line-height:1.4;padding:1px 9px;opacity:.8;filter:grayscale(1)}
 button.badge.mark-star:hover{opacity:.85;filter:none}
 button.badge.mark-star.active{opacity:1;filter:none;background:var(--gold);border-color:var(--gold);color:#14161c;font-weight:700}
+/* Intresse i annonsprofilen: hjärta grått -> rött (Robin 2026-12-21). */
+button.badge.mark-star.profile-interest{opacity:1;filter:none;gap:5px}
+button.badge.mark-star.profile-interest .heart{color:#9aa3b2;font-size:18px;line-height:1}
+button.badge.mark-star.profile-interest.active{background:rgba(229,72,77,.16);border-color:#e5484d;color:#ff8589}
+button.badge.mark-star.profile-interest.active .heart{color:#e5484d}
 .badge.uninterested{color:var(--bad);border-color:var(--bad)}
 .card.marked-interested{border-color:var(--gold)}
 .card.marked-uninterested{opacity:.65}

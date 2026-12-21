@@ -284,6 +284,12 @@
       if(window.Notification&&Notification.permission==="default") Notification.requestPermission().catch(()=>{}); }
     saveFavorites(); render();
   }
+  // ★ Följer/favorit i annonsprofilen (Robin 2026-12-21), se app.js.
+  window.PokeFavorite={toggleByKey(key){
+    const c=visibleCards().find(x=>cardKey(x)===key);
+    if(!c)return null;
+    toggleFavorite(c);
+    return isFavorite(c);}};
   function checkFavoriteNotifications(){
     // Returnerar nya annonser (id som inte setts vid förra hämtningen)
     // för fyndnotisen nedan; första laddningen seedar bara seen-listan.
@@ -720,6 +726,12 @@
       marks[k]=mark;markedCards[k]=c;}
     saveMarks();render(k);
   }
+  // ⭐ Följer i annonsprofilen (Robin 2026-12-21), se app.js.
+  window.PokeInterested={toggleByKey(key){
+    const c=visibleCards().find(x=>cardKey(x)===key);
+    if(!c)return null;
+    setMark(c,"interested");
+    return marks[key]==="interested";}};
   function updateCounts(){
     let ni=0,nu=0,nm=0;
     for(const c of visibleCards()){
