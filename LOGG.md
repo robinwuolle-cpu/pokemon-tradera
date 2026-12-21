@@ -1070,3 +1070,9 @@
 - Orsak: vid 320 px bredd overflow:ade säljtrycksboxarnas etiketter PRISFÖRÄNDRING/HANDELSAKTIVITET (12 px + letter-spacing + fetstil från UI 1+2+3) — box scrollWidth 277 mot 266. Text/värden (75/100, Ökat säljtryck) var rätt.
 - Fix: .px-pressure .quick span får overflow-wrap:anywhere och letter-spacing:0, så etiketterna bryts i stället för att spränga boxen. Cache-bust style.css ?v=20261221tillbakapokex, SW v172.
 - Testat: samma layoutmätning som testet lokalt headless 320/390/1280 — scroll == width på alla tre; test_profile_star/test_ui_usability gröna. Ny Actions-körning på pushen är slutbeviset.
+
+## 2026-12-21 – Muse: flaggan bredvid hjärtat (SW v173)
+- Robin 02:05: "Flagga bredvid hjärtat."
+- Matchningsflaggan flyttad från bilden (uppe till höger, under/över följer-stjärnan) till primärraden direkt efter ♥-hjärtat, i annonslistan (Tradera/Vinted/Mix, app.js/vinted.js) och därmed annonsprofilen (klonen ärver). Statisk 44 px rund knapp i raden; samma flaggfunktion/räknare/admin-granskning som förut. Följer-stjärnan ★ ensam kvar uppe till höger på bilden, bilden full bredd.
+- Cache-bust ?v=20261221flaggahjarta (app/vinted/style.css), SW v173.
+- Testat: test_profile_star (nya assertions flagga efter hjärta i app/vinted, inte på bilden), test_ui_usability, test_set_row, test_corrections gröna; node --check app/vinted grön; headless mobilvy 390×844: flaggan höger om hjärtat på samma rad i lista + profil, 44 px, overflow 0, inga JS-fel. Skärmbild: workspace/pokemon-tradera-tillbaka/profil.png. Robins telefon efter omladdning (ibland två gånger) är slutbeviset.

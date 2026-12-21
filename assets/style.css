@@ -787,3 +787,7 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
 /* POKÉX säljtryck: etiketterna får brytas på smal skärm (320 px)
    så boxarna aldrig overflow:ar (Actions test_pokex_browser). */
 .px-pressure .quick span{overflow-wrap:anywhere;letter-spacing:0}
+
+/* Flaggan bredvid hjärtat (Robin 2026-12-21): i primärraden
+   efter ♥ i lista + profil, inte längre på bilden. */
+.badge-row-primary .match-flag-button{position:static;flex:none;border-radius:99px;background:none;min-width:44px;height:44px}

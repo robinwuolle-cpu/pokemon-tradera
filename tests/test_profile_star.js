@@ -25,11 +25,11 @@ for(const page of ["index.html","vinted.html","mix.html"]){
 }
 for(const page of ["index.html","mix.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/app.js?v=20261221hjarta"),page+" bust app");
+    .includes("assets/app.js?v=20261221flaggahjarta"),page+" bust app");
 assert(fs.readFileSync("vinted.html","utf8")
-  .includes("assets/vinted.js?v=20261221hjarta"),"vinted bust");
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v172"),
-  "SW v172");
+  .includes("assets/vinted.js?v=20261221flaggahjarta"),"vinted bust");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v173"),
+  "SW v173");
 console.log("test_profile_star OK");
 // Intresse hjärta grått/rött, följer stjärna (Robin 2026-12-21).
 assert(profile.includes("profile-interest"),"hjärtknapp saknas i profilen");
@@ -48,7 +48,7 @@ for(const file of ["assets/app.js","assets/vinted.js"])
     file+" saknar favoritbryggan");
 for(const page of ["index.html","vinted.html","mix.html","statistik.html"])
   assert(fs.readFileSync(page,"utf8")
-    .includes("assets/style.css?v=20261221tillbakapokex"),page+" style-bust");
+    .includes("assets/style.css?v=20261221flaggahjarta"),page+" style-bust");
 console.log("test_profile_heart OK");
 
 // Hjärta även i annonslistan, ingen Intresse-text (Robin 2026-12-21).
@@ -64,12 +64,19 @@ for(const page of ["index.html","vinted.html","mix.html"])
     page+" menyhjärta saknas");
 console.log("test_list_heart OK");
 
-// Följer-stjärnan under flaggan i profilen (Robin 2026-12-21).
-assert(css.includes(".listing-profile .imgwrap:has(.match-flag-button) .star{top:60px}"),
-  "profilstjärnan sitter inte under flaggan");
-assert(css.includes(".listing-profile .match-flag-button{top:8px}"),
-  "flaggan överst i profilen saknas");
-console.log("test_profile_star_under_flag OK");
+// Flaggan bredvid hjärtat (Robin 2026-12-21): efter ♥ i
+// primärraden i lista (app/vinted) + profil (klonen ärver),
+// inte längre på bilden.
+for(const file of ["assets/app.js","assets/vinted.js"]){
+  const src=fs.readFileSync(file,"utf8");
+  assert(src.includes("${markStar}${flgBadge}</div>"),
+    file+" flaggan sitter inte bredvid hjärtat");
+  assert(!src.includes("★</button>${flgBadge}"),
+    file+" flaggan kvar på bilden");
+}
+assert(css.includes(".badge-row-primary .match-flag-button{position:static"),
+  "flaggan i primärraden är inte statisk");
+console.log("test_flag_beside_heart OK");
 
 // Dela-symbol + tillbaka-knapp bredvid Till annonsen (Robin 2026-12-21).
 assert(profile.includes('aria-label="Tillbaka"'),"tillbaka-knapp saknas");
