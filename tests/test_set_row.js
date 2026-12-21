@@ -61,7 +61,7 @@ check("flagga visar set", read("assets/members.js").includes(
 // Cache-bust + SW.
 for (const f of ["index.html","vinted.html","mix.html"])
   check(f+" bust", read(f).includes("assets/listing-profile.js?v=20261221adminpicker"));
-check("SW v177", read("sw.js").includes("pokescalpergang-v177"));
+check("SW v179", read("sw.js").includes("pokescalpergang-v179"));
 
 console.log(fails ? fails + " FAIL" : "test_set_row OK");
 process.exit(fails ? 1 : 0);

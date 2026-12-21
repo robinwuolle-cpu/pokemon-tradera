@@ -28,8 +28,8 @@ for(const page of ["index.html","mix.html"])
     .includes("assets/app.js?v=20261221adminpicker"),page+" bust app");
 assert(fs.readFileSync("vinted.html","utf8")
   .includes("assets/vinted.js?v=20261221adminpicker"),"vinted bust");
-assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v177"),
-  "SW v177");
+assert(fs.readFileSync("sw.js","utf8").includes("pokescalpergang-v179"),
+  "SW v179");
 console.log("test_profile_star OK");
 // Intresse hjärta grått/rött, följer stjärna (Robin 2026-12-21).
 assert(profile.includes("profile-interest"),"hjärtknapp saknas i profilen");

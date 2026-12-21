@@ -21,6 +21,15 @@
 // pris/maxbud för den matchningen hos alla tills någon rättar den
 // (ny accepterad rättning med annat kortnummer går före flaggan).
 // Avvisad flagga lämnar matchningen orörd.
+//
+// Adminpoäng + logg (Robin 2026-12-21): varje granskningsbeslut
+// (korrigera/godkänn/avvisa flaggad annons eller såld post) skrivs
+// redan som oföränderlig händelse i matchFlagReviews med vem som
+// gjorde vad, från → till och när. Adminpoängen räknas ur den
+// loggen: +1 per granskat ärende och admin (samma ärende igen ger
+// ingen ny poäng, så det går inte att farma genom att korrigera
+// om samma post; ångrat beslut tar bort poängen för ärendet).
+// Inga nya Firestore-fält eller regler behövs.
 (function () {
   const GREEN_AFTER = 5; // äldre regel: fler än 5 godkännanden = grön
   const ROLE_LABEL = {member: "Medlem", premium: "Premium",
@@ -47,6 +56,69 @@
       if (corr && corr.byUid && isGreen(corr))
         out[corr.byUid] = (out[corr.byUid] || 0) + 1;
     return out;
+  }
+
+  // Adminpoäng ur granskningsloggen (matchFlagReviews-händelser).
+  // +1 per unikt ärende (flagId) och admin för korrigera/godkänn/
+  // avvisa; omgranskning av samma ärende ger ingen ny poäng.
+  // Ångra (undo) tar bort poängen för det ångrade beslutet.
+  // Returnerar {rows, earnedIds}: rows sorterade flest poäng först,
+  // earnedIds = händelse-id:n som faktiskt gav poäng (för loggen).
+  function adminPoints(events) {
+    const tsOf = e => { try { return e?.ts?.toMillis?.() ?? null; }
+                        catch { return null; } };
+    // Kronologiskt: historiken hämtas nyast först; saknas tid
+    // används omvänd listordning som reserv.
+    const list = (events || []).map((e, i) => ({e, i}))
+      .sort((a, b) => {
+        const ta = tsOf(a.e), tb = tsOf(b.e);
+        if (ta != null && tb != null && ta !== tb) return ta - tb;
+        return b.i - a.i;
+      }).map(x => x.e);
+    const byUid = new Map();       // uid -> rad
+    const earned = new Map();      // uid|flagId -> händelse-id
+    const stacks = new Map();      // flagId -> [{uid, action, id}]
+    const rowFor = e => {
+      if (!byUid.has(e.actorUid))
+        byUid.set(e.actorUid, {uid: e.actorUid, name: e.actorName || "Admin",
+          points: 0, corrected: 0, accepted: 0, rejected: 0, decisions: 0});
+      const row = byUid.get(e.actorUid);
+      if (e.actorName) row.name = e.actorName;
+      return row;
+    };
+    for (const e of list) {
+      if (!e || !e.actorUid || !e.flagId) continue;
+      if (e.action === "undo") {
+        const stack = stacks.get(e.flagId) || [];
+        const last = stack.pop();
+        stacks.set(e.flagId, stack);
+        if (last && !stack.some(d => d.uid === last.uid)) {
+          const key = last.uid + "|" + e.flagId;
+          if (earned.delete(key)) {
+            const row = byUid.get(last.uid);
+            if (row) { row.points--; row[last.action]--; }
+          }
+        }
+        continue;
+      }
+      if (!["corrected", "accepted", "rejected"].includes(e.action)) continue;
+      const row = rowFor(e);
+      row.decisions++;
+      const stack = stacks.get(e.flagId) || [];
+      stack.push({uid: e.actorUid, action: e.action, id: e.id || null});
+      stacks.set(e.flagId, stack);
+      const key = e.actorUid + "|" + e.flagId;
+      if (!earned.has(key)) {
+        earned.set(key, e.id || null);
+        row.points++; row[e.action]++;
+      }
+    }
+    return {
+      rows: [...byUid.values()].filter(r => r.decisions > 0)
+        .sort((a, b) => b.points - a.points || b.decisions - a.decisions ||
+          String(a.name).localeCompare(String(b.name), "sv")),
+      earnedIds: new Set([...earned.values()].filter(Boolean)),
+    };
   }
 
   // Badge med kortnumret i gul/grön text + acceptera/ändra-knappar.
@@ -188,7 +260,7 @@
   let meUid = null;
   let myRole = "member";
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
-               approvalsOf, isGreen, isSetSwitch, docId, pointsByUid, badgeHtml,
+               approvalsOf, isGreen, isSetSwitch, docId, pointsByUid, adminPoints, badgeHtml,
                flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates, VARIANTS, variantFromTitle,
                // Alla delade rättningar/setbyten, nyast först —
                // adminpanelen visar vem som bytt (missbruksspårning).
@@ -224,8 +296,12 @@
   api.pointsFor = uid => points[uid] || 0;
   api.badgeFor = (source, itemId, key) => {
     const admin = api.adminEntry(source, itemId);
-    if (admin) return '<span class="badge correction correction-green">✅ Adminrättat: ' +
-      esc(admin.name + " " + admin.label + " · " + admin.setName) + '</span>';
+    if (admin) {
+      const by = flagsByKey[docId(source, itemId)]?.reviewedByName;
+      return '<span class="badge correction correction-green">✅ Adminrättat: ' +
+        esc(admin.name + " " + admin.label + " · " + admin.setName) +
+        (by ? " · av " + esc(by) : "") + '</span>';
+    }
     const corr = api.get(source, itemId);
     return corr ? badgeHtml(corr, key, meUid, points, readRole()) : "";
   };
@@ -437,7 +513,7 @@
     const ctx = fbCtx();
     if (!ctx?.user || !isStaffRole(readRole())) throw new Error("Behörighet saknas.");
     const {collection,query,orderBy,limit,getDocs} = ctx.fb;
-    const snap = await getDocs(query(collection(ctx.db,"matchFlagReviews"),orderBy("ts","desc"),limit(100)));
+    const snap = await getDocs(query(collection(ctx.db,"matchFlagReviews"),orderBy("ts","desc"),limit(1000)));
     return snap.docs.map(d=>({id:d.id,...d.data()}));
   };
   // Variantval i adminrättningen (Robin 2026-12-21): raden

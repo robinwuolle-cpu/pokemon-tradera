@@ -120,10 +120,9 @@
           <div class="member-toolbar"><select id="memberFlagFilter" aria-label="Visa flaggade annonser"><option value="pending">Väntar på granskning</option><option value="reviewed">Granskade annonser</option></select></div>
           <div id="memberFlagList" class="member-list"></div>
           <div class="member-card"><h3>Rättningar &amp; setbyten — vem har bytt</h3><div id="memberCorrectionList" class="member-list"></div></div>
-          <div class="member-card"><h3>Granskningshistorik</h3><button type="button" id="memberFlagHistoryRefresh">Hämta senaste 100</button><div id="memberFlagHistory" class="member-list"></div></div>
         </section>
         <section id="memberSoldFlags" hidden>
-          <p class="member-muted">Sålda poster som flaggats i statistiken (felmatchning, avvikande slutpris, original/nytryck, graderat m.m.) räknas inte i snitt/graf. Granska manuellt: korrigera matchningen så posten flyttas till rätt korts tabell, godkänn posten så den räknas som den är, eller bekräfta flaggan så den hålls utanför. Beslutet gäller för alla.</p>
+          <p class="member-muted">Sålda poster som flaggats i statistiken (felmatchning, avvikande slutpris, original/nytryck, graderat m.m.) räknas inte i snitt/graf. Granska manuellt: korrigera matchningen så posten flyttas till rätt korts tabell, godkänn posten så den räknas som den är, eller bekräfta flaggan så den hålls utanför. Beslutet gäller för alla, ger +1 adminpoäng per ärende och loggas under Logg &amp; drift (vem korrigerade vad).</p>
           <div class="member-toolbar">
             <select id="memberSoldFlagFilter" aria-label="Visa flaggade sålda"><option value="pending">Väntar på granskning</option><option value="reviewed">Granskade</option></select>
             <select id="memberSoldFlagReason" aria-label="Filtrera på flaggskäl"><option value="">Alla skäl</option><option value="match">Felmatchning / osäker</option><option value="reprint">Original / nytryck</option><option value="deviation">Avviker mot värde</option><option value="graded">Graderat / annan prisnivå</option><option value="price">Slutprisproblem</option></select>
@@ -147,6 +146,8 @@
         <section id="memberAudit" hidden>
           <div class="member-card"><h3>Drift</h3><p class="member-muted">Hämtningen fortsätter via GitHub Actions. Inga GitHub-nycklar finns i appen.</p>
           <div class="member-drift"><a href="https://github.com/robinwuolle-cpu/pokemon-tradera/actions/workflows/update.yml" target="_blank" rel="noopener noreferrer">Tradera – körningar ↗</a><a href="https://github.com/robinwuolle-cpu/pokemon-tradera/actions/workflows/update-vinted.yml" target="_blank" rel="noopener noreferrer">Vinted – körningar ↗</a></div></div>
+          <div class="member-card"><h3>🏆 Adminpoäng</h3><p class="member-muted">+1 poäng per granskat ärende (korrigera, godkänn eller avvisa flaggad annons/såld post). Samma ärende igen ger ingen ny poäng och ångrat beslut tar bort poängen. Räknas ur korrigeringsloggen nedan (senaste 1 000 besluten).</p><div id="memberAdminPoints" class="member-list"></div></div>
+          <div class="member-card"><h3>Korrigeringslogg — vem har korrigerat vad</h3><button type="button" id="memberFlagHistoryRefresh">Uppdatera loggen</button><div id="memberFlagHistory" class="member-list"></div></div>
           <div class="member-card"><h3>Medlemsändringar</h3><button type="button" id="memberAuditRefresh">Hämta senaste 50</button><div id="memberAuditList"></div></div>
         </section>
       </section>
@@ -419,24 +420,66 @@
     if (!isStaff(actor())) return;
     const g = ++flagHistoryGeneration;
     const list = $("memberFlagHistory");
-    list.textContent = "Hämtar historik…";
+    const pointsList = $("memberAdminPoints");
+    list.textContent = "Hämtar logg…";
     try {
       const events = await window.PokeCorrections.reviewHistory();
       if (g !== flagHistoryGeneration || !isStaff(actor()) || !dialog.open) return;
       flagHistory = events;
+      const C = window.PokeCorrections;
+      // Adminpoäng: +1 per granskat ärende och admin, räknat ur
+      // den oföränderliga loggen (matchFlagReviews).
+      const {rows: pointRows, earnedIds} = C.adminPoints(events);
+      pointsList.replaceChildren();
+      if (!pointRows.length)
+        pointsList.append(el("p","member-muted","Inga adminbeslut ännu — korrigera eller granska en flaggad annons/såld post så får du +1 poäng här."));
+      pointRows.forEach((r, i) => {
+        const row = el("article","member-row");
+        const info = el("div","member-info");
+        info.append(el("strong","member-name",
+            (i + 1) + ". " + r.name + " — " + r.points + " adminpoäng"),
+          el("span","member-muted",
+            r.corrected + " korrigeringar · " + r.accepted +
+            " godkända flaggor · " + r.rejected + " avvisade/godkända poster · " +
+            r.decisions + " beslut totalt"),
+          el("span","member-uid", r.uid));
+        row.append(info); pointsList.append(row);
+      });
+      // Korrigeringslogg: vem gjorde vad, från → till, när.
+      const actionLabel = {corrected:"✅ Korrigerade matchningen",
+        accepted:"🚫 Godkände flaggan", rejected:"✅ Avvisade flaggan / godkände posten",
+        undo:"↩️ Ångrade beslut"};
+      const corrText = c => c
+        ? [c.name, c.label, c.setName].filter(Boolean).join(" · ") : "";
       list.replaceChildren();
-      if (!events.length) list.append(el("p","member-muted","Ingen granskningshistorik ännu."));
-      for (const e of events) {
+      if (!events.length) list.append(el("p","member-muted","Ingen korrigeringslogg ännu."));
+      for (const e of events.slice(0, 100)) {
         const row = el("article","member-row");
         const info = el("div","member-info");
         info.append(el("strong","member-name", e.title || "Annons "+e.itemId),
-          el("span","member-muted", (window.PokeCorrections.reviewLabels[e.action] || e.action) +
-            " · "+(e.actorName || "Admin")+" · "+fmt(e.ts)),
-          el("span","member-muted",(e.recipients?.length || 0)+" berörda rapportörer"));
-        if (e.action === "corrected" && e.afterCorrection)
-          info.append(el("span","member-muted","Ny matchning: "+e.afterCorrection.name+" "+e.afterCorrection.label));
-        row.append(info);list.append(row);
+          el("span","member-muted", (actionLabel[e.action] || C.reviewLabels[e.action] || e.action) +
+            " · av " + (e.actorName || "Admin") + " · " + fmt(e.ts) +
+            (earnedIds.has(e.id) ? " · +1 adminpoäng" : "")),
+          el("span","member-uid", e.actorUid || ""));
+        const from = corrText(e.beforeCorrection) ||
+          [e.matchName, e.matchLabel].filter(Boolean).join(" ");
+        const to = corrText(e.afterCorrection);
+        if (e.action === "corrected" && to)
+          info.append(el("span","member-muted",
+            "Från: " + (from || "saknad matchning") + " → Till: " + to));
+        else if (from)
+          info.append(el("span","member-muted", "Matchning: " + from));
+        info.append(el("span","member-muted",
+          (e.source === "vinted" ? "Vinted" : "Tradera") + " · " +
+          (e.recipients?.length || 0) + " berörda rapportörer"));
+        if (/^https:\/\//i.test(e.url || "")) {
+          const a = el("a","","Till annonsen ↗"); a.href = e.url; info.append(a);
+        }
+        row.append(info); list.append(row);
       }
+      if (events.length > 100)
+        list.append(el("p","member-muted",
+          "Visar senaste 100 av " + events.length + " loggposter. Poängen räknas på alla hämtade beslut."));
     } catch (e) {if (g===flagHistoryGeneration) list.textContent=messageFor(e);}
   }
   // Vem har bytt set/rättat matchning (missbruksspårning):
@@ -604,9 +647,11 @@
               id: r.id, title: r.title, url: r.url,
               matchName: cm.name || "", matchLabel: cm.cardNumber || ""},
               action, correction);
-            msg(action === "corrected" ? "Matchningen korrigerad — posten räknas nu under rätt kort."
+            msg((action === "corrected" ? "Matchningen korrigerad — posten räknas nu under rätt kort."
               : action === "rejected" ? "Posten godkänd — räknas nu i statistiken."
-              : "Flaggan bekräftad — posten hålls utanför statistiken.");
+              : "Flaggan bekräftad — posten hålls utanför statistiken.") +
+              " Loggat under Logg & drift (+1 adminpoäng per ärende).");
+            loadFlagHistory();
           } catch (e) { msg(messageFor(e), true); }
           finally { writing = false; renderSoldFlags(); }
         });
@@ -706,7 +751,7 @@
               :"Avvisa och nollställ flaggningarna?";
             if(!confirm(question))return;
             msg("Sparar…");await C.reviewFlag(id,action,correction);
-            msg("Granskningsbeslut sparat. Berörda medlemmar får en notis.");
+            msg("Granskningsbeslut sparat" + (action === "undo" ? "." : " — loggat under Logg & drift (+1 adminpoäng per ärende).") + " Berörda medlemmar får en notis.");
             await loadFlagHistory();
           } catch(e){msg(messageFor(e),true);}
           finally {writing=false;renderFlags();}
@@ -822,7 +867,7 @@
     if(tab==="flags"){renderFlags();loadFlagHistory().then(renderFlags);}
     if(tab==="soldflags"){soldShown=50;renderSoldFlags();loadSoldFlags();}
     dialog.querySelectorAll("[data-member-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.memberTab===tab)));
-    if(tab==="audit")loadAudit();
+    if(tab==="audit"){loadAudit();loadFlagHistory();}
   }
   function sync() {
     const x=ctx(), uid=x?.user?.uid||"", a=actor();
@@ -857,7 +902,7 @@
   accountBtn.addEventListener("click",()=>open("account"));
   adminBtn.addEventListener("click",()=>open("admin"));
   dialog.querySelector(".member-close").addEventListener("click",()=>dialog.close());
-  dialog.addEventListener("close",()=>{clearDirectory();flagHistory=[];flagHistoryGeneration++;$("memberFlagHistory").replaceChildren();});
+  dialog.addEventListener("close",()=>{clearDirectory();flagHistory=[];flagHistoryGeneration++;$("memberFlagHistory").replaceChildren();$("memberAdminPoints").replaceChildren();});
   dialog.querySelectorAll("[data-member-tab]").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.memberTab)));
   $("memberSearch").addEventListener("input",renderDirectory);
   $("memberFilter").addEventListener("change",renderDirectory);
