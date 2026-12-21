@@ -806,6 +806,10 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
 .admin-picker-sub{color:#9ca3af;margin:6px 0 10px;overflow-wrap:anywhere}
 .admin-picker-search{width:100%;min-height:52px;font-size:16px;border-radius:12px;padding:0 14px;box-sizing:border-box}
 .admin-picker-variants{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.admin-picker-grading::before,.admin-picker-grades::before{flex-basis:100%;
+  color:#9ca3af;font-size:13px;font-weight:700;letter-spacing:.04em}
+.admin-picker-grading::before{content:"GRADERINGSBOLAG"}
+.admin-picker-grades::before{content:"GRADERINGSNUMMER"}
 .admin-picker-chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #475569;
   background:transparent;color:#e5e7eb;font-size:15px}
 .admin-picker-chip.active{background:#facc15;color:#111827;border-color:#facc15;font-weight:700}

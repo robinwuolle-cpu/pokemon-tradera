@@ -630,7 +630,7 @@
             let correction = null;
             if (action === "corrected") {
               correction = await C.pickAdminCorrection({
-                title: r.title,
+                title: r.title, grade: r.grade || "",
                 matchName: cm.name || "",
                 matchLabel: cm.cardNumber || ""});
               if (!correction) return;

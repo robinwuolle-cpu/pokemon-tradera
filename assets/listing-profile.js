@@ -157,10 +157,12 @@
     const cand = {idProduct: id, name: card.dataset.soldName || "",
       label: card.dataset.soldLabel || "",
       variant: card.dataset.soldVariant || "",
+      grade: card.dataset.soldGrade || "",
       setId: card.dataset.soldSet || null};
     const title = `${cand.name} ${cand.label}`.trim() +
       (card.dataset.soldSetName ? ` · ${card.dataset.soldSetName}` : "") +
-      (cand.variant ? ` · ${cand.variant}` : "");
+      (cand.variant ? ` · ${cand.variant}` : "") +
+      (cand.grade ? ` · ${cand.grade}` : "");
     slot.innerHTML = window.SoldArchive.tableHtml(
       window.SoldArchive.rowsFor(cand), title);
   }

@@ -214,7 +214,12 @@
   // (pris hämtat eller hämtas i rotationen) visas i listan.
   const normKey = s => String(s || "").normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/[^a-z0-9/]+/g, " ").trim();
+    .replace(/[^a-z0-9/]+/g, " ").trim()
+    // TG06/TG30 (som säljare skriver) = TG06/30 (indexets etikett),
+    // och TG06 = TG6 — annars hittade sökningen aldrig kortet
+    // (Robin 2026-12-21: Gengar TG06 kom inte upp som alternativ).
+    .replace(/\b(tg|gg|sv)(\d+)\/(?:tg|gg|sv)(\d+)\b/g, "$1$2/$3")
+    .replace(/\b([a-z]+)0+(\d+)\b/g, "$1$2");
   function setCandidates(rows, flag, pcPrices) {
     const name = normKey(flag && flag.matchName);
     const label = normKey(flag && flag.matchLabel);
@@ -231,6 +236,9 @@
       else if (num && (vLabel.match(/\d+/) || [])[0] === num &&
                name && vName === name) score += 1;
       if (v[1] && title.includes(" " + normKey(v[1]) + " ")) score += 1;
+      // Namnet i rubriken lyfter rätt kort över samma nummer i
+      // andra set (TG06 finns i flera Trainer Gallery-set).
+      if (!name && vName && title.includes(" " + vName + " ")) score += 2;
       if (score < 4) continue;
       out.push({key, setId: key.split("|")[0], name: v[0], setName: v[1],
                 label: v[2], idProduct: v[3], entry: v, score,
@@ -254,6 +262,113 @@
     if (/stamped/i.test(t)) return "Stamped";
     return "";
   };
+  // Individuellt verifierade Cardmarket-produkter — samma karta
+  // som CM_VERIFIED i scripts/fetch.py (testet håller dem i synk).
+  // manual_index.json byggs om först vid nästa hämtning, så ett
+  // nyverifierat kort (Gengar TG06, v180) saknades i väljaren
+  // tills dess. Väljaren fyller därför på ur setdb.json med
+  // verifierat ID och ärligt saknat pris tills indexet landat.
+  const VERIFIED_PRODUCTS = {
+    "ecard2|40":275112,
+    "ecard2|h28":275071,
+    "30th|53":907660,
+    "30th|54":907661,
+    "30th|149":907756,
+    "30th|150":907757,
+    "30th|143":908352,
+    "30th|151":908353,
+    "30th|152":908354,
+    "30th|154":908355,
+    "30th-c|3":908151,
+    "30th-c|4":908160,
+    "30th-c|14":908141,
+    "30th-c|17":908162,
+    "30th-c|19":908156,
+    "30th-c|20":908157,
+    "30th-c|22":908152,
+    "30th-c|25":908150,
+    "30th-c|29":908147,
+    "cel25cc|cc14":576784,
+    "xyp|xy66":289723,
+    "xyp|xy69":289780,
+    "swsh11tg|tg1":670826,
+    "swsh11tg|tg2":674224,
+    "swsh11tg|tg4":670828,
+    "swsh11tg|tg5":674225,
+    "swsh11tg|tg6":674226,
+    "swsh11tg|tg7":674227,
+    "swsh11tg|tg8":674228,
+    "swsh11tg|tg9":674229,
+    "swsh11tg|tg10":670829,
+    "swsh11tg|tg17":674235,
+    "swsh11tg|tg18":674236,
+    "swsh11tg|tg19":670831,
+    "swsh11tg|tg24":674241,
+    "swsh11tg|tg29":674244,
+    "swsh11|5":670810,
+    "swsh11|37":670811,
+    "swsh11|66":674075,
+    "swsh11|58":670812,
+    "swsh11|76":670814,
+    "swsh11|93":670815,
+    "swsh11|130":670816,
+    "swsh11|136":670818,
+    "swsh11|147":670819,
+    "swsh11|155":670820,
+    "swsh11|178":674187,
+    "swsh11|187":670824,
+    "swsh11|196":670825};
+  const lidKey = lid => {
+    const l = String(lid || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const m = /^([a-z]*)0*(\d+)$/.exec(l);
+    return m ? m[1] + m[2] : l;
+  };
+  function mergeVerifiedRows(rows, setdb) {
+    const have = new Set((rows || []).map(([k]) => k));
+    const out = [...(rows || [])];
+    for (const s of (setdb && setdb.sets) || []) {
+      for (const [lid, name] of s.cards || []) {
+        const key = s.id + "|" + lidKey(lid);
+        const idProduct = VERIFIED_PRODUCTS[key];
+        if (!idProduct || have.has(key)) continue;
+        const label = s.official ? lid + "/" + s.official : lid;
+        const img = s.serie
+          ? "https://assets.tcgdex.net/en/" + s.serie + "/" + s.id +
+            "/" + encodeURIComponent(lid) + "/high.webp" : null;
+        out.push([key, [name, s.name, label, idProduct,
+                        null, null, null, null, img, false]]);
+        have.add(key);
+      }
+    }
+    return out;
+  }
+  // Graderingsalternativ i väljaren (Robin 2026-12-21: PSA,
+  // Beckett, Rauk m.fl. + graderingsnummer, ska passa tabellen).
+  // Samma bolag som fetch.py GRADED_COMPANIES; Beckett visas med
+  // namn (BGS i rubriken normaliseras dit).
+  const GRADING_COMPANIES = ["PSA", "CGC", "Beckett", "SGC", "TAG",
+                             "ACE", "ARS", "PCA", "MNT", "GMA", "RAUK"];
+  const GRADES = ["10", "9.5", "9", "8.5", "8", "7.5", "7", "6",
+                  "5", "4", "3", "2", "1"];
+  const gradeLabel = (company, grade) =>
+    company && grade ? company + " " + grade : "";
+  function gradeFromTitle(title) {
+    const m = /\b(PSA|CGC|BGS|BECKETT|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK)\s*(?:gem\s*mint\s*)?(10|9[.,]5|9|8[.,]5|8|7[.,]5|7|6|5|4|3|2|1)\b/i
+      .exec(String(title || ""));
+    if (!m) return null;
+    const raw = m[1].toUpperCase();
+    const company = (raw === "BGS" || raw === "BECKETT") ? "Beckett" : raw;
+    const grade = m[2].replace(",", ".");
+    return {company, grade, label: gradeLabel(company, grade)};
+  }
+  // "BECKETT 9,5"/"PSA 10"/"Grade 7" -> kanonisk tabellnyckel.
+  function normalizeGradeLabel(s) {
+    const g = gradeFromTitle(s);
+    if (g) return g.label;
+    const m = /^grade\s*(10|9[.,]5|9|8[.,]5|8|7[.,]5|7|6|5|4|3|2|1)$/i
+      .exec(String(s || "").trim());
+    return m ? "Grade " + m[1].replace(",", ".") : "";
+  }
   let byKey = {};        // docId -> rättning
   let flagsByKey = {};   // docId -> matchningsflagga
   let points = {};       // uid -> poäng
@@ -261,7 +376,9 @@
   let myRole = "member";
   const api = {GREEN_AFTER, ROLE_LABEL, isPremiumRole, isStaffRole,
                approvalsOf, isGreen, isSetSwitch, docId, pointsByUid, adminPoints, badgeHtml,
-               flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates, VARIANTS, variantFromTitle,
+               flagHtml, flagBlocks, voterUids, flagReviewHtml, priorityOf, sortFlags, reviewNotice, reviewLabels, setCandidates, VARIANTS, variantFromTitle, VERIFIED_PRODUCTS,
+               mergeVerifiedRows, GRADING_COMPANIES, GRADES,
+               gradeFromTitle, normalizeGradeLabel, normKey,
                // Alla delade rättningar/setbyten, nyast först —
                // adminpanelen visar vem som bytt (missbruksspårning).
                allCorrections: () => Object.values(byKey)
@@ -526,20 +643,26 @@
   // Bara verifierade produkter från befintlig prisindexdata får
   // väljas. Tryckbar väljare i stället för prompt-listan (Robin
   // 2026-12-21: smidigare, first edition som alternativ):
-  // sökfält + variantchips + rader "nummer · set · variant".
+  // sökfält + variantchips + graderingschips (bolag + nummer,
+  // förvalt ur rubriken) + rader "nummer · set · variant · PSA 10".
   api.pickAdminCorrection = async flag => {
-    const data = await (async () => {
-      const r = await fetch("data/manual_index.json",{cache:"no-store"});
-      if (!r.ok) throw new Error("Kunde inte läsa kortindexet.");
-      return r.json();
-    })();
-    const rows = Object.entries(data.cards || {});
+    const [data, setdb] = await Promise.all([
+      (async () => {
+        const r = await fetch("data/manual_index.json",{cache:"no-store"});
+        if (!r.ok) throw new Error("Kunde inte läsa kortindexet.");
+        return r.json();
+      })(),
+      fetch("data/setdb.json",{cache:"no-store"})
+        .then(r => r.ok ? r.json() : null).catch(() => null)]);
+    const rows = mergeVerifiedRows(
+      Object.entries(data.cards || {}), setdb);
     const pcPrices = data.pricecharting?.prices || {};
-    const toCorrection = (c, variant) => {
+    const toCorrection = (c, variant, grading) => {
       const [name,setName,label,idProduct,trendEur,avg30Eur,trendHoloEur,avg30HoloEur,cardImage,cardImageStandard]=c.entry;
       const num = x => typeof x === "number" && Number.isFinite(x) ? x : null;
       return {name,
-        setName: variant ? setName + " · " + variant : setName,
+        setName: setName + (variant ? " · " + variant : "") +
+          (grading ? " · " + grading : ""),
         label,setId:c.setId,idProduct,trendEur:num(trendEur),avg30Eur:num(avg30Eur),
         trendHoloEur:num(trendHoloEur),avg30HoloEur:num(avg30HoloEur),
         cardImage:/^https:\/\//i.test(cardImage||"")?String(cardImage).slice(0,500):null,
@@ -552,6 +675,11 @@
     const exactFirst = setCandidates(rows, flag, pcPrices);
     return new Promise(resolve => {
       let variant = variantFromTitle(flag && flag.title);
+      const preGrade = gradeFromTitle(flag && flag.title) ||
+        gradeFromTitle(flag && flag.grade);
+      let gradingCompany = preGrade ? preGrade.company : "";
+      let gradingGrade = preGrade ? preGrade.grade : "";
+      const grading = () => gradeLabel(gradingCompany, gradingGrade);
       const dlg = document.createElement("dialog");
       dlg.className = "admin-picker";
       dlg.innerHTML =
@@ -562,10 +690,14 @@
         `placeholder="Sök nummer, namn eller set — t.ex. 60/102" ` +
         `aria-label="Sök kort">` +
         `<div class="admin-picker-variants" role="group" aria-label="Variant"></div>` +
+        `<div class="admin-picker-variants admin-picker-grading" role="group" aria-label="Graderingsbolag"></div>` +
+        `<div class="admin-picker-variants admin-picker-grades" role="group" aria-label="Graderingsnummer"></div>` +
         `<div class="admin-picker-list"></div>`;
       document.body.append(dlg);
       const search = dlg.querySelector(".admin-picker-search");
       const chips = dlg.querySelector(".admin-picker-variants");
+      const gradingChips = dlg.querySelector(".admin-picker-grading");
+      const gradeChips = dlg.querySelector(".admin-picker-grades");
       const list = dlg.querySelector(".admin-picker-list");
       const done = value => { dlg.close(); dlg.remove(); resolve(value); };
       dlg.querySelector(".admin-picker-close")
@@ -583,8 +715,44 @@
           chips.append(b);
         }
       };
+      const renderGrading = () => {
+        gradingChips.replaceChildren();
+        for (const co of ["", ...GRADING_COMPANIES]) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "admin-picker-chip" +
+            (co === gradingCompany ? " active" : "");
+          b.textContent = co || "Ograderat";
+          b.setAttribute("aria-pressed", String(co === gradingCompany));
+          b.addEventListener("click", () => {
+            gradingCompany = co;
+            if (!co) gradingGrade = "";
+            else if (!gradingGrade) gradingGrade = "10";
+            renderGrading(); renderList();
+          });
+          gradingChips.append(b);
+        }
+        gradeChips.replaceChildren();
+        gradeChips.style.display = gradingCompany ? "" : "none";
+        if (!gradingCompany) return;
+        for (const g of GRADES) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "admin-picker-chip" +
+            (g === gradingGrade ? " active" : "");
+          b.textContent = g;
+          b.setAttribute("aria-pressed", String(g === gradingGrade));
+          b.addEventListener("click", () => {
+            gradingGrade = g; renderGrading(); renderList();
+          });
+          gradeChips.append(b);
+        }
+      };
       const renderList = () => {
-        const q = normKey(search.value);
+        const q = normKey(search.value)
+          .replace(/\b(psa|cgc|bgs|beckett|sgc|tag|ace|ars|pca|mnt|gma|rauk)\s*(10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)?\b/g, " ")
+          .replace(/\b(1st edition|first edition|shadowless|reverse holo|non holo|stamped)\b/g, " ")
+          .replace(/\s+/g, " ").trim();
         let shown;
         if (!q) shown = exactFirst.slice(0, 30);
         else {
@@ -609,10 +777,12 @@
           b.type = "button"; b.className = "admin-picker-row";
           b.innerHTML =
             `<strong>${esc(c.label)} · ${esc(c.setName)}` +
-            `${variant ? " · " + esc(variant) : ""}</strong>` +
+            `${variant ? " · " + esc(variant) : ""}` +
+            `${grading() ? " · " + esc(grading()) : ""}</strong>` +
             `<span>${esc(c.name)} · PriceCharting: ` +
             `${c.pc ? "pris finns" : "pris hämtas"}</span>`;
-          b.addEventListener("click", () => done(toCorrection(c, variant)));
+          b.addEventListener("click", () =>
+            done(toCorrection(c, variant, grading())));
           list.append(b);
         }
       };
@@ -620,9 +790,14 @@
         // Variantord i sökningen sätter chippen: "60/102 1st"
         const v = variantFromTitle(search.value);
         if (v && v !== variant) { variant = v; renderChips(); }
+        const g = gradeFromTitle(search.value);
+        if (g && (g.company !== gradingCompany || g.grade !== gradingGrade)) {
+          gradingCompany = g.company; gradingGrade = g.grade;
+          renderGrading();
+        }
         renderList();
       });
-      renderChips(); renderList();
+      renderChips(); renderGrading(); renderList();
       dlg.showModal();
       search.focus();
     });

@@ -32,6 +32,7 @@ const decisions = {};
 const sandbox = {
   console,
   window: {PokeCorrections: {
+    ...require("../assets/corrections.js"),
     flagDoc: (source, id) => decisions[id] || null,
     greenEntry: () => null,
   }},
@@ -83,9 +84,31 @@ const SA = sandbox.window.SoldArchive;
   check("bekräftad flagga hålls utanför",
     !SA.isVerified(cards[1]) && /bekräftad av admin/.test(SA.flagOf(cards[1])));
 
-  // Graderat räknas aldrig, inte ens godkänt.
+  // Graderat räknas aldrig i ograderats tabell, inte ens godkänt.
   decisions[3] = {status: "rejected", reviewedByName: "Robin"};
   check("graderat godkänt räknas ändå ej", !SA.isVerified(cards[2]));
+
+  // Men korrigerat MED bolag+nummer (Robin 2026-12-21) räknas
+  // posten i sin egen graderade tabell — PSA 10, aldrig PSA 9
+  // eller ograderat. Tabellen matchar identiteten.
+  decisions[3] = {status: "corrected", reviewedByName: "Robin",
+    adminCorrection: {name: "Charizard", label: "4/102", setId: "base1",
+      setName: "Base Set · PSA 10", idProduct: 999}};
+  check("adminrättad PSA 10 verifierad i sin tabell",
+    SA.isVerified(cards[2]) &&
+    SA.effective(cards[2]).cardmarket.grade === "PSA 10");
+  check("PSA 10-posten i PSA 10-tabellen",
+    SA.rowsFor({idProduct: 999, setId: "base1", grade: "PSA 10"})
+      .some(r => r.id === 3));
+  check("PSA 10-posten ej i ograderats tabell",
+    !SA.rowsFor({idProduct: 999, setId: "base1"})
+      .some(r => r.id === 3));
+  check("PSA 10-posten ej i PSA 9-tabellen",
+    !SA.rowsFor({idProduct: 999, setId: "base1", grade: "PSA 9"})
+      .some(r => r.id === 3));
+  check("ograderad verifierad ej i graderad tabell",
+    !SA.rowsFor({idProduct: 908141, setId: "30th-c", grade: "PSA 10"})
+      .some(r => r.id === 4));
 
   queue = SA.flaggedQueue();
   check("kön visar beslut", queue.every(q => q.decision));

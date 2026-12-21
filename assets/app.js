@@ -1955,7 +1955,7 @@ function cardHtml(c, dupGroups){
       Number.isInteger(cm.idProduct) && cm.name &&
       (cm.candidates === 1 || cm.productMatch === "verified-id" ||
        cm.productMatch === "manual");
-    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}${keptEnded(c) && isEndedCard(c)?" ended-kept":""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c) ? "" : ' data-condition-eligible="1"'}${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}" data-sold-variant="${esc(window.PokeCorrections?.variantFromTitle?.(c.title) || "")}"` : ""}>
+    return `<article class="card${mark?" marked-"+mark:""}${endingSoon?" ending-soon":""}${keptEnded(c) && isEndedCard(c)?" ended-kept":""}" data-key="${esc(cardKey(c))}" data-condition-value="${cond}"${isNonSingle(c) ? "" : ' data-condition-eligible="1"'}${watch?' data-watch="1"':""}${soldExact ? ` data-sold-id="${cm.idProduct}" data-sold-name="${esc(cm.name)}" data-sold-label="${esc(cm.cardNumber || "")}" data-sold-set="${esc(cm.setId || "")}" data-sold-set-name="${esc(cm.setName || "")}" data-sold-variant="${esc(window.PokeCorrections?.variantFromTitle?.(c.title) || "")}" data-sold-grade="${esc(window.PokeCorrections?.normalizeGradeLabel?.(c.grade || "") || window.PokeCorrections?.gradeFromTitle?.(c.title)?.label || "")}"` : ""}>
       <div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div><div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg"><span>🃏</span><small>Säljarfoto saknas</small></div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote&&!setRow?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
@@ -2177,15 +2177,25 @@ function render(keepKey){
     if (q && window.SoldArchive && soldArchive.length) {
       const groups = new Map();
       for (const r of soldArchive) {
-        const cm = r.cardmarket || {};
+        // Tabellen matchar identiteten: variant och gradering
+        // (bolag+nummer) får var sin tabell, aldrig blandat med
+        // ograderat/standard (Robin 2026-12-21).
+        const eff = window.SoldArchive.effective
+          ? window.SoldArchive.effective(r) : r;
+        const cm = eff.cardmarket || {};
         if (!cm.idProduct || !cm.name) continue;
-        const label = `${cm.name} ${cm.cardNumber || ""} ${cm.setName || ""}`;
+        const label = `${cm.name} ${cm.cardNumber || ""} ${cm.setName || ""} ${cm.variant || ""} ${cm.grade || ""}`;
         if (!normText(label).includes(normText(q)) &&
             !r.title.toLowerCase().includes(q)) continue;
-        if (!groups.has(cm.idProduct))
-          groups.set(cm.idProduct, {cand:{name:cm.name, label:cm.cardNumber,
-            setId:cm.setId, idProduct:cm.idProduct}, title:
-            `${cm.name} ${cm.cardNumber || ""} · ${cm.setName || ""}`});
+        const gkey = cm.idProduct + "|" + (cm.variant || "") +
+          "|" + (cm.grade || "");
+        if (!groups.has(gkey))
+          groups.set(gkey, {cand:{name:cm.name, label:cm.cardNumber,
+            setId:cm.setId, idProduct:cm.idProduct,
+            variant:cm.variant || "", grade:cm.grade || ""}, title:
+            `${cm.name} ${cm.cardNumber || ""} · ${cm.setName || ""}` +
+            (cm.variant ? ` · ${cm.variant}` : "") +
+            (cm.grade ? ` · ${cm.grade}` : "")});
       }
       for (const g of [...groups.values()].slice(0, 3)) {
         const rows = window.SoldArchive.rowsFor(g.cand);

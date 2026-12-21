@@ -134,19 +134,40 @@
   // Firestore-fält), annars läses den ur rubriken. Variantposter
   // räknas aldrig i standardtryckets snitt/tabell och tvärtom.
   const VARIANT_SUFFIX = / · (1st Edition|Shadowless|Reverse Holo|Non-Holo|Stamped)$/;
+  // Gradering (Robin 2026-12-21): bolag + nummer är egen
+  // prisnivå/tabell — PSA 10, Beckett 9.5 och RAUK 7 räknas
+  // aldrig i ograderats (eller varandras) snitt/tabell/graf.
+  // Adminrättningen kodar den i setName-suffixet efter varianten
+  // ("Neo Destiny · RAUK 7"), annars läses postens grade-fält/
+  // rubrik. Bara adminrättad gradering gör en graderad post
+  // verifierad — i sin egen tabell.
+  const GRADE_SUFFIX =
+    / · (PSA|CGC|Beckett|BGS|SGC|TAG|ACE|ARS|PCA|MNT|GMA|RAUK) (10|9\.5|9|8\.5|8|7\.5|7|6|5|4|3|2|1)$/i;
+  function gradeOf(r, corr){
+    const m = GRADE_SUFFIX.exec(corr?.setName || "");
+    if (m) return window.PokeCorrections?.normalizeGradeLabel
+      ? window.PokeCorrections.normalizeGradeLabel(m[1] + " " + m[2])
+      : m[1] + " " + m[2];
+    if (corr) return ""; // admin valde ograderat uttryckligen
+    return window.PokeCorrections?.normalizeGradeLabel?.(r.grade) ||
+      window.PokeCorrections?.gradeFromTitle?.(r.title)?.label || "";
+  }
   function variantOf(r, corr){
-    const m = VARIANT_SUFFIX.exec(corr?.setName || "");
+    const setName = String(corr?.setName || "").replace(GRADE_SUFFIX, "");
+    const m = VARIANT_SUFFIX.exec(setName);
     if (m) return m[1];
     return window.PokeCorrections?.variantFromTitle?.(r.title) || "";
   }
   function effective(r){
     const corr = correctionOf(r);
     const variant = variantOf(r, corr);
+    const grade = gradeOf(r, corr);
     if (!corr || !Number.isInteger(corr.idProduct))
-      return variant ? {...r, cardmarket:{...(r.cardmarket || {}), variant}} : r;
+      return (variant || grade)
+        ? {...r, cardmarket:{...(r.cardmarket || {}), variant, grade}} : r;
     return {...r, suspect:false, normalPriceSek:null,
       cardmarket:{...(r.cardmarket || {}), name:corr.name,
-        setName:corr.setName, setId:corr.setId, variant,
+        setName:corr.setName, setId:corr.setId, variant, grade,
         cardNumber:corr.label, idProduct:corr.idProduct,
         confidence:"exact", candidates:1, productMatch:"manual"}};
   }
@@ -163,8 +184,14 @@
     if (r.finalBidCount != null && knownBids != null &&
         r.finalBidCount < knownBids)
       return "budantalet krympte — kontrollera";
-    if (r.kind && r.kind !== "ungraded")
+    if (r.kind && r.kind !== "ungraded") {
+      // Graderad post som admin korrigerat MED bolag+nummer
+      // räknas — men bara i den graderingens tabell (rowsFor
+      // matchar grade), aldrig i ograderats snitt.
+      const corr = correctionOf(r);
+      if (r.kind === "graded" && corr && gradeOf(r, corr)) return null;
       return r.kind + " — annan prisnivå än löst kort";
+    }
     return null;
   }
   // Samma verifiering som fetch.py (för poster utan flagga).
@@ -267,6 +294,10 @@
     return records().filter(r => {
       const cm = effective(r).cardmarket || {};
       if ((cm.variant || "") !== (cand.variant || "")) return false;
+      const candGrade = window.PokeCorrections?.normalizeGradeLabel
+        ? window.PokeCorrections.normalizeGradeLabel(cand.grade || "")
+        : (cand.grade || "");
+      if ((cm.grade || "") !== candGrade) return false;
       if (cand.idProduct != null && cm.idProduct === cand.idProduct &&
           (!cand.setId || !cm.setId || cm.setId === cand.setId)) return true;
       return qn && norm(cm.name) === qn &&
@@ -424,7 +455,7 @@
     const groups = new Map();
     for (const r of records()) {
       const cmE = effective(r).cardmarket || {};
-      if (cmE.variant) continue; // variant = egen prisnivå
+      if (cmE.variant || cmE.grade) continue; // variant/graderat = egen prisnivå
       const id = cmE.idProduct;
       if (!Number.isInteger(id) || !isVerified(r)) continue;
       if (!groups.has(id)) groups.set(id, []);
@@ -735,6 +766,7 @@
   window.SoldArchive = {loadIndex, ensureNewest, refreshMarket, loadOlder, hasOlder,
     loadAll, flaggedQueue, flagCategory, effective, decisionOf, rawFlagOf,
     records, rowsFor, stats, tableHtml, chartHtml, isVerified, flagOf, avgLine,
+    gradeOf, variantOf,
     aggregateActivity, activityChartHtml, activityPanel, loadActivity,
     avgStats, blended,
     get index(){ return index; },
