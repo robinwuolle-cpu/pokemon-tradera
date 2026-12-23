@@ -818,3 +818,8 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
   border-radius:12px;border:1px solid #334155;background:#1e293b;color:#e5e7eb;font-size:16px}
 .admin-picker-row span{color:#9ca3af;font-size:14px}
 .admin-picker-empty{color:#9ca3af}
+
+/* Statistikflikar: Översikt / Sålda idag (2026-12-23) */
+.stat-tabs{display:flex;gap:8px;margin:10px 0}
+.stat-tabs button{flex:1;min-height:48px;border-radius:12px;border:1px solid #30364a;background:#1e212b;color:#eef0f6;font-weight:700;font-size:15px;cursor:pointer}
+.stat-tabs button.active{background:#f7c948;color:#14161c;border-color:#f7c948}

@@ -3,6 +3,7 @@
 // paneler överst i Avslutade: Traderas säljaktivitet (börsgraf),
 // POKÉX marknadsläge, träffsäkerhet (slutpris mot värde/maxbud),
 // dyraste och mest sålda kort ur sålda-arkivet samt arkivinfo.
+// Flikar: Översikt + Sålda idag (Robin 2026-12-23).
 // Avslutade behåller listan och tabellen per kort.
 // Allt räknas ur sålda-arkivet (data/sold*.json) med lagrade
 // värden vid avslut — oberoende av filter/skick på andra sidor.
@@ -143,6 +144,74 @@
       `räknas inte in förrän dagen är slut.</div></div>`;
   }
 
+
+  // Sålda idag (Robin 2026-12-23: "flik i statistik sålda
+  // idag"). Svensk kalenderdag (Europe/Stockholm) ur endDate.
+  // Bara verifierade slutpriser med bud räknas i summor/lista;
+  // dagens avslutade som väntar på slutpris räknas separat och
+  // visas ärligt, flaggade räknas aldrig.
+  const dayKeyOf = iso => {
+    const t = Date.parse(iso || "");
+    return Number.isFinite(t) ? new Date(t).toLocaleDateString("sv-SE",
+      {timeZone: "Europe/Stockholm"}) : null;
+  };
+  function soldToday(records, isVerified, todayKey) {
+    const rows = [], pending = [];
+    let flagged = 0;
+    for (const r of records || []) {
+      if (dayKeyOf(r.endDate) !== todayKey) continue;
+      if (!((r.finalBidCount || r.bidCount) > 0)) continue;
+      if (r.finalPriceSek == null) { pending.push(r); continue; }
+      if (isVerified(r)) rows.push(r); else flagged++;
+    }
+    rows.sort((a, b) => Date.parse(b.endDate) - Date.parse(a.endDate));
+    const prices = rows.map(r => r.finalPriceSek).sort((a, b) => a - b);
+    const sum = prices.reduce((a, b) => a + b, 0);
+    return {rows, pending: pending.length, flagged,
+      count: rows.length, sum,
+      avg: rows.length ? sum / rows.length : null,
+      median: rows.length ? prices[Math.floor(prices.length / 2)] : null,
+      highest: rows.length ? prices[prices.length - 1] : null,
+      bids: rows.reduce((a, r) => a + (r.finalBidCount || r.bidCount || 0), 0)};
+  }
+  function soldTodayHtml(records, isVerified, todayKey, limit) {
+    const d = soldToday(records, isVerified, todayKey);
+    const lim = limit || 60;
+    const time = iso => new Date(iso).toLocaleTimeString("sv-SE",
+      {timeZone: "Europe/Stockholm", hour: "2-digit", minute: "2-digit"});
+    let html = `<div class="panel"><strong>🛒 Sålda idag</strong>` +
+      `<div class="quick">` +
+      `<div><span>Sålda idag</span><strong>${d.count.toLocaleString("sv-SE")} st</strong></div>` +
+      `<div><span>Försäljning idag</span><strong>${kr(d.sum)}</strong></div>` +
+      `<div><span>Snittpris</span><strong>${kr(d.avg)}</strong></div>` +
+      `<div><span>Median</span><strong>${kr(d.median)}</strong></div>` +
+      `<div><span>Dyraste idag</span><strong>${kr(d.highest)}</strong></div>` +
+      `<div><span>Bud totalt</span><strong>${d.bids.toLocaleString("sv-SE")}</strong></div></div>` +
+      `<div class="small">Verifierade slutpriser med bud som avslutats idag ` +
+      `(svensk tid) ur sålda-arkivet` +
+      (d.pending ? ` · ${d.pending.toLocaleString("sv-SE")} avslutade idag väntar ännu på slutpris och räknas inte in` : "") +
+      (d.flagged ? ` · ${d.flagged.toLocaleString("sv-SE")} flaggade räknas inte` : "") +
+      `. Dagen pågår — siffrorna växer vid varje hämtning.</div>`;
+    if (!d.rows.length)
+      html += `<div class="small">Inga verifierade sålda idag än.</div>`;
+    else {
+      html += `<div class="small sold-history"><ul>` +
+        d.rows.slice(0, lim).map(r => {
+          const url = safeUrl(r.url);
+          const title = url ? `<a href="${esc(url)}">${esc(r.title)}</a>` : esc(r.title);
+          const vs = pos(r.normalPriceSek)
+            ? ` · mot värde ${kr(r.normalPriceSek)} (${Math.round((r.finalPriceSek / r.normalPriceSek - 1) * 100) > 0 ? "+" : ""}${Math.round((r.finalPriceSek / r.normalPriceSek - 1) * 100)}%)` : "";
+          return `<li>${time(r.endDate)} ${title} — <strong>${kr(r.finalPriceSek)}</strong>` +
+            ` · ${r.finalBidCount ?? r.bidCount ?? "–"} bud` +
+            (r.seller ? ` · ${esc(r.seller)}` : "") + vs + `</li>`;
+        }).join("") + `</ul></div>`;
+      if (d.rows.length > lim)
+        html += `<button type="button" class="toolbtn" data-sold-today-more>` +
+          `Visa fler (${(d.rows.length - lim).toLocaleString("sv-SE")} kvar)</button>`;
+    }
+    return html + `</div>`;
+  }
+
   function archiveHtml(index, loadedCount) {
     if (!index) return `<div class="panel"><strong>🏁 Sålda-arkiv</strong>` +
       `<div class="small">Arkivet kunde inte laddas just nu.</div></div>`;
@@ -159,7 +228,7 @@
   }
 
   const api = {accuracy, accuracyHtml, topSold, topSoldHtml,
-    weekCompare, weekHtml, archiveHtml};
+    weekCompare, weekHtml, archiveHtml, soldToday, soldTodayHtml};
   if (typeof window !== "undefined") window.PokeStatistik = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined") return;
@@ -178,7 +247,12 @@
     while (SA.hasOlder()) await SA.loadOlder().catch(() => null);
     const records = SA.records();
     const buckets = await SA.loadActivity().catch(() => []);
-    let html = "";
+    let soldLimit = 60;
+    const todayCount = soldToday(records, SA.isVerified, todayKey).count;
+    let html = `<div class="stat-tabs" role="tablist">` +
+      `<button type="button" role="tab" data-stat-tab="oversikt">📊 Översikt</button>` +
+      `<button type="button" role="tab" data-stat-tab="salda-idag">🛒 Sålda idag (${todayCount.toLocaleString("sv-SE")})</button></div>` +
+      `<section data-stat-panel="oversikt">`;
     html += SA.activityPanel();
     html += weekHtml(buckets, todayKey);
     if (window.PokeX)
@@ -186,7 +260,30 @@
     html += accuracyHtml(records, SA.isVerified);
     html += topSoldHtml(records, SA.isVerified);
     html += archiveHtml(index, records.length);
+    html += `</section><section data-stat-panel="salda-idag" hidden>` +
+      soldTodayHtml(records, SA.isVerified, todayKey, soldLimit) + `</section>`;
     main.innerHTML = html;
+    const showTab = name => {
+      main.querySelectorAll("[data-stat-panel]").forEach(el =>
+        el.hidden = el.dataset.statPanel !== name);
+      main.querySelectorAll("[data-stat-tab]").forEach(el => {
+        const on = el.dataset.statTab === name;
+        el.classList.toggle("active", on);
+        el.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      if (location.hash !== "#" + name)
+        history.replaceState(null, "", "#" + name);
+    };
+    main.addEventListener("click", e => {
+      const tab = e.target.closest("[data-stat-tab]");
+      if (tab) { showTab(tab.dataset.statTab); return; }
+      if (e.target.closest("[data-sold-today-more]")) {
+        soldLimit += 60;
+        main.querySelector('[data-stat-panel="salda-idag"]').innerHTML =
+          soldTodayHtml(records, SA.isVerified, todayKey, soldLimit);
+      }
+    });
+    showTab(location.hash === "#salda-idag" ? "salda-idag" : "oversikt");
     window.dispatchEvent(new Event("poke-data-ready"));
   })().catch(() => {
     main.innerHTML = `<div class="panel"><strong>📊 Statistik</strong>` +

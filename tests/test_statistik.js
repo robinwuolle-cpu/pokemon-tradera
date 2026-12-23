@@ -73,7 +73,7 @@ check("Avslutade länkar till Statistik", app.includes('href="statistik.html"'))
 check("#avslutade djup-länk med kort", app.includes("#avslutade(?:=")
   && app.includes("soldHashMatch") && app.includes("soldTablePanel"));
 const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-check("SW v150 + statistik i skalet", sw.includes("pokescalpergang-v150")
+check("SW v183 + statistik i skalet", sw.includes("pokescalpergang-v183")
   && sw.includes('"statistik.html"') && sw.includes("market-ticker.js"));
 
 // Ticker: röd/grön % + sparkline, tryck = statistik.html.
@@ -105,6 +105,34 @@ check("ticker respekterar reduced motion",
 const styleCss = fs.readFileSync(path.join(root, "assets/style.css"), "utf8");
 check("ritanimation i CSS", styleCss.includes("@keyframes mt-draw")
   && styleCss.includes("stroke-dashoffset") && styleCss.includes("@keyframes mt-pop"));
+
+
+// Sålda idag-flik (Robin 2026-12-23): svensk kalenderdag,
+// bara verifierade med bud i summor/lista, pending separat.
+const todayRecs = [
+  rec("Idag dyr", 300, 200, 120, {endDate: "2026-12-23T18:00:00+01:00", finalBidCount: 7}),
+  rec("Idag billig", 100, 200, 120, {endDate: "2026-12-23T09:00:00+01:00", finalBidCount: 3}),
+  rec("Igår", 999, 200, 120, {endDate: "2026-12-22T23:59:00+01:00", finalBidCount: 9}),
+  rec("Idag pending", null, 200, 120, {endDate: "2026-12-23T17:00:00+01:00", finalBidCount: 2}),
+  rec("Idag flaggad", 50, 200, 120, {endDate: "2026-12-23T16:00:00+01:00", finalBidCount: 2, flag: 1}),
+  rec("Idag utan bud", 50, 200, 120, {endDate: "2026-12-23T15:00:00+01:00", finalBidCount: 0}),
+  // 23:30 UTC = 00:30 svensk tid nästa dag — räknas till 24:e.
+  rec("Efter midnatt svensk", 500, 200, 120, {endDate: "2026-12-23T23:30:00Z", finalBidCount: 4}),
+];
+const st = ST.soldToday(todayRecs, verified, "2026-12-23");
+check("sålda idag 2 st summa 400", st.count === 2 && st.sum === 400);
+check("sålda idag snitt/median/dyraste/bud", st.avg === 200 && st.median === 300
+  && st.highest === 300 && st.bids === 10);
+check("sålda idag pending/flaggad separat", st.pending === 1 && st.flagged === 1);
+check("sålda idag nyast först", st.rows[0].title === "Idag dyr");
+const stHtml = ST.soldTodayHtml(todayRecs, verified, "2026-12-23");
+check("sålda idag panel", stHtml.includes("Sålda idag") && stHtml.includes("400 kr")
+  && stHtml.includes("väntar ännu på slutpris") && !stHtml.includes("Igår"));
+check("sålda idag tom ärlig", ST.soldTodayHtml([], verified, "2026-12-23")
+  .includes("Inga verifierade sålda idag än"));
+const statSrc = fs.readFileSync(path.join(root, "assets/statistik.js"), "utf8");
+check("statistikflikar översikt/sålda idag", statSrc.includes('data-stat-tab="salda-idag"')
+  && statSrc.includes("#salda-idag") && statSrc.includes("data-sold-today-more"));
 
 if (fails) { console.log(fails + " FAIL"); process.exit(1); }
 console.log("test_statistik OK");
