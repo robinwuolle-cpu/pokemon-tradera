@@ -46,7 +46,14 @@ NON_SINGLE_CATEGORIES = ("bulk", "box", "booster", "accessory")
 ACCESSORY_RE = re.compile(
     r"\b(sleeves?|toploaders?|top loaders?|deck ?box|playmat|spelmatt\w*|"
     r"kortfickor|penny sleeves?|binder pages?|pärmblad|förvaringslåda|"
-    r"storage box|card case|akrylcase|display case)\b", re.I)
+    r"storage box|card case|akrylcase|display case|"
+    # Kläder/merch är inte singelkort (Robin 2026-12-25: polsk
+    # "Koszulka Pikachu ... Japan style" = t-shirt prissatt som
+    # japansk promo). Vinted-suffixet "storlek:" = klädstorlek.
+    r"koszulk\w*|bluza|spodnie|sukienka|kurtka|czapka|"
+    r"t[ -]?shirt|shirt|hoodie|sweatshirt|tröja|byxor|jeans|"
+    r"jacka|keps|mössa|kläder|plush|gosedjur|funko|figur)\b"
+    r"|,\s*storlek\s*:", re.I)
 BOX_RE = re.compile(
     r"\b(elite trainer box|etb|booster box|display box|booster display|"
     r"booster bundle|display|collection box|premium collection|"
@@ -380,7 +387,8 @@ def _name_in_title(card_name, title_norm, title_compact):
 _NAME_AFFIX = {"mega", "m", "ex", "gx", "v", "vmax", "vstar", "break",
                "lv", "prime", "tag", "team"}
 _NON_CARD_RE = re.compile(r"\b(topps|funko|figur|plush|gosedjur|"
-                          r"pyjamas|t[ -]?shirt)\b", re.I)
+                          r"pyjamas|t[ -]?shirt|koszulk\w*|hoodie|"
+                          r"sweatshirt|tröja)\b", re.I)
 
 
 def _stated_sets(db, t):

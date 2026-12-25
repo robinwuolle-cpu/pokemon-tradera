@@ -1142,6 +1142,11 @@ for _title, _cat in [
     ("1 kort Pikachu 58/102", "single"),
     ("Charizard 4/102", "single"),
     ("Sealed promo Pikachu", "sealed"),
+    # Robin 2026-12-25: polsk t-shirt, inte japansk promo.
+    ("Koszulka Pikachu SuperMan xs s szara hape Japan style, "
+     "varumärke: Pokémon, skick: Mycket bra, storlek: S, "
+     "98.90 kr, 111.35 kr", "accessory"),
+    ("Pikachu numer 01/30 sprzedam z koszulką", "accessory"),
 ]:
     check(f"kategori {_cat}: {_title}",
           fetch.classify_category(_title) == _cat,

@@ -20,6 +20,10 @@ for (const [title, cat] of [
   ["1 kort Pikachu 58/102", "single"],
   ["Charizard 4/102", "single"],
   ["Sealed promo Pikachu", "sealed"],
+  // Robin 2026-12-25: polsk t-shirt prissatt som japansk promo.
+  ["Koszulka Pikachu SuperMan xs s szara hape Japan style, varumärke: Pokémon, skick: Mycket bra, storlek: S, 98.90 kr, 111.35 kr", "accessory"],
+  ["Pikachu numer 01/30 sprzedam z koszulką", "accessory"],
+  ["Pikachu hoodie Japan", "accessory"],
 ]) check(cat + ": " + title, C.categoryOfTitle(title) === cat,
          C.categoryOfTitle(title));
 // Äldre data utan category-fält härleds ur rubrik/kind.

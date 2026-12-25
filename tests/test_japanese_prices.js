@@ -14,7 +14,7 @@ const check = (name, cond) => {
 
 const sandbox = {console, sessionStorage: {
   getItem: () => null, setItem: () => {}},
-  document: {querySelectorAll: () => []},
+  document: {querySelectorAll: () => [], addEventListener: () => {}},
   fetch: () => Promise.reject(new Error("offline"))};
 sandbox.window = sandbox;
 vm.createContext(sandbox);
@@ -98,6 +98,24 @@ const zardEn = {title: "Charizard 4/102 Base Set", kind: "ungraded",
     idProduct: 273699}};
 check("engelskt kort snitt CM+PC som förut",
   sandbox.pcBlendedSek(zardEn)?.pcSek === 5000);
+
+// Robin 2026-12-25: Pikachu-t-shirt "Japan style" med Vinted-
+// suffixpris 98.90 kr lästes som japansk promo 98 -> max 3 308 kr.
+sandbox.pcSetSection({usdSek: 10, prices: {}, variantPrices: {},
+  japanesePrices: {}, japaneseVariantPrices: {},
+  japanesePromoPrices: {"98/XY-P|pikachu": {
+    p: [446.6, null, null], d: "2026-12-25", name: "Pikachu",
+    num: "98/XY-P", path: "/game/pokemon-japanese-promo/pikachu-98"}}});
+const tshirt = {title: "Koszulka Pikachu SuperMan xs s szara hape " +
+    "Japan style, varumärke: Pokémon, skick: Mycket bra, " +
+    "storlek: S, 98.90 kr, 111.35 kr",
+  kind: "ungraded", cardmarket: null, normalPriceSek: null};
+check("t-shirt Japan style får inget japanskt värde",
+  sandbox.pcBlendedSek(tshirt) === null &&
+  sandbox.pcJapaneseEntry(tshirt) === null);
+check("decimalpris ensamt är inget promo-nummer",
+  sandbox.pcJapaneseEntry({title: "Pikachu Japan 98.90 kr",
+    kind: "ungraded", cardmarket: null}) === null);
 
 console.log(fails ? `\n${fails} fel` : "\nAlla gröna");
 process.exit(fails ? 1 : 0);

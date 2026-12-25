@@ -169,7 +169,11 @@ function pcCompact(s) {
 function pcJapaneseEntry(c) {
   if (!pcSection || !pcIsJapanese(c)) return null;
   const cm = c.cardmarket || {};
-  const title = c.title || "";
+  // Vinted-katalogsuffixet (", varumärke/skick/storlek: ..., 98.90 kr")
+  // är aldrig kortdata: priset 98.90 lästes som promo-nummer 98
+  // (Robin 2026-12-25, Pikachu-t-shirt max 3 308 kr).
+  const title = (c.title || "")
+    .split(/,\s*(?:varumärke|skick|storlek):/i)[0];
   const variant = pcVariantLabel(c);
   const slug = variant && PC_VARIANT_SLUGS[variant];
   const code = pcJapanesePromoCode(title) ||
@@ -205,7 +209,7 @@ function pcJapaneseEntry(c) {
   }
   // Rubrik utan kod/set: namn + nummer mot promo-indexet,
   // bara när träffen är entydig.
-  const nm = /\b0*(\d{1,3})\b/.exec(
+  const nm = /(?<![\d.,])0*(\d{1,3})(?!\d|[.,]\d)/.exec(
     title.replace(/\b(19|20)\d{2}\b/g, " "));
   if (nm) {
     const tcompact = pcCompact(title);
@@ -656,6 +660,8 @@ window.pcSetSection = function (sec) {
   pcFillPlaceholders();
 };
 window.pcBlendedSek = function (c) {
+  if (window.PokeCategory && window.PokeCategory.isNonSingle(c))
+    return null; // kläder/bulk/box får aldrig kortvärde
   const cm = c && c.cardmarket;
   if (pcIsJapanese(c)) {
     // Japanskt ograderat: japanskt PriceCharting-pris, snittat
@@ -823,6 +829,8 @@ function pcGradedResult(c, company, grade, table, consolePrice,
       `hämtats vid nästa uppdatering.` + refText};
 }
 window.pcGradedSek = function (c) {
+  if (window.PokeCategory && window.PokeCategory.isNonSingle(c))
+    return null; // kläder/bulk/box får aldrig kortvärde
   const cm = c && c.cardmarket;
   if (pcIsJapanese(c)) {
     if (!pcSection || c.kind !== "graded" || c.suspect ||
@@ -872,6 +880,8 @@ window.pcGradedSek = function (c) {
 // laddas, eller "" när inget hämtat pris finns.
 window.pcPriceLine = function (c, show) {
   if (!show) return "";
+  if (window.PokeCategory && window.PokeCategory.isNonSingle(c))
+    return "";
   if (pcIsJapanese(c)) {
     if (pcSection) {
       const html = pcJapaneseLineHtml(c);

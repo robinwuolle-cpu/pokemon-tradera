@@ -15,7 +15,10 @@
     sealed: "Förseglat",
   };
   // Tillbehör först: "deck box" är en kortlåda, inte en boosterbox.
-  const ACCESSORY_RE = /\b(sleeves?|toploaders?|top loaders?|deck ?box|playmat|spelmatt\w*|kortfickor|penny sleeves?|binder pages?|pärmblad|förvaringslåda|storage box|card case|akrylcase|display case)\b/i;
+  // Kläder/merch är inte singelkort (Robin 2026-12-25: polsk
+  // "Koszulka Pikachu ... Japan style" = t-shirt prissatt som
+  // japansk promo). Vinted-suffixet "storlek:" = klädstorlek.
+  const ACCESSORY_RE = /\b(sleeves?|toploaders?|top loaders?|deck ?box|playmat|spelmatt\w*|kortfickor|penny sleeves?|binder pages?|pärmblad|förvaringslåda|storage box|card case|akrylcase|display case|koszulk\S*|bluza|spodnie|sukienka|kurtka|czapka|t[ -]?shirt|shirt|hoodie|sweatshirt|tröja|byxor|jeans|jacka|keps|mössa|kläder|plush|gosedjur|funko|figur)\b|,\s*storlek\s*:/i;
   const BOX_RE = /\b(elite trainer box|etb|booster box|display box|booster display|booster bundle|display|collection box|premium collection|special collection|trainer box|gift box|box set|tin box|collector'?s? (box|tin)|mystery box|surprise box)\b/i;
   // "tin" ensamt: bara när det inte är ett promo-kort ur en tin
   // ("Pikachu tin promo 123" är ett singelkort).
