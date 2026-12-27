@@ -13,13 +13,41 @@ const expandedCards = new Set(); // Visa mer per kort, behålls vid omritning
 // Korten märks med source och nycklar prefixas (tradera:/vinted:)
 // så märkningar/skick/manuella matchningar läses och skrivs till
 // samma localStorage-nycklar som respektive sida använder.
-const MIX = document.body?.dataset.source === "mix";
-const SOURCE_LABEL = {tradera:"Tradera", vinted:"Vinted"};
-const VINTED_MARKS_KEY = "pokemon-vinted-marks-v1";
-const VINTED_MARKED_KEY = "pokemon-vinted-marked-cards-v1";
-const VINTED_MANUAL_KEY = "pokemon-vinted-manual-matches-v1";
-const VINTED_CONDITIONS_KEY = "pokemon-vinted-conditions-v1";
-const VINTED_SEEN_KEY = "pokemon-vinted-seen-ids-v1";
+const PAGE_SOURCE = document.body?.dataset.source || "tradera";
+const MIX = PAGE_SOURCE === "mix";
+const SOURCE_LABEL = {tradera:"Tradera", vinted:"Vinted", ebay:"eBay"};
+// Lagringsnycklar per marknadsplats: märkningar/skick/manuella
+// matchningar delas mellan källans egen flik och Mix (prefixade där).
+const SOURCE_STORE_KEYS = {
+  tradera:{marks:"pokemon-tradera-marks-v1",
+    markedCards:"pokemon-tradera-marked-cards-v1",
+    manual:"pokemon-tradera-manual-matches-v1",
+    conditions:"pokemon-tradera-conditions-v1",
+    seen:"pokemon-tradera-seen-ids-v1"},
+  vinted:{marks:"pokemon-vinted-marks-v1",
+    markedCards:"pokemon-vinted-marked-cards-v1",
+    manual:"pokemon-vinted-manual-matches-v1",
+    conditions:"pokemon-vinted-conditions-v1",
+    seen:"pokemon-vinted-seen-ids-v1"},
+  ebay:{marks:"pokemon-ebay-marks-v1",
+    markedCards:"pokemon-ebay-marked-cards-v1",
+    manual:"pokemon-ebay-manual-matches-v1",
+    conditions:"pokemon-ebay-conditions-v1",
+    seen:"pokemon-ebay-seen-ids-v1"},
+};
+const PAGE_SOURCES = MIX ? ["tradera","vinted","ebay"] : [PAGE_SOURCE];
+function loadKind(kind){
+  if (!MIX) return loadStore(SOURCE_STORE_KEYS[PAGE_SOURCE][kind]);
+  const out = {};
+  for (const src of PAGE_SOURCES)
+    Object.assign(out, prefixStore(loadStore(SOURCE_STORE_KEYS[src][kind]), src));
+  return out;
+}
+function saveKind(kind, obj){
+  if (!MIX) { safeSetStore(SOURCE_STORE_KEYS[PAGE_SOURCE][kind], obj); return; }
+  for (const src of PAGE_SOURCES)
+    safeSetStore(SOURCE_STORE_KEYS[src][kind], unprefixStore(obj, src));
+}
 function loadStore(key){ try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } }
 function prefixStore(obj, source){
   const out = {};
@@ -93,6 +121,12 @@ function safeSetStore(key, value){
 // evicta PWA-data som inte använts på ett tag).
 try { navigator.storage?.persist?.().catch(() => {}); } catch {}
 function isVinted(c){ return c?.source === "vinted"; }
+function isEbay(c){ return c?.source === "ebay"; }
+// Fast pris (Vinted + eBay köp-nu): priset är säljarens önskade pris,
+// maxpris i stället för maxbud. eBay-auktioner har sluttid/bud.
+function isFixedPrice(c){
+  return isVinted(c) || (isEbay(c) && (c.fixedPrice || !c.endDate));
+}
 function isEndedCard(c){
   return !isVinted(c) && c?.endDate && new Date(c.endDate) <= Date.now();
 }
@@ -139,7 +173,7 @@ function applyArchiveFinals(){
   if (!byId.size) return false;
   let changed = false;
   for (const c of [...cards, ...Object.values(markedCards)]) {
-    if (!c || isVinted(c) || c.finalPriceSek != null) continue;
+    if (!c || (c.source && c.source !== "tradera") || c.finalPriceSek != null) continue;
     const r = byId.get(String(c.id));
     if (!r) continue;
     c.finalPriceSek = r.finalPriceSek;
@@ -205,12 +239,8 @@ const soldHashMatch = location.hash.match(/^#avslutade(?:=(.+))?$/);
 let view = soldHashMatch ? "ended" : "all";
 let marks = {};
 let markedCards = {};
-if (MIX) {
-  marks = {...prefixStore(loadStore(MARKS_KEY), "tradera"),
-           ...prefixStore(loadStore(VINTED_MARKS_KEY), "vinted")};
-  markedCards = {...prefixStore(loadStore(MARKED_CARDS_KEY), "tradera"),
-                 ...prefixStore(loadStore(VINTED_MARKED_KEY), "vinted")};
-} else { marks = loadStore(MARKS_KEY); markedCards = loadStore(MARKED_CARDS_KEY); }
+marks = loadKind("marks");
+markedCards = loadKind("markedCards");
 function rawCardKey(c){ return String(c.id ?? c.url ?? c.title); }
 function cardKey(c){
   const raw = rawCardKey(c);
@@ -242,15 +272,8 @@ function sellerCardsUrl(c){
 function markOf(c){ return marks[cardKey(c)] || ""; }
 function saveMarks(){
   syncStoresFromStorage();
-  if (MIX) {
-    safeSetStore(MARKS_KEY, unprefixStore(marks, "tradera"));
-    safeSetStore(MARKED_CARDS_KEY, unprefixStore(markedCards, "tradera"));
-    safeSetStore(VINTED_MARKS_KEY, unprefixStore(marks, "vinted"));
-    safeSetStore(VINTED_MARKED_KEY, unprefixStore(markedCards, "vinted"));
-  } else {
-    safeSetStore(MARKS_KEY, marks);
-    safeSetStore(MARKED_CARDS_KEY, markedCards);
-  }
+  saveKind("marks", marks);
+  saveKind("markedCards", markedCards);
 }
 // Manuella matchningar: Robin trycker på felmatchningsflaggan och
 // skriver kortnummer/set själv. Sparas i localStorage per annons-id
@@ -260,10 +283,7 @@ function saveMarks(){
 const MANUAL_KEY = "pokemon-tradera-manual-matches-v1";
 let manualMatches = {};
 let eurSek = 11;
-manualMatches = MIX
-  ? {...prefixStore(loadStore(MANUAL_KEY), "tradera"),
-     ...prefixStore(loadStore(VINTED_MANUAL_KEY), "vinted")}
-  : loadStore(MANUAL_KEY);
+manualMatches = loadKind("manual");
 function manualOf(c){
   // Egen lokal rättning gäller direkt för en själv; delad rättning
   // gäller för pris/maxbud hos alla först när en annan medlem accepterat
@@ -301,10 +321,7 @@ function flagBadge(c){
 }
 function saveManual(){
   syncStoresFromStorage();
-  if (MIX) {
-    safeSetStore(MANUAL_KEY, unprefixStore(manualMatches, "tradera"));
-    safeSetStore(VINTED_MANUAL_KEY, unprefixStore(manualMatches, "vinted"));
-  } else safeSetStore(MANUAL_KEY, manualMatches);
+  saveKind("manual", manualMatches);
 }
 // Avvikelsekontroll trend/30-dagars (speglar price_basis_eur i
 // fetch.py): nära-noll (<0,10 €) mot rimligt andra värde = trasigt,
@@ -495,9 +512,7 @@ function checkFavoriteNotifications(){
   // Första laddningen seedar bara seen-listan — inga notiser för
   // annonser som redan fanns.
   const freshGroups = [];
-  const groups = MIX
-    ? [["tradera", SEEN_KEY], ["vinted", VINTED_SEEN_KEY]]
-    : [["tradera", SEEN_KEY]];
+  const groups = PAGE_SOURCES.map(src => [src, SOURCE_STORE_KEYS[src].seen]);
   for (const [source, seenKey] of groups) {
     const group = cards.filter(c => (c.source || "tradera") === source);
     if (!group.length) continue;
@@ -531,7 +546,7 @@ function visibleCards(){
   const now = Date.now();
   const extra = Object.values(markedCards).filter(c =>
     c && markOf(c) && !alive.has(cardKey(c)) &&
-    (isVinted(c) || new Date(c.endDate) <= now));
+    (isFixedPrice(c) || new Date(c.endDate) <= now));
   const seen = new Set(extra.map(cardKey));
   // Manuellt korrigerade kort ligger kvar i Felmatchade även efter
   // att annonsen lämnat datan (kopia sparad i den manuella matchningen).
@@ -559,10 +574,7 @@ const CONDITION_LABEL = Object.fromEntries(CONDITIONS.map(([v,label]) => [v,labe
 const CONDITION_FACTOR = Object.fromEntries(CONDITIONS.map(([v,,f]) => [v,f]));
 const CONDITIONS_KEY = "pokemon-tradera-conditions-v1";
 let conditions = {};
-conditions = MIX
-  ? {...prefixStore(loadStore(CONDITIONS_KEY), "tradera"),
-     ...prefixStore(loadStore(VINTED_CONDITIONS_KEY), "vinted")}
-  : loadStore(CONDITIONS_KEY);
+conditions = loadKind("conditions");
 function conditionOf(c){ const v = conditions[cardKey(c)]; return CONDITION_LABEL[v] ? v : ""; }
 // Läs in det som faktiskt ligger i localStorage och slå ihop med
 // minnet (minnet vinner per nyckel, borttagningar här respekteras).
@@ -570,16 +582,12 @@ function conditionOf(c){ const v = conditions[cardKey(c)]; return CONDITION_LABE
 // och fokus — en gammal vy kan då aldrig skriva över nyare
 // märkningar/skick från en annan vy/flik/enhetssynk.
 function syncStoresFromStorage(){
-  const load = (key, vintedKey) => MIX
-    ? {...prefixStore(loadStore(key), "tradera"),
-       ...prefixStore(loadStore(vintedKey), "vinted")}
-    : loadStore(key);
-  marks = mergeStored(load(MARKS_KEY, VINTED_MARKS_KEY), marks, tombstones.marks);
-  markedCards = mergeStored(load(MARKED_CARDS_KEY, VINTED_MARKED_KEY),
+  marks = mergeStored(loadKind("marks"), marks, tombstones.marks);
+  markedCards = mergeStored(loadKind("markedCards"),
     markedCards, tombstones.markedCards);
-  conditions = mergeStored(load(CONDITIONS_KEY, VINTED_CONDITIONS_KEY),
+  conditions = mergeStored(loadKind("conditions"),
     conditions, tombstones.conditions);
-  manualMatches = mergeStored(load(MANUAL_KEY, VINTED_MANUAL_KEY),
+  manualMatches = mergeStored(loadKind("manual"),
     manualMatches, tombstones.manual);
   let storedFav = [];
   try { storedFav = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch {}
@@ -918,7 +926,7 @@ function checkNewDealNotifications(freshGroups){
     for (const c of hits.slice(0, 5)) {
       const mb = maxBidFor(c);
       notifyOnce("newdeal:" + source + ":" + rawCardKey(c),
-        "💎 Nytt kort, lågt " + (source === "vinted" ? "pris" : "bud") +
+        "💎 Nytt kort, lågt " + (source === "tradera" ? "bud" : "pris/bud") +
           " på " + SOURCE_LABEL[source],
         `${c.title} — ${source === "vinted" ? "pris" : "bud"} ` +
         `${kr(c.currentPriceSek)}, värde ${kr(effectivePriceSek(c))}, ` +
@@ -984,7 +992,7 @@ function checkEndingDealNotifications(){
   for (const c of hits.slice(0, 3)) {
     const mb = maxBidFor(c);
     notifyOnce("endingdeal:" + rawCardKey(c),
-      "💎 Fynd slutar snart på Tradera",
+      "💎 Fynd slutar snart på " + SOURCE_LABEL[c.source || "tradera"],
       `${c.title} — ${timeLeft(c.endDate)}, bud ${kr(c.currentPriceSek)}, ` +
       `värde ${kr(effectivePriceSek(c))}, maxbud ${kr(mb.mb)}` +
       (mb.exclShip ? " EXKLUSIVE FRAKT" : ""),
@@ -1180,10 +1188,7 @@ function combinedShippingPanel(list, title, force){
 }
 function saveConditions(){
   syncStoresFromStorage();
-  if (MIX) {
-    safeSetStore(CONDITIONS_KEY, unprefixStore(conditions, "tradera"));
-    safeSetStore(VINTED_CONDITIONS_KEY, unprefixStore(conditions, "vinted"));
-  } else safeSetStore(CONDITIONS_KEY, conditions);
+  saveKind("conditions", conditions);
 }
 function setCondition(c, value){
   const k = cardKey(c);
@@ -1793,9 +1798,9 @@ function cardHtml(c, dupGroups){
     // äter värdet. Vid okänd frakt före frakt.
     const isEnded = isEndedCard(c);
     const final = c.finalPriceSek ??
-      (isVinted(c) ? null : finalPrices[String(c.id)]?.soldPriceSek ?? null);
+      ((c.source && c.source !== "tradera") ? null : finalPrices[String(c.id)]?.soldPriceSek ?? null);
     const finalBids = c.finalBidCount ??
-      (isVinted(c) ? null : finalPrices[String(c.id)]?.bidCount ?? null);
+      ((c.source && c.source !== "tradera") ? null : finalPrices[String(c.id)]?.bidCount ?? null);
     // Snabb-läsning: fyra stora siffror direkt under titeln —
     // nuvarande bud/slutpris, värde, maxbud, potentiell vinst.
     // Grönt = budet under maxbudet, rött = redan över.
@@ -1862,9 +1867,9 @@ function cardHtml(c, dupGroups){
           : blend && showPrice ? `<small>${blend.detail}</small>` : "") +
         (dispDiff ? `<small data-live-diff>${dispDiff} mot värde</small>` : "") + `</div>`);
     if (mb != null) quickCells.push(
-      `<div data-live-maxcell class="${!endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isVinted(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
+      `<div data-live-maxcell class="${!endedPendingFinal ? (underMax ? "q-good" : "q-bad") : ""}"><span>${isFixedPrice(c) ? "Maxpris" : "Maxbud"} 35%${exclShip ? " EXKL. FRAKT" : ""}</span>` +
         `<strong>${kr(mb)}</strong>` +
-        (!isEnded ? `<small data-live-maxnote>${marginEaten ? "frakten äter 35% marginal ✕" : !priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isVinted(c) ? "priset under maxpriset ✓" : nowBids === 0 ? "utropspriset under maxbudet ✓" : "budet under maxbudet ✓") : (isVinted(c) ? "priset redan över ✕" : nowBids === 0 ? "utropspriset redan över ✕" : "budet redan över ✕")}</small>`
+        (!isEnded ? `<small data-live-maxnote>${marginEaten ? "frakten äter 35% marginal ✕" : !priceComparable ? "avgift okänd — maxpriset gäller totalen" : underMax ? (isFixedPrice(c) ? "priset under maxpriset ✓" : nowBids === 0 ? "utropspriset under maxbudet ✓" : "budet under maxbudet ✓") : (isFixedPrice(c) ? "priset redan över ✕" : nowBids === 0 ? "utropspriset redan över ✕" : "budet redan över ✕")}</small>`
           : final != null
             ? `<small>slutpris ${final <= mb ? "under" : "över"} maxbudet</small>`
           : endedPendingFinal
@@ -1882,7 +1887,7 @@ function cardHtml(c, dupGroups){
     const gradedExplain = graded && graded.explain
       ? `<div class="small">🏷️ ${esc(graded.explain)}</div>` : "";
     const quickNote = (mb != null
-        ? `<div class="small">${isVinted(c) ? "Maxpris" : "Maxbud"} = ${graded ? `graderat värde (${esc(graded.detail)})` : cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
+        ? `<div class="small">${isFixedPrice(c) ? "Maxpris" : "Maxbud"} = ${graded ? `graderat värde (${esc(graded.detail)})` : cond ? "skickpris" : blend ? "snittpris" : "standardpris"}/1,35 ` +
           `${exclShip ? "utan fraktavdrag — frakten okänd, dra av den själv" : "minus frakt"}` +
           ` · 35% profit före ev. försäljningsavgifter` +
           `${marginEaten ? " · frakten äter hela marginalen, därför blir maxbudet 0 kr eller negativt" : ""}</div>`
@@ -1893,7 +1898,8 @@ function cardHtml(c, dupGroups){
       ? `<div class="small">Skickpris: ${CONDITION_LABEL[cond]} ` +
         `${Math.round(CONDITION_FACTOR[cond]*100)}% av ${kr(basePriceSek(c))} = ` +
         `<strong>${kr(effPrice)}</strong> — maxbud räknat på skickpriset</div>` : "";
-    const sellerUrl = isVinted(c) ? sellerCardsUrl(c) : null;
+    const sellerUrl = isVinted(c) ? sellerCardsUrl(c)
+      : isEbay(c) && c.sellerUrl ? c.sellerUrl : null;
     // Säljarens namn + antal annonser under raden
     // ograderat/tid/Följer (Robin 2026-12-19 19:00; förut pill på
     // bilden ovanför säljarfoto-raden). Tryck på namnet filtrerar
@@ -1946,7 +1952,7 @@ function cardHtml(c, dupGroups){
     const dupBadge = dupGroup && dupGroup.length > 1
       ? `<span class="badge dup">🔁 ${dupGroup.length} annonser · ${dupGroup[0] === c ? "billigast här ✓" : "billigast " + kr(dupGroup[0].currentPriceSek)}</span>` : "";
     const alarmBadge = isFavorite(c) && mb && underMax
-      ? `<span class="badge alarm">🔔 favorit under ${isVinted(c) ? "maxpris" : "maxbud"}</span>` : "";
+      ? `<span class="badge alarm">🔔 favorit under ${isFixedPrice(c) ? "maxpris" : "maxbud"}</span>` : "";
     const ownedBadge = isOwned(c) ? `<span class="badge owned">📚 äger</span>` : "";
     const corrBadge = correctionBadge(c);
     const flgBadge = flagBadge(c);
@@ -1959,7 +1965,7 @@ function cardHtml(c, dupGroups){
       <div class="title card-title-top"><a href="${esc(listingUrl(c))}" title="${esc(c.title)}">${esc(c.title)}</a></div><div class="imgwrap"${galleryAttrs(c,img)}>${img?`<img loading="lazy" class="cardimg" src="${esc(img)}" data-thumb="${esc(sharpPhoto(c.thumbnail||""))}" onerror="imgFallback(this)" alt="${esc(cm?cm.name:c.title)}">`:`<div class="noimg"><span>🃏</span><small>Säljarfoto saknas</small></div>`}<button type="button" class="star${isFavorite(c)?" active":""}" data-star="${esc(cardKey(c))}" title="${isFavorite(c)?"Ta bort från favoriter":"Lägg kortet som favoritsökord — notis när nytt sånt kort läggs upp"}" aria-label="Favorit" aria-pressed="${isFavorite(c)}">★</button>${galleryArrows(c,img)}${sellerFirst?`<div class="small imgcredit imgcredit-overlay">Säljarens foto · <a href="${esc(listingUrl(c))}" aria-label="Öppna annonsen på ${SOURCE_LABEL[c.source || "tradera"]}">öppna ↗</a></div>`:""}</div>
       ${c.variantNote&&!setRow?`<div class="small">⚠️ Variant enligt annonsen: <strong>${esc(c.variantNote)}</strong></div>`:""}
       <div class="body">
-        <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isVinted(c) ? `<span class="badge time-badge">Fast pris</span>`
+        <div class="badge-row-primary">${MIX?`<span class="badge source source-${c.source || "tradera"}">${SOURCE_LABEL[c.source || "tradera"]}</span>`:""}<span class="badge badge-kind ${c.kind}">${kindLabel(c)}${c.grade?" · "+esc(c.grade):""}</span>${isFixedPrice(c) ? `<span class="badge time-badge">Fast pris</span>`
           : `<span class="badge time-badge" data-end="${esc(c.endDate)}">${msLeft>0?"⏳ "+timeLeft(c.endDate):"🏁 Avslutad"}</span>`}${markStar}${flgBadge}</div>
         ${sellerRow}
         ${setRow}
@@ -2000,7 +2006,8 @@ window.PokeListingCardByUrl = function(url){
     const u = new URL(url);
     const path = u.pathname.replace(/\/+$/, "");
     const id = (path.match(/\/(?:item|items)\/(\d+)/) || [])[1];
-    const source = /vinted\./.test(u.hostname) ? "vinted" : "tradera";
+    const source = /vinted\./.test(u.hostname) ? "vinted"
+      : /(^|\.)ebay\./.test(u.hostname) ? "ebay" : "tradera";
     const pool = [...visibleCards()];
     try { for (const c of endedMergedList(visibleCards()))
       if (!pool.some(x => cardKey(x) === cardKey(c))) pool.push(c); } catch {}
@@ -2315,7 +2322,7 @@ window.poketraderaApplyLiveBids = function(items){
   let changed = 0;
   for (const [id, live] of Object.entries(items || {})) {
     if (!live || live.currentPriceSek == null) continue;
-    const targets = cards.filter(c => !isVinted(c) && String(c.id) === id);
+    const targets = cards.filter(c => (!c.source || c.source === "tradera") && String(c.id) === id);
     const marked = markedCards[MIX ? "tradera:" + id : id];
     if (marked && !targets.includes(marked)) targets.push(marked);
     for (const c of targets) {
@@ -2471,6 +2478,18 @@ function normalizeVinted(c){
     currentPriceSek: total ?? c.currentPriceSek,
     shippingSek:null, thumbnail:c.thumbnail || c.sellerImage || null};
 }
+function normalizeEbay(c){
+  return {...c, source:"ebay",
+    thumbnail:c.thumbnail || c.sellerImage || null};
+}
+function validEbay(c){
+  try {
+    const u = new URL(c?.url);
+    return c && typeof c.title === "string" &&
+      Number.isFinite(c.currentPriceSek) && u.protocol === "https:" &&
+      /(^|\.)ebay\.[a-z.]+$/.test(u.hostname);
+  } catch { return false; }
+}
 function validVinted(c){
   try {
     const u = new URL(c?.url);
@@ -2499,9 +2518,9 @@ async function loadDataInner(){
   reloadStoresFromStorage();
   // Mix-vyn hämtar båda källorna; faller en visas den andra med
   // varning i stället för tom lista.
-  const sources = MIX
-    ? [["tradera", "data/today.json"], ["vinted", "data/vinted.json"]]
-    : [["tradera", "data/today.json"]];
+  const DATA_URL = {tradera:"data/today.json", vinted:"data/vinted.json",
+    ebay:"data/ebay.json"};
+  const sources = PAGE_SOURCES.map(src => [src, DATA_URL[src]]);
   const results = await Promise.allSettled(
     sources.map(([,url]) => fetchJson(url)));
   const loaded = new Map(), failed = [];
@@ -2532,11 +2551,16 @@ async function loadDataInner(){
     if (source === "tradera") {
       finalPrices = d.finalPrices || {};
       fresh.push(...(Array.isArray(d.cards) ? d.cards.filter(c => c && typeof c.title === "string") : []).map(c => ({...c, source:"tradera"})));
-    } else {
+    } else if (source === "vinted") {
       fresh.push(...(Array.isArray(d.cards) ? d.cards.filter(validVinted) : [])
         .map(normalizeVinted));
       if (d.status && d.status !== "ok" && d.message)
         warnings.push("Vinted: " + d.message);
+    } else if (source === "ebay") {
+      fresh.push(...(Array.isArray(d.cards) ? d.cards.filter(validEbay) : [])
+        .map(normalizeEbay));
+      if (d.status && d.status !== "ok" && d.message)
+        warnings.push("eBay: " + d.message);
     }
     // Åldersvarning per källa: GitHubs schema kan tappas/försenas
     // timmar; bud/maxbud ska inte se färska ut när datan är gammal.
@@ -2577,7 +2601,7 @@ async function loadDataInner(){
   // kort + märkta kopior; gamla snapshoten sparas som lastKnown*.
   applyArchiveFinals();
   const syncFinal = c => {
-    if (!c || isVinted(c)) return;
+    if (!c || (c.source && c.source !== "tradera")) return;
     const f = finalPrices[rawCardKey(c)];
     if (f && c.finalPriceSek == null) {
       c.finalPriceSek = f.soldPriceSek; c.finalBidCount = f.bidCount;
@@ -2661,14 +2685,10 @@ async function loadDataInner(){
 // Lokala ändringar sparas alltid direkt, så inget osparat tappas.
 function reloadStoresFromStorage(){
   for (const set of Object.values(tombstones)) set.clear();
-  const load = (key, vintedKey) => MIX
-    ? {...prefixStore(loadStore(key), "tradera"),
-       ...prefixStore(loadStore(vintedKey), "vinted")}
-    : loadStore(key);
-  marks = load(MARKS_KEY, VINTED_MARKS_KEY);
-  markedCards = load(MARKED_CARDS_KEY, VINTED_MARKED_KEY);
-  conditions = load(CONDITIONS_KEY, VINTED_CONDITIONS_KEY);
-  manualMatches = load(MANUAL_KEY, VINTED_MANUAL_KEY);
+  marks = loadKind("marks");
+  markedCards = loadKind("markedCards");
+  conditions = loadKind("conditions");
+  manualMatches = loadKind("manual");
   try { favorites = JSON.parse(localStorage.getItem(FAV_KEY)) || []; }
   catch { favorites = []; }
 }

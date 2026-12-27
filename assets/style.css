@@ -97,6 +97,8 @@ button.badge.mark-star.active .heart{color:#e5484d}
 .badge.source{font-weight:700}
 .badge.source-tradera{color:#14161c;background:var(--gold);border-color:var(--gold)}
 .badge.source-vinted{color:#06302d;background:#63d5cf;border-color:#63d5cf}
+.badge.source-ebay{color:#0b1e3a;background:#86b8ff;border-color:#86b8ff}
+.market-tabs a[href="ebay.html"][aria-current=page]{border-color:#86b8ff;color:#86b8ff}
 /* Fyra flikar (Tradera/Vinted/Mix/Statistik) + ikoner ska rymmas på mobilbredd. */
 @media (max-width:560px){
 .market-tabs{padding-left:10px;padding-right:10px}

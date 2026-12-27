@@ -1,0 +1,7 @@
+{
+ "generatedAt": null,
+ "status": "awaiting-key",
+ "message": "eBay-nycklar saknas ännu (GitHub Secrets EBAY_CLIENT_ID och EBAY_CLIENT_SECRET).",
+ "count": 0,
+ "cards": []
+}
