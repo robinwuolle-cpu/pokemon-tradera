@@ -54,7 +54,7 @@
        "hideOverMaxbid", "quickBuy", "dupCheapest", "hideOwned"]],
     ["sortering", "↕️ Sortering", ["sort", "profitFirst"]],
     ["notiser", "🔔 Notiser & bevakning",
-      ["newDealNotify", "alarmBtn", "setWatchBtn", "shareWatchBtn"]],
+      ["newDealNotify", "alarmBtn", "setWatchBtn", "shareWatchBtn", "scraperTools"]],
     ["installningar", "⚙️ Inställningar", []],
   ];
   const categoryOf = el => {

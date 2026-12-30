@@ -825,3 +825,10 @@ button.set-switch:hover,button.set-switch:active{background:rgba(255,203,5,.20)}
 .stat-tabs{display:flex;gap:8px;margin:10px 0}
 .stat-tabs button{flex:1;min-height:48px;border-radius:12px;border:1px solid #30364a;background:#1e212b;color:#eef0f6;font-weight:700;font-size:15px;cursor:pointer}
 .stat-tabs button.active{background:#f7c948;color:#14161c;border-color:#f7c948}
+
+/* Scraper-verktyg: bevaka länk/sökord (2026-12-30) */
+.scraper-tools{display:grid;gap:8px}
+.scraper-row{display:flex;gap:8px;flex-wrap:wrap}
+.scraper-row input{flex:1 1 180px;min-height:44px}
+.scraper-item{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.scraper-item .chip{min-height:44px}
