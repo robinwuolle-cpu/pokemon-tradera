@@ -1,15 +1,15 @@
 {
- "generatedAt": "2027-01-02T01:08:03+01:00",
- "total": 15232,
- "visible": 15232,
+ "generatedAt": "2027-01-02T07:01:06+01:00",
+ "total": 15233,
+ "visible": 15233,
  "minimal": 0,
  "withFinalPrice": 15223,
- "pending": 9,
+ "pending": 10,
  "months": [
   {
    "month": "2027-01",
    "file": "data/sold-2027-01.json",
-   "count": 753,
+   "count": 754,
    "withFinalPrice": 753
   },
   {
